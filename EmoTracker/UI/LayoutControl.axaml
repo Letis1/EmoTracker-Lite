@@ -513,7 +513,7 @@
                       MaxHeight="{Binding MaxHeight, Converter={x:Static converters:NegativeToInfinityDoubleConverter.Instance}}"
                       Effect="{Binding DropShadow, Converter={x:Static converters:BoolToDropShadowEffectConverter.Instance}}"
                       ClipToBounds="False">
-                    <local:ItemGridControl DataContext="{Binding Data}" ClipToBounds="False" />
+                    <local:ItemGridView DataContext="{Binding Data}" ClipToBounds="False" />
                 </Grid>
             </LayoutTransformControl>
         </DataTemplate>
