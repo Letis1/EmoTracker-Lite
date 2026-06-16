@@ -426,6 +426,73 @@ namespace EmoTracker.UI
             base.OnPointerPressed(e);
         }
 
+        // -------- MapView delegation ----------------------------------------
+        // The custom-drawn MapView has no per-pin controls, so it hit-tests pins
+        // by arithmetic and calls these methods on the owning map control. The
+        // popups (which live here, with private x:Name fields) are anchored to the
+        // MapView via PlacementRect = the pin's rect in MapView coordinates.
+
+        /// <summary>Open the location-details popup for a pin hit-tested by MapView.</summary>
+        public void OpenDetailsFor(MapLocation ml, Control mapView, Rect pinRect)
+        {
+            if (ml?.Location == null) return;
+            BadgeDetails.IsOpen = false;
+            mDetailsLocation = ml.Location;
+            mDetailsTarget = mapView;
+            LocationDetailsContent.DataContext = ml.Location;
+            LocationDetails.PlacementTarget = mapView;
+            LocationDetails.PlacementRect = pinRect;
+            LocationDetails.IsOpen = true;
+        }
+
+        /// <summary>Show the hover-badge popup for a pin, or hide it when none qualify.</summary>
+        public void ShowBadgesFor(MapLocation ml, Control mapView, Rect pinRect)
+        {
+            if (ml?.Location == null) { HideBadges(); return; }
+            if (ReferenceEquals(ml.Location, mBadgesLocation) && BadgeDetails.IsOpen) return;
+
+            CollectBadgeImages(ml.Location);
+            if (mBadgeImages.Count > 0)
+            {
+                mBadgesLocation = ml.Location;
+                mBadgesTarget = mapView;
+                BadgeDetails.PlacementTarget = mapView;
+                BadgeDetails.PlacementRect = pinRect;
+                BadgeDetails.IsOpen = false;
+                BadgeDetails.IsOpen = true;
+            }
+            else
+            {
+                HideBadges();
+            }
+        }
+
+        public void HideBadges()
+        {
+            mBadgesLocation = null;
+            mBadgesTarget = null;
+            BadgeDetails.IsOpen = false;
+        }
+
+        /// <summary>Right-click clear, mirroring the old per-pin handler.</summary>
+        public void ClearLocationRequested(MapLocation ml)
+        {
+            if (ml?.Location == null || mShiftKeyDown) return;
+            using (ml.Location.OpenTransaction())
+            {
+                ml.Location.FullClearAllPossible();
+                ml.Location.ModifiedByUser = true;
+            }
+        }
+
+        /// <summary>Double-tap pin, mirroring the old per-pin handler.</summary>
+        public void PinLocationRequested(MapLocation ml)
+        {
+            if (ml?.Location == null) return;
+            ml.Location.Pinned = true;
+            LocationDetails.IsOpen = false;
+        }
+
         private void LocationMapControl_DoubleTapped(object? sender, TappedEventArgs e)
         {
             // DoubleTapped fires on PointerReleased and is not affected by PointerPressed.Handled,
