@@ -47,6 +47,9 @@ CodeCoverage/
 *.suo
 .vs/
 
+# JetBrains
+.idea/
+
 # Claude Code local settings
 .claude/*.local.*
 .claude/*.lock
