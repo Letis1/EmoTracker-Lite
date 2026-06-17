@@ -60,6 +60,12 @@ namespace EmoTracker.UI
         // Cached pin geometry for hit-testing, rebuilt on each Render.
         readonly List<(MapLocation Loc, Rect Rect)> mHitRects = new List<(MapLocation, Rect)>();
 
+        // On-pin badge images resolve asynchronously, so we observe each one and
+        // redraw when its ResolvedImage arrives (mirrors the pin-icon subscription
+        // pattern; the old badge ItemsControl got this via {Binding Image.ResolvedImage}).
+        readonly HashSet<EmoTracker.Data.Media.ImageReference> mBadgeImageSubs =
+            new HashSet<EmoTracker.Data.Media.ImageReference>();
+
         public MapView()
         {
             ClipToBounds = false;
@@ -137,7 +143,29 @@ namespace EmoTracker.UI
                     if (loc.BadgeItems is INotifyCollectionChanged ncc) ncc.CollectionChanged += OnBadgesChanged;
                 }
             }
+            ResyncBadgeImageSubs();
         }
+
+        // Subscribe to the ResolvedImage notification of every current badge image
+        // across all locations; drop subscriptions for images no longer present.
+        void ResyncBadgeImageSubs()
+        {
+            var current = new HashSet<EmoTracker.Data.Media.ImageReference>();
+            foreach (MapLocation ml in mLocations)
+            {
+                var badges = ml.Location?.BadgeItems;
+                if (badges == null) continue;
+                foreach (BadgeEntry be in badges)
+                    if (be?.Image != null) current.Add(be.Image);
+            }
+            foreach (var img in mBadgeImageSubs)
+                if (!current.Contains(img)) img.PropertyChanged -= OnBadgeImageChanged;
+            foreach (var img in current)
+                if (mBadgeImageSubs.Add(img)) img.PropertyChanged += OnBadgeImageChanged;
+            mBadgeImageSubs.IntersectWith(current);
+        }
+
+        void OnBadgeImageChanged(object sender, PropertyChangedEventArgs e) => InvalidateVisual();
 
         void UnhookLocations()
         {
@@ -153,10 +181,12 @@ namespace EmoTracker.UI
             }
             mLocations.Clear();
             mHookedLocations.Clear();
+            foreach (var img in mBadgeImageSubs) img.PropertyChanged -= OnBadgeImageChanged;
+            mBadgeImageSubs.Clear();
         }
 
         void OnSettingsChanged(object sender, PropertyChangedEventArgs e) => InvalidateVisual();
-        void OnBadgesChanged(object sender, NotifyCollectionChangedEventArgs e) => InvalidateVisual();
+        void OnBadgesChanged(object sender, NotifyCollectionChangedEventArgs e) { ResyncBadgeImageSubs(); InvalidateVisual(); }
         void OnImageChanged(object sender, PropertyChangedEventArgs e) { InvalidateMeasure(); InvalidateVisual(); }
         void OnMapChanged(object sender, PropertyChangedEventArgs e) { HookLocations(); InvalidateMeasure(); InvalidateVisual(); }
         void OnLocationChanged(object sender, PropertyChangedEventArgs e) => InvalidateVisual();
@@ -182,6 +212,7 @@ namespace EmoTracker.UI
                         if (now.BadgeItems is INotifyCollectionChanged nncc) nncc.CollectionChanged += OnBadgesChanged;
                     }
                     mHookedLocations[ml] = now;
+                    ResyncBadgeImageSubs();
                 }
             }
             InvalidateMeasure(); // X/Y/Size may have changed
@@ -247,6 +278,33 @@ namespace EmoTracker.UI
 
                 if (ml.Location?.NoteTakingSite != null && !ml.Location.NoteTakingSite.Empty)
                     DrawNoteIndicator(context, rect, ml.NoteIndicatorSize);
+
+                DrawBadges(context, ml);
+            }
+        }
+
+        // Captured-item icons drawn ON the blip. Mirrors the old badge ItemsControl:
+        // its host was offset from the pin centre by BadgeMargin (VAlign/HAlign Top/Left),
+        // each badge a BadgeSize-square image translated by the entry's (OffsetX, OffsetY).
+        // Hidden entirely when BadgeSize == 0 (old NonZeroToBool on the host).
+        void DrawBadges(DrawingContext context, MapLocation ml)
+        {
+            double badgeSize = ml.BadgeSize;
+            if (badgeSize <= 0) return;
+            var badges = ml.Location?.BadgeItems;
+            if (badges == null) return;
+
+            var bm = ml.BadgeMargin; // EmoTracker.Data.Media.Thickness
+            foreach (BadgeEntry be in badges)
+            {
+                if (be?.Image?.ResolvedImage is IImage img)
+                {
+                    var brect = new Rect(
+                        ml.X + bm.Left + be.OffsetX,
+                        ml.Y + bm.Top + be.OffsetY,
+                        badgeSize, badgeSize);
+                    context.DrawImage(img, brect);
+                }
             }
         }
 
