@@ -8,28 +8,21 @@ using System.Collections.Generic;
 namespace EmoTracker.Data.Items
 {
     [JsonTypeTags("toggle")]
-    public partial class ToggleItem : ItemBase, IConsumingItem
+    public class ToggleItem : ItemBase, IConsumingItem
     {
-        // Definition data: parsed once at pack-load, never re-assigned at runtime.
-        // Kept as private fields rather than ImmutableData entries because
-        // ImageReference and CodeProvider are reference-typed and the KV-store
-        // boundary's IDeepCopyable contract makes them awkward to store there
-        // (per Phase 2 §2.6). Forks share these by reference via OnForked.
         ImageReference mInactiveIcon;
         ImageReference mActiveIcon;
         string mConsumedCode;
         CodeProvider mCodeProvider = new CodeProvider();
 
-        // Per-state runtime config: public setter is part of the API surface, so
-        // this lives in MutableData even though the value is nominally definition-
-        // time (matches the Loop/Capturable rationale in the Phase 2 plan).
-        [KVMutable]
-        public partial bool Loop { get; set; }
-
-        public string ConsumedCode
+        private bool _loop;
+        public bool Loop
         {
-            get { return mConsumedCode; }
+            get => _loop;
+            set => SetProperty(ref _loop, value);
         }
+
+        public string ConsumedCode => mConsumedCode;
 
         public ImageReference ActiveIcon
         {
@@ -41,30 +34,26 @@ namespace EmoTracker.Data.Items
             }
         }
 
-        // Hand-written: setter coordinates with the mConsumedCode provider's
-        // Consume() / Release() before queueing the transaction, mirroring the
-        // pre-Phase-2 behavior verbatim. KVTransactable can't express the
-        // "filter the value before writing" pattern, so this stays manual.
+        private bool _active;
         public bool Active
         {
-            get { return GetTransactableProperty<bool>(); }
+            get => _active;
             set
             {
                 bool bFilteredValue = value;
 
                 if (!string.IsNullOrWhiteSpace(mConsumedCode))
                 {
-                    // Phase 6 step 11: prefer the owning state's ItemDatabase.
                     var itemDb = (this.OwnerState as Sessions.TrackerState)?.Items;
                     ConsumableItem provider = itemDb?.FindProvidingItemForCode(mConsumedCode) as ConsumableItem;
                     if (provider != null)
                     {
-                        if (!Active && value)
+                        if (!_active && value)
                         {
                             if (!provider.Consume())
                                 bFilteredValue = false;
                         }
-                        else if (Active && !value)
+                        else if (_active && !value)
                         {
                             if (!provider.Release())
                                 bFilteredValue = true;
@@ -72,10 +61,8 @@ namespace EmoTracker.Data.Items
                     }
                 }
 
-                SetTransactableProperty(bFilteredValue, (processedValue) =>
-                {
+                if (SetProperty(ref _active, bFilteredValue))
                     UpdateBaseIcon();
-                });
             }
         }
 
@@ -179,19 +166,5 @@ namespace EmoTracker.Data.Items
             count = 0;
             return false;
         }
-
-        protected override void OnForked(ModelTypeBase source)
-        {
-            base.OnForked(source);
-            var src = (ToggleItem)source;
-            // Definition fields are shared by reference across forks. CodeProvider
-            // is mutated only at parse time; ImageReference instances are logically
-            // immutable (see ImageReference.IDeepCopyable.DeepCopy → this).
-            mInactiveIcon = src.mInactiveIcon;
-            mActiveIcon = src.mActiveIcon;
-            mConsumedCode = src.mConsumedCode;
-            mCodeProvider = src.mCodeProvider;
-        }
     }
-
 }

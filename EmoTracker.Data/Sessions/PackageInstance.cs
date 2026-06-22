@@ -40,6 +40,7 @@ namespace EmoTracker.Data.Sessions
     public sealed class PackageInstance : ObservableObject
     {
         readonly TrackerState mDefinitionalState;
+        bool mDefinitionalStatePromoted;
         readonly Dictionary<Guid, TrackerState> mStates = new Dictionary<Guid, TrackerState>();
 
         /// <summary>
@@ -162,6 +163,16 @@ namespace EmoTracker.Data.Sessions
             StateLifecycle.Observer?.OnStateRegistered(state);
         }
 
+        public TrackerState PromoteDefinitionalAsPrimary(string name = null)
+        {
+            if (mDefinitionalState == null) throw new InvalidOperationException("No definitional state to promote.");
+            if (name != null) mDefinitionalState.Name = name;
+            mStates[mDefinitionalState.Id] = mDefinitionalState;
+            StateLifecycle.Observer?.OnStateRegistered(mDefinitionalState);
+            mDefinitionalStatePromoted = true;
+            return mDefinitionalState;
+        }
+
         /// <summary>
         /// Removes and disposes the given state. Returns true if a state
         /// was removed.
@@ -228,7 +239,8 @@ namespace EmoTracker.Data.Sessions
                 state.Dispose();
             mStates.Clear();
 
-            mDefinitionalState?.Dispose();
+            if (!mDefinitionalStatePromoted)
+                mDefinitionalState?.Dispose();
 
             // Drop image caches owned by this PackageInstance. SkiaSharp
             // SKBitmaps in SourceImageCache require explicit Dispose; we

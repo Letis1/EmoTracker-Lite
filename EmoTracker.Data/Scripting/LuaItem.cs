@@ -17,7 +17,7 @@ using System.Linq;
 namespace EmoTracker.Data.Scripting
 {
     [JsonTypeTags("lua"), DisallowCreationFromTag]
-    public partial class LuaItem : ItemBase
+    public class LuaItem : ItemBase
     {
         LuaTable mItemState;
 
@@ -439,38 +439,34 @@ namespace EmoTracker.Data.Scripting
             return false;
         }
 
+        private readonly Dictionary<string, object> _bag = new Dictionary<string, object>();
+
         public bool Set(string key, object value)
         {
-            // If Lua hands us a data-model object (Item, Location, Section, ...)
-            // store a fork-safe ModelReference rather than the raw C# reference.
-            // Storing the raw reference would pin the source state's instance into
-            // every fork's MutableData via the COW boundary deep-copy — fork
-            // mutations on the same key would still see the original state's
-            // object. ModelReference carries only the DefinitionId across the
-            // boundary; resolution at Get-time chases the calling LuaItem's
-            // own state's resolver (see ResolveStoredValue below).
             object storeValue = value is ModelTypeBase mt
                 ? (object)new ModelReference<ModelTypeBase>(this, mt)
                 : value;
 
-            return SetTransactableProperty(storeValue, (v) =>
-            {
-                try
-                {
-                    if (PropertyChangedFunc != null)
-                        GetCallbackScriptManager().SafeCall(PropertyChangedFunc, this, key, ResolveStoredValue(v));
-                }
-                catch (Exception e)
-                {
-                    GetCallbackScriptManager()?.OutputException(e);
-                }
+            _bag[key] = storeValue;
+            NotifyPropertyChanged(key);
 
-            }, key);
+            try
+            {
+                if (PropertyChangedFunc != null)
+                    GetCallbackScriptManager().SafeCall(PropertyChangedFunc, this, key, ResolveStoredValue(storeValue));
+            }
+            catch (Exception e)
+            {
+                GetCallbackScriptManager()?.OutputException(e);
+            }
+
+            return true;
         }
 
         public object Get(string key, bool forceReadFromOpenTransaction = false)
         {
-            return ResolveStoredValue(GetTransactableProperty<object>(key, forceReadFromOpenTransaction));
+            _bag.TryGetValue(key, out var v);
+            return ResolveStoredValue(v);
         }
 
         /// <summary>
@@ -502,86 +498,13 @@ namespace EmoTracker.Data.Scripting
             return value;
         }
 
-        // -------- Phase 5 fork plumbing -----------------------------------
-
-        /// <summary>
-        /// Phase 5 callback dispatch helper. Returns the
-        /// <see cref="ScriptManager"/> that owns this LuaItem's
-        /// interpreter — i.e. the manager whose <c>mLua</c> contains the
-        /// LuaTable / LuaFunction this item's reference fields point at.
-        /// In Phase 5 this is the singleton <see cref="Sessions.SessionContext.ActiveState?.Scripts"/>
-        /// for items in the source state and the rewire-bound fork
-        /// manager for forked items (set by
-        /// <see cref="ScriptManager.RewireForkedLuaItem"/>).
-        ///
-        /// <para>
-        /// Why this routing matters: invoking a fork-side
-        /// <see cref="LuaFunction"/> through the source's
-        /// <c>_safe_call</c> wrapper is a cross-interpreter operation
-        /// that NLua doesn't reliably handle. The
-        /// <see cref="GetScriptManager"/> override (Phase 6 per-state)
-        /// or the explicit owner set by
-        /// <see cref="ScriptManager.RewireForkedLuaItem"/> guarantees
-        /// the SafeCall happens in the same interpreter the
-        /// LuaFunction lives in.
-        /// </para>
-        ///
-        /// <para>
-        /// Falls back to <see cref="Sessions.SessionContext.ActiveState?.Scripts"/> when the
-        /// holder-aware path returns the no-op
-        /// <c>NullScriptManager</c> (test scenarios where
-        /// <c>ScriptManagerHost.Current</c> isn't installed) — same
-        /// observable behavior as the pre-Phase-5
-        /// <c>Sessions.SessionContext.ActiveState?.Scripts</c> lazy-create.
-        /// </para>
-        /// </summary>
         ScriptManager GetCallbackScriptManager()
         {
             return mOwnerScriptManager
                 ?? (this.GetScriptManager() as ScriptManager);
         }
 
-        /// <summary>
-        /// Owner-pinned ScriptManager for fork bookkeeping. Set by
-        /// <see cref="ScriptManager.RewireForkedLuaItem"/> when this
-        /// item is forked, so fork-side callback invocations resolve
-        /// through the fork's interpreter rather than the source's
-        /// (or the singleton's) <c>_safe_call</c>. Null on items in
-        /// the source state, where the singleton fallback is correct.
-        /// </summary>
         ScriptManager mOwnerScriptManager;
-
-        /// <summary>
-        /// Phase 5: when a <see cref="LuaItem"/> is forked, its 9 NLua
-        /// reference fields (<see cref="ItemState"/> + 8 LuaFunction
-        /// callbacks) are deliberately left null on the destination
-        /// rather than copied verbatim from the source. The fork's
-        /// fields are populated by
-        /// <see cref="EmoTracker.Data.ScriptManager.RewireForkedLuaItem"/>,
-        /// which the orchestrator (Phase 6's TrackerState fork; in
-        /// Phase 5 the tests + future migration helpers) MUST call
-        /// after <see cref="ScriptManager.Fork"/> populates the cloner.
-        ///
-        /// <para>
-        /// Why null-default rather than copy-verbatim? A copy-verbatim
-        /// fork holds source-interpreter references; if the rewire
-        /// step is forgotten, callback invocations either silently fire
-        /// on the wrong state's interpreter (wrong data mutated) or
-        /// fail with a cross-interpreter NLua error. Null-default lets
-        /// the existing null-checks in <see cref="OnLeftClick"/> /
-        /// <see cref="ProvidesCode"/> / etc. silently no-op until
-        /// rewire happens — orphan-free by construction.
-        /// </para>
-        /// </summary>
-        protected override void OnForked(ModelTypeBase source)
-        {
-            base.OnForked(source);
-            // Reference fields stay null on the destination. The
-            // RewireForkedLuaItem orchestration step assigns them via
-            // ForkCloner.Resolve(source.X). Until then, the fork's
-            // callback methods (OnLeftClick / etc.) silently no-op via
-            // their existing null checks.
-        }
 
         /// <summary>
         /// Internal rewire entry point invoked by

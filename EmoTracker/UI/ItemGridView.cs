@@ -288,17 +288,7 @@ namespace EmoTracker.UI
 
                 if (item.IgnoreUserInput) return;
 
-                if (item is EmoTracker.Data.Core.DataModel.TransactableModelTypeBase tx)
-                {
-                    using (tx.OpenTransaction())
-                    {
-                        if (left) item.OnLeftClick(); else item.OnRightClick();
-                    }
-                }
-                else
-                {
-                    if (left) item.OnLeftClick(); else item.OnRightClick();
-                }
+                if (left) item.OnLeftClick(); else item.OnRightClick();
             }
         }
     }

@@ -9,18 +9,11 @@ using System.Collections.Generic;
 namespace EmoTracker.Data.Items
 {
     [JsonTypeTags("progressive_toggle")]
-    public partial class ProgressiveToggleItem : ItemBase
+    public class ProgressiveToggleItem : ItemBase
     {
-        // SwapActions and StageCount are public *fields* on the legacy type. We
-        // preserve them as-is so any consumer that reads or writes them via
-        // direct field access keeps compiling. They are populated only at parse
-        // time, so reference-sharing across forks (via OnForked) is correct.
         public bool SwapActions = false;
         public uint StageCount = 0;
 
-        // Definition data: parsed once at pack-load. Stage / Dictionary are
-        // reference-typed; kept as private fields per the same Phase 2 §2.6
-        // exemption used elsewhere.
         Dictionary<KeyValuePair<bool, uint>, Stage> mStages = new Dictionary<KeyValuePair<bool, uint>, Stage>();
 
         public class Stage : CodeProvider
@@ -31,14 +24,27 @@ namespace EmoTracker.Data.Items
             public CodeProvider PrivateCodes { get { return mPrivateCodes; } }
         }
 
-        // Generator-emitted: per-state, undo-tracked, fires UpdateImage on commit.
-        [KVTransactable]
-        [OnChanged(nameof(UpdateImage))]
-        public partial bool Active { get; set; }
+        private bool _active;
+        public bool Active
+        {
+            get => _active;
+            set
+            {
+                if (SetProperty(ref _active, value))
+                    UpdateImage();
+            }
+        }
 
-        [KVTransactable]
-        [OnChanged(nameof(UpdateImage))]
-        public partial uint CurrentStage { get; set; }
+        private uint _currentStage;
+        public uint CurrentStage
+        {
+            get => _currentStage;
+            set
+            {
+                if (SetProperty(ref _currentStage, value))
+                    UpdateImage();
+            }
+        }
 
         public Stage GetActiveStageForIndex(uint index)
         {
@@ -97,6 +103,7 @@ namespace EmoTracker.Data.Items
 
             return 0;
         }
+
         public override void AdvanceToCode(string code = null)
         {
             Active = true;
@@ -157,19 +164,16 @@ namespace EmoTracker.Data.Items
             else
                 Advance();
         }
+
         protected void UpdateImage()
         {
             Stage stageDef;
             if (mStages.TryGetValue(new KeyValuePair<bool, uint>(Active, CurrentStage), out stageDef))
-            {
                 Icon = stageDef.Icon;
-            }
 
             Stage activeStageDef;
             if (mStages.TryGetValue(new KeyValuePair<bool, uint>(true, CurrentStage), out activeStageDef))
-            {
                 PotentialIcon = activeStageDef.Icon;
-            }
         }
 
         protected override void ParseDataInternal(JObject data, IGamePackage package)
@@ -220,7 +224,6 @@ namespace EmoTracker.Data.Items
         protected override bool Load(JObject data)
         {
             int stageIdx = data.GetValue<int>("stage_index", -1);
-            int stageCount = mStages.Count;
 
             if (stageIdx < 0 || stageIdx > (StageCount - 1))
                 return false;
@@ -231,15 +234,6 @@ namespace EmoTracker.Data.Items
             UpdateImage();
 
             return true;
-        }
-
-        protected override void OnForked(ModelTypeBase source)
-        {
-            base.OnForked(source);
-            var src = (ProgressiveToggleItem)source;
-            SwapActions = src.SwapActions;
-            StageCount = src.StageCount;
-            mStages = src.mStages;
         }
     }
 }

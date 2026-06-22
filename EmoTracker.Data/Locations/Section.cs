@@ -1,13 +1,12 @@
 using EmoTracker.Core;
 using EmoTracker.Core.DataModel;
-using EmoTracker.Data.Core.Transactions;
 using EmoTracker.Data.Media;
 using System;
 using System.Collections.Generic;
 
 namespace EmoTracker.Data.Locations
 {
-    public partial class Section : LocationVisualProperties
+    public class Section : LocationVisualProperties
     {
         private static AccessibilityLevel Min(AccessibilityLevel a, AccessibilityLevel b)
         {
@@ -19,34 +18,22 @@ namespace EmoTracker.Data.Locations
             return (a > b) ? a : b;
         }
 
-        // Definition data: rule sets parsed once and never re-assigned at runtime.
-        // Held as private fields per the same exemption used elsewhere in the data
-        // model (reference-typed, don't fit IDeepCopyable cleanly). Forks share
-        // by reference via OnForked.
         private AccessibilityRuleSet mGateAccessibilityRules = new AccessibilityRuleSet();
         private AccessibilityRuleSet mGateBypassRules = new AccessibilityRuleSet();
         private AccessibilityRuleSet mAccessibilityRules = new AccessibilityRuleSet();
         private AccessibilityRuleSet mVisibilityRules = new AccessibilityRuleSet();
 
-        // Cross-references via the Phase 2.5 framework.
         private ModelReference<Location> mOwnerRef;
         private ModelReference<ITrackableItem> mHostedItemRef;
         private ModelReference<ITrackableItem> mGateItemRef;
         private ModelReference<ITrackableItem> mCapturedItemRef;
 
-        // Computed accessibility / visibility cache. Held as fields and refreshed
-        // by RefreshAccessibility; per-state state. (Could move into MutableData
-        // for clean per-state semantics; that's a follow-up if accessibility
-        // values need to differ across forks before the state-lifecycle phase.)
         private AccessibilityLevel mCachedAccessibility = AccessibilityLevel.None;
         private AccessibilityLevel mCachedGateAccessibility = AccessibilityLevel.None;
         private bool mbCachedVisibilty = true;
 
-        // Reentrancy guard for the ClearOnCapture cascade. Lifetime: a single
-        // setter invocation. Stays as a transient private field — see Phase 3 §3.1.
         private bool mSuppressCaptureClearing = false;
 
-        // Parameterless ctor — required for Fork's Activator path.
         public Section()
         {
             mOwnerRef = new ModelReference<Location>(this);
@@ -76,18 +63,16 @@ namespace EmoTracker.Data.Locations
 
         void WireScriptManagerCallbacks()
         {
-            // Dispatch through GetScriptManager() so the Lua callback fires
-            // against the owning state's interpreter.
             PropertyChanging += (sender, e) =>
             {
                 if (e.PropertyName == nameof(CapturedItem) || e.PropertyName == nameof(AvailableChestCount))
-                    GetScriptManager()?.InvokeStandardCallback(StandardCallback.LocationUpdating, this);
+                    this.GetScriptManager()?.InvokeStandardCallback(StandardCallback.LocationUpdating, this);
             };
 
             PropertyChanged += (sender, e) =>
             {
                 if (e.PropertyName == nameof(CapturedItem) || e.PropertyName == nameof(AvailableChestCount))
-                    GetScriptManager()?.InvokeStandardCallback(StandardCallback.LocationUpdated, this);
+                    this.GetScriptManager()?.InvokeStandardCallback(StandardCallback.LocationUpdated, this);
             };
         }
 
@@ -98,14 +83,19 @@ namespace EmoTracker.Data.Locations
 
         // -------- KVMutable scalar / string properties -----------------------
 
-        [KVMutable]
-        public partial string Name { get; set; }
+        private string _name;
+        public string Name
+        {
+            get => _name;
+            set => SetProperty(ref _name, value);
+        }
 
-        // ShortName falls back to Name. Hand-written getter; the actual storage
-        // is a private [KVMutable] partial so the public surface exposes only
-        // the wrapper.
-        [KVMutable]
-        private partial string ShortNameRaw { get; set; }
+        private string _shortNameRaw;
+        private string ShortNameRaw
+        {
+            get => _shortNameRaw;
+            set => SetProperty(ref _shortNameRaw, value);
+        }
 
         public string ShortName
         {
@@ -118,73 +108,115 @@ namespace EmoTracker.Data.Locations
             set { ShortNameRaw = value; }
         }
 
-        [KVMutable]
-        public partial string ItemCaptureLayout { get; set; }
+        private string _itemCaptureLayout;
+        public string ItemCaptureLayout
+        {
+            get => _itemCaptureLayout;
+            set => SetProperty(ref _itemCaptureLayout, value);
+        }
 
-        [KVMutable]
-        public partial ImageReference Thumbnail { get; set; }
+        private ImageReference _thumbnail;
+        public ImageReference Thumbnail
+        {
+            get => _thumbnail;
+            set => SetProperty(ref _thumbnail, value);
+        }
 
-        // ChestCount is definition-time today (set once during parse). Pre-Phase-3
-        // had no equality check (`mnNumChests = value; NotifyPropertyChanged()`),
-        // so we always notify on assignment — preserving that quirk via a
-        // hand-written setter rather than [KVMutable]'s on-change-only firing.
+        private uint _chestCount;
         public uint ChestCount
         {
-            get { return MutableData.GetValue<uint>(nameof(ChestCount), 0); }
+            get => _chestCount;
             set
             {
-                MutableData.SetValue(nameof(ChestCount), value);
+                _chestCount = value;
                 NotifyPropertyChanged();
             }
         }
 
-        [KVMutable]
-        public partial bool ClearAsGroup { get; set; }
+        private bool _clearAsGroup;
+        public bool ClearAsGroup
+        {
+            get => _clearAsGroup;
+            set => SetProperty(ref _clearAsGroup, value);
+        }
 
-        [KVMutable]
-        public partial bool CaptureItem { get; set; }
+        private bool _captureItem;
+        public bool CaptureItem
+        {
+            get => _captureItem;
+            set => SetProperty(ref _captureItem, value);
+        }
 
-        [KVMutable]
-        public partial bool CaptureBadge { get; set; }
+        private bool _captureBadge;
+        public bool CaptureBadge
+        {
+            get => _captureBadge;
+            set => SetProperty(ref _captureBadge, value);
+        }
 
-        [KVMutable]
-        public partial double CaptureBadgeOffsetX { get; set; }
+        private double _captureBadgeOffsetX;
+        public double CaptureBadgeOffsetX
+        {
+            get => _captureBadgeOffsetX;
+            set => SetProperty(ref _captureBadgeOffsetX, value);
+        }
 
-        [KVMutable]
-        public partial double CaptureBadgeOffsetY { get; set; }
+        private double _captureBadgeOffsetY;
+        public double CaptureBadgeOffsetY
+        {
+            get => _captureBadgeOffsetY;
+            set => SetProperty(ref _captureBadgeOffsetY, value);
+        }
 
-        [KVMutable]
-        public partial bool ClearOnCapture { get; set; }
+        private bool _clearOnCapture;
+        public bool ClearOnCapture
+        {
+            get => _clearOnCapture;
+            set => SetProperty(ref _clearOnCapture, value);
+        }
 
-        [KVMutable]
-        public partial bool CapturePersist { get; set; }
+        private bool _capturePersist;
+        public bool CapturePersist
+        {
+            get => _capturePersist;
+            set => SetProperty(ref _capturePersist, value);
+        }
 
-        [KVMutable]
-        public partial bool ShowGateItem { get; set; }
+        private bool _showGateItem;
+        public bool ShowGateItem
+        {
+            get => _showGateItem;
+            set => SetProperty(ref _showGateItem, value);
+        }
 
-        // -------- Cross-reference accessors (Guid + ModelReference wrapper) ---
+        // -------- Cross-reference Guid backing + item accessors --------------
 
-        // The transactable storage slots. The Guid is the undo-tracked value
-        // and the ModelReference is a per-instance cache that resolves through
-        // this section's GetModelResolver(). [TransactablePropertyReadBehavior
-        // .AllowOpenTransactionRead] on CapturedItemId so reads inside an open
-        // transaction scope (e.g. the side-effect cascade itself) see the
-        // in-flight value, matching the pre-Phase-3 attribute on CapturedItem.
+        private Guid _hostedItemId;
+        private Guid HostedItemId
+        {
+            get => _hostedItemId;
+            set
+            {
+                if (_hostedItemId == value) return;
+                _hostedItemId = value;
+                OnHostedItemIdChanged();
+            }
+        }
 
-        [KVTransactable]
-        [OnChanged(nameof(OnHostedItemIdChanged))]
-        private partial Guid HostedItemId { get; set; }
+        private Guid _gateItemId;
+        private Guid GateItemId
+        {
+            get => _gateItemId;
+            set
+            {
+                if (_gateItemId == value) return;
+                _gateItemId = value;
+                OnGateItemIdChanged();
+            }
+        }
 
-        [KVTransactable]
-        [OnChanged(nameof(OnGateItemIdChanged))]
-        private partial Guid GateItemId { get; set; }
+        private Guid _capturedItemIdStored;
 
-        [KVTransactable]
-        [OnChanged(nameof(OnCapturedItemIdChanged))]
-        [TransactablePropertyReadBehavior(TransactablePropertyReadBehavior.AllowOpenTransactionRead)]
-        private partial Guid CapturedItemIdStored { get; set; }
-
-        // Resolves the typed item by syncing the local cache to the in-flight Guid.
         ITrackableItem ResolveTyped(ModelReference<ITrackableItem> cache, Guid currentId)
         {
             if (cache.DefinitionId != currentId)
@@ -204,176 +236,125 @@ namespace EmoTracker.Data.Locations
             private set { GateItemId = (value as ModelTypeBase)?.DefinitionId ?? Guid.Empty; }
         }
 
-        // CapturedItem is hand-written end-to-end because its setter has a
-        // synchronous side-effect cascade (capture-badge management,
-        // ClearOnCapture, AutoUnpinIfAppropriate) that must run BEFORE the
-        // transaction commits.
         public ITrackableItem CapturedItem
         {
-            get
-            {
-                // Honors AllowOpenTransactionRead via GetTransactableProperty.
-                Guid currentId = GetTransactableProperty<Guid>(nameof(CapturedItemIdStored));
-                return ResolveTyped(mCapturedItemRef, currentId);
-            }
+            get { return ResolveTyped(mCapturedItemRef, _capturedItemIdStored); }
             set
             {
                 Guid newId = (value as ModelTypeBase)?.DefinitionId ?? Guid.Empty;
-                using (this.OpenTransaction())
+                if (_capturedItemIdStored == newId) return;
+
+                NotifyPropertyChanging(nameof(CapturedItem));
+                _capturedItemIdStored = newId;
+                if (mCapturedItemRef.DefinitionId != newId)
+                    mCapturedItemRef.Set(newId);
+                NotifyPropertyChanged(nameof(CapturedItem));
+                var locDb = (this.OwnerState as Sessions.TrackerState)?.Locations;
+                locDb?.RefreshAccessibility();
+
+                if (CaptureBadge)
                 {
-                    // PropertyChanging("CapturedItem") fires explicitly for the
-                    // ScriptManager LocationUpdating callback (the constructor's
-                    // subscription).
-                    NotifyPropertyChanging(nameof(CapturedItem));
+                    string badgeKey = "capture_" + Name;
+                    if (value?.PotentialIcon != null)
+                        Owner?.AddBadge(badgeKey, value.PotentialIcon, null, CaptureBadgeOffsetX, CaptureBadgeOffsetY);
+                    else
+                        Owner?.RemoveBadge(badgeKey);
+                }
 
-                    bool queued = SetTransactableProperty<Guid>(newId, _ =>
+                if (ClearOnCapture && value != null)
+                {
+                    mSuppressCaptureClearing = true;
+                    try
                     {
-                        // Post-commit callback: refresh the cache, fire INPC
-                        // for the typed wrapper, refresh accessibility.
-                        Guid commitedId = GetTransactableProperty<Guid>(nameof(CapturedItemIdStored));
-                        if (mCapturedItemRef.DefinitionId != commitedId)
-                            mCapturedItemRef.Set(commitedId);
-                        NotifyPropertyChanged(nameof(CapturedItem));
-                        // Phase 6 step 11: prefer the owning state's
-                        // LocationDatabase; fall back to singleton when
-                        // OwnerState hasn't been stamped yet.
-                        var locDb = (this.OwnerState as Sessions.TrackerState)?.Locations;
-                        locDb?.RefreshAccessibility();
-                    }, nameof(CapturedItemIdStored));
-
-                    if (queued)
+                        if (HostedItem != null)
+                            HostedItem.AdvanceToCode(HostedItemCode);
+                        AvailableChestCount = 0;
+                    }
+                    finally
                     {
-                        // Synchronous side effects (run before commit, inside
-                        // the open transaction scope so they participate in undo).
-                        if (CaptureBadge)
-                        {
-                            string badgeKey = "capture_" + Name;
-                            if (value?.PotentialIcon != null)
-                            {
-                                Owner?.AddBadge(badgeKey, value.PotentialIcon, null, CaptureBadgeOffsetX, CaptureBadgeOffsetY);
-                            }
-                            else
-                            {
-                                Owner?.RemoveBadge(badgeKey);
-                            }
-                        }
-
-                        if (ClearOnCapture && value != null)
-                        {
-                            mSuppressCaptureClearing = true;
-                            try
-                            {
-                                if (HostedItem != null)
-                                    HostedItem.AdvanceToCode(HostedItemCode);
-                                AvailableChestCount = 0;
-                            }
-                            finally
-                            {
-                                mSuppressCaptureClearing = false;
-                            }
-                        }
-
-                        // Pinned read inside an open transaction is allowed via the
-                        // Pinned property's AllowOpenTransactionRead.
-                        Owner?.AutoUnpinIfAppropriate();
+                        mSuppressCaptureClearing = false;
                     }
                 }
+
+                Owner?.AutoUnpinIfAppropriate();
             }
         }
 
-        // OnChanged callback for HostedItemId.
         void OnHostedItemIdChanged()
         {
             mHostedItemRef.Set(HostedItemId);
             NotifyPropertyChanged(nameof(HostedItem));
         }
 
-        // OnChanged callback for GateItemId.
         void OnGateItemIdChanged()
         {
             mGateItemRef.Set(GateItemId);
             NotifyPropertyChanged(nameof(GateItem));
-            // Phase 6 step 11: prefer the owning state's LocationDatabase.
             var locDb = (this.OwnerState as Sessions.TrackerState)?.Locations;
             locDb?.RefreshAccessibility();
         }
 
-        // OnChanged callback for CapturedItemIdStored. Most of the side-effect
-        // cascade runs in the typed CapturedItem setter (synchronous, before
-        // commit); this callback handles the post-commit pieces only.
-        void OnCapturedItemIdChanged()
+        // -------- HostedItemCode / GateItemCode ------------------------------
+
+        private string _hostedItemCode;
+        public string HostedItemCode
         {
-            // Side effects already ran in the typed setter; nothing more here.
-            // (The typed setter wires its own post-commit callback into
-            // SetTransactableProperty, which is the canonical commit hook.)
+            get => _hostedItemCode;
+            set
+            {
+                if (SetProperty(ref _hostedItemCode, value))
+                    OnHostedItemCodeChanged();
+            }
         }
-
-        // -------- HostedItemCode / GateItemCode (re-resolve on change) -------
-
-        // HostedItemCode setter today always notifies (no equality check). The
-        // [KVMutable] generator's on-change-only fire is acceptable — same code
-        // resolves to the same item, so no observable difference.
-        [KVMutable]
-        [OnChanged(nameof(OnHostedItemCodeChanged))]
-        public partial string HostedItemCode { get; set; }
 
         void OnHostedItemCodeChanged()
         {
-            // Phase 6 step 11: prefer the owning state's ItemDatabase.
             var itemDb = (this.OwnerState as Sessions.TrackerState)?.Items;
             HostedItem = itemDb?.FindProvidingItemForCode(HostedItemCode);
         }
 
-        [KVMutable]
-        [OnChanged(nameof(OnGateItemCodeChanged))]
-        public partial string GateItemCode { get; set; }
+        private string _gateItemCode;
+        public string GateItemCode
+        {
+            get => _gateItemCode;
+            set
+            {
+                if (SetProperty(ref _gateItemCode, value))
+                    OnGateItemCodeChanged();
+            }
+        }
 
         void OnGateItemCodeChanged()
         {
-            // Phase 6 step 11: prefer the owning state's ItemDatabase.
             var itemDb = (this.OwnerState as Sessions.TrackerState)?.Items;
             GateItem = itemDb?.FindProvidingItemForCode(GateItemCode);
         }
 
-        // -------- AvailableChestCount: transactable + side-effect cascade ----
+        // -------- AvailableChestCount ----------------------------------------
 
-        [KVTransactable]
-        [TransactablePropertyReadBehavior(TransactablePropertyReadBehavior.AllowOpenTransactionRead)]
-        private partial uint AvailableChestCountStored { get; set; }
+        private uint _availableChestCount;
 
-        [TransactablePropertyReadBehavior(TransactablePropertyReadBehavior.AllowOpenTransactionRead)]
         public uint AvailableChestCount
         {
-            get { return AvailableChestCountStored; }
+            get => _availableChestCount;
             set
             {
-                using (this.OpenTransaction())
+                if (value == 0 && _availableChestCount > 0 && CapturedItem != null && !mSuppressCaptureClearing && !CapturePersist)
                 {
-                    // Drop-captured-on-clear cascade, gated by the same exclusions
-                    // as pre-Phase-3 (CaptureBadge / mSuppressCaptureClearing /
-                    // CapturePersist).
-                    if (value == 0 && AvailableChestCount > 0 && CapturedItem != null && !mSuppressCaptureClearing && !CapturePersist)
-                    {
-                        CapturedItem.AdvanceToCode();
-                        CapturedItem = null;
-                    }
+                    CapturedItem.AdvanceToCode();
+                    CapturedItem = null;
+                }
 
-                    NotifyPropertyChanging(nameof(AvailableChestCount));
+                NotifyPropertyChanging(nameof(AvailableChestCount));
+                bool changed = _availableChestCount != value;
+                _availableChestCount = value;
+                NotifyPropertyChanged(nameof(AvailableChestCount));
 
-                    bool queued = SetTransactableProperty<uint>(value, _ =>
-                    {
-                        NotifyPropertyChanged(nameof(AvailableChestCount));
-                        // Phase 6 step 11: prefer the owning state's
-                        // LocationDatabase; fall back to singleton when
-                        // OwnerState hasn't been stamped yet.
-                        var locDb = (this.OwnerState as Sessions.TrackerState)?.Locations;
-                        locDb?.RefreshAccessibility();
-                    }, nameof(AvailableChestCountStored));
-
-                    if (queued)
-                    {
-                        Owner?.AutoUnpinIfAppropriate();
-                    }
+                if (changed)
+                {
+                    var locDb = (this.OwnerState as Sessions.TrackerState)?.Locations;
+                    locDb?.RefreshAccessibility();
+                    Owner?.AutoUnpinIfAppropriate();
                 }
             }
         }
@@ -449,7 +430,6 @@ namespace EmoTracker.Data.Locations
             var owner = Owner;
             if (owner == null) return;
 
-            // Phase 7.2: rule evaluation context = the section's owning state.
             var state = this.OwnerState as Sessions.TrackerState;
 
             if (GateItem != null)
@@ -483,8 +463,6 @@ namespace EmoTracker.Data.Locations
                         count = aggregateGateRequirements[code];
 
                     AccessibilityLevel _unused = AccessibilityLevel.Normal;
-                    // Phase 7.1: prefer the owning state's ItemDatabase. ProviderCountForCode
-                    // takes an out arg so we can't `?.` through it cleanly; null-guard manually.
                     var itemDb = state?.Items;
                     uint providedCount = itemDb != null ? itemDb.ProviderCountForCode(code, out _unused) : 0u;
 
@@ -505,55 +483,10 @@ namespace EmoTracker.Data.Locations
             NotifyPropertyChanged("Visible");
         }
 
-        // -------- Internal: setting Owner during coordinated fork -------------
-
-        // Called by Location.Fork() on each forked Section to rewire the
-        // back-reference. The ModelReference's identity (the parent location's
-        // DefinitionId) is preserved, but the cache is updated to the actual
-        // newly-constructed parent.
         internal void SetOwner(Location newOwner)
         {
             mOwnerRef.Set(newOwner);
-            // VisualParent is also the owning Location.
             VisualParent = newOwner;
-        }
-
-        // -------- Fork --------------------------------------------------------
-
-        public override ModelTypeBase Fork(ITrackerStateContext destOwnerState)
-        {
-            if (destOwnerState == null) throw new System.ArgumentNullException(nameof(destOwnerState));
-            var copy = new Section();
-            copy.OwnerState = destOwnerState;
-            copy.InitializeAsForkOf(this);
-            return copy;
-        }
-
-        protected override void OnForked(ModelTypeBase source)
-        {
-            base.OnForked(source);
-            var src = (Section)source;
-
-            // Definition rule sets shared by reference.
-            mGateAccessibilityRules = src.mGateAccessibilityRules;
-            mGateBypassRules = src.mGateBypassRules;
-            mAccessibilityRules = src.mAccessibilityRules;
-            mVisibilityRules = src.mVisibilityRules;
-
-            // Carry cross-references across by identity. The owning Location
-            // will overwrite mOwnerRef via SetOwner() during its coordinated
-            // fork; until then, the ref points at the *source's* owner — fine
-            // because we've inherited the source's MutableData via COW.
-            mOwnerRef = src.mOwnerRef.ForFork(this);
-            mHostedItemRef = src.mHostedItemRef.ForFork(this);
-            mGateItemRef = src.mGateItemRef.ForFork(this);
-            mCapturedItemRef = src.mCapturedItemRef.ForFork(this);
-
-            // Computed accessibility cache: copy as a starting point; will be
-            // refreshed by RefreshAccessibility on the parent's next pass.
-            mCachedAccessibility = src.mCachedAccessibility;
-            mCachedGateAccessibility = src.mCachedGateAccessibility;
-            mbCachedVisibilty = src.mbCachedVisibilty;
         }
     }
 }

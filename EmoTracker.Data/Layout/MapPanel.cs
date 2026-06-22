@@ -9,16 +9,8 @@ using System.Linq;
 
 namespace EmoTracker.Data.Layout
 {
-    /// <summary>
-    /// Phase 4: <see cref="MapPanel"/> exposes either a pack-specified
-    /// projection of a subset of maps (via the JSON <c>"maps"</c> array) or,
-    /// when none is specified, all maps in the active <see cref="MapDatabase"/>.
-    /// Explicit map references are stored as <see cref="ModelReference{Map}"/>
-    /// so a fork's <c>Maps</c> resolves through the holder's resolver — Phase 6
-    /// swaps in per-state map catalogs without touching this code.
-    /// </summary>
     [JsonTypeTags("map")]
-    public partial class MapPanel : LayoutItem
+    public class MapPanel : LayoutItem
     {
         public enum MapOrientation
         {
@@ -27,12 +19,13 @@ namespace EmoTracker.Data.Layout
             Vertical
         };
 
-        [KVOverridable]
-        public partial MapOrientation Orientation { get; set; }
+        private MapOrientation _orientation = MapOrientation.Auto;
+        public MapOrientation Orientation
+        {
+            get => _orientation;
+            set => SetProperty(ref _orientation, value);
+        }
 
-        // Cross-reference list: Phase 2.5 framework. Null when the JSON didn't
-        // specify a "maps" array (the getter then falls back to the ambient
-        // MapDatabase). Populated during PopulateDefinitionData / parse.
         List<ModelReference<Map>> mMapRefs;
 
         public IEnumerable<Map> Maps
@@ -42,22 +35,15 @@ namespace EmoTracker.Data.Layout
                 if (mMapRefs != null)
                     return mMapRefs.Select(r => r.Target).Where(m => m != null);
 
-                // Resolve through the holder's state's MapDatabase. Models
-                // are expected to belong to a state (OwnerState set during
-                // pack-load); pre-stamping callsites return Empty rather
-                // than falling back to a global.
                 var stateMaps = (this.OwnerState as Sessions.TrackerState)?.Maps;
                 return stateMaps?.Maps ?? Enumerable.Empty<Map>();
             }
         }
 
-        protected override void PopulateDefinitionData(JObject data, IGamePackage package, Dictionary<string, object> definition)
-        {
-            definition[nameof(Orientation) + "__def"] = data.GetEnumValue<MapOrientation>("orientation", MapOrientation.Auto);
-        }
-
         protected override bool TryParseInternal(JObject data, IGamePackage package)
         {
+            _orientation = data.GetEnumValue<MapOrientation>("orientation", MapOrientation.Auto);
+
             var mapEnabled = (this.OwnerState as Sessions.TrackerState)?.Settings.MapEnabled ?? false;
             if (!mapEnabled)
                 return false;
@@ -65,9 +51,6 @@ namespace EmoTracker.Data.Layout
             JArray mapList = data.GetValue<JArray>("maps");
             if (mapList != null)
             {
-                // Parse-time map resolution goes through the holder's
-                // state's MapDatabase. OwnerState must be stamped before
-                // parse for cross-references to resolve.
                 var maps = (this.OwnerState as Sessions.TrackerState)?.Maps;
                 if (maps != null)
                 {
@@ -84,24 +67,6 @@ namespace EmoTracker.Data.Layout
             }
 
             return true;
-        }
-
-        protected override void OnForked(ModelTypeBase source)
-        {
-            base.OnForked(source);
-            var src = (MapPanel)source;
-            if (src.mMapRefs != null)
-            {
-                mMapRefs = new List<ModelReference<Map>>(src.mMapRefs.Count);
-                foreach (var r in src.mMapRefs)
-                    mMapRefs.Add(r.ForFork(this));
-            }
-            else
-            {
-                mMapRefs = null;
-            }
-            // Fire PropertyChanged on Maps so post-fork bindings re-evaluate.
-            NotifyPropertyChanged(nameof(Maps));
         }
     }
 }

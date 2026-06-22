@@ -11,11 +11,8 @@ using System.Collections.Specialized;
 namespace EmoTracker.Data.Layout
 {
     [JsonTypeTags("recentpins", "recent_pins")]
-    public partial class RecentPinnedLocations : ArrayPanel
+    public class RecentPinnedLocations : ArrayPanel
     {
-        // Per-state runtime view of LocationDatabase.PinnedLocations, capped to
-        // NumItems. Held as a private field — derived from the owning state's
-        // pinned-locations collection + NumItems.
         ObservableCollection<Location> mDisplayLocations = new ObservableCollection<Location>();
         INotifyCollectionChanged mSubscribedNcc;
 
@@ -29,10 +26,6 @@ namespace EmoTracker.Data.Layout
             base.Dispose();
         }
 
-        // OwnerState is stamped at construction time, so we wire the
-        // subscription wherever this element is finalised: at the end of
-        // TryParseInternal for the initial pack-load, and in OnForked for
-        // forked instances.
         void SubscribeToOwnerStatePinned()
         {
             UnsubscribePinned();
@@ -64,12 +57,23 @@ namespace EmoTracker.Data.Layout
             get { return mDisplayLocations; }
         }
 
-        [KVOverridable]
-        [OnChanged(nameof(RefreshDisplayItems))]
-        public partial int NumItems { get; set; }
+        private int _numItems;
+        public int NumItems
+        {
+            get => _numItems;
+            set
+            {
+                if (SetProperty(ref _numItems, value))
+                    RefreshDisplayItems();
+            }
+        }
 
-        [KVOverridable]
-        public partial bool CompactDisplay { get; set; }
+        private bool _compactDisplay = true;
+        public bool CompactDisplay
+        {
+            get => _compactDisplay;
+            set => SetProperty(ref _compactDisplay, value);
+        }
 
         protected void RefreshDisplayItems()
         {
@@ -89,29 +93,14 @@ namespace EmoTracker.Data.Layout
             }
         }
 
-        protected override void PopulateDefinitionData(JObject data, IGamePackage package, Dictionary<string, object> definition)
-        {
-            base.PopulateDefinitionData(data, package, definition);
-            definition[nameof(CompactDisplay) + "__def"] = data.GetValue<bool>("compact", true);
-            definition[nameof(NumItems) + "__def"] = data.GetValue<int>("num_items", 0);
-        }
-
         protected override bool TryParseInternal(JObject data, IGamePackage package)
         {
-            // Both ArrayPanel-level (Orientation, Style) and the local NumItems /
-            // CompactDisplay defaults have been seeded into ImmutableData by
-            // PopulateDefinitionData. OwnerState is stamped at construction
-            // time, so the pinned-collection subscription can wire up here.
+            _compactDisplay = data.GetValue<bool>("compact", true);
+            _numItems = data.GetValue<int>("num_items", 0);
+
             base.TryParseInternal(data, package);
             SubscribeToOwnerStatePinned();
             return true;
-        }
-
-        protected override void OnForked(ModelTypeBase source)
-        {
-            base.OnForked(source);
-            // Re-subscribe to the fork's PinnedLocations.
-            SubscribeToOwnerStatePinned();
         }
     }
 }

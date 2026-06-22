@@ -1,6 +1,4 @@
 using EmoTracker.Core;
-using EmoTracker.Core.DataModel;
-using EmoTracker.Data;
 using EmoTracker.Data.JSON;
 using Newtonsoft.Json.Linq;
 using System;
@@ -22,10 +20,9 @@ namespace EmoTracker.Data.Layout
     };
 
     [JsonTypeTags("array")]
-    public partial class ArrayPanel : LayoutItem
+    public class ArrayPanel : LayoutItem
     {
-        // Owned subtree of children — same pattern as Container.
-        protected ObservableCollection<LayoutItem> mChildren = new ObservableCollection<LayoutItem>();
+        readonly ObservableCollection<LayoutItem> mChildren = [];
 
         public IEnumerable<LayoutItem> Children
         {
@@ -40,54 +37,41 @@ namespace EmoTracker.Data.Layout
             base.Dispose();
         }
 
-        [KVOverridable]
-        public partial Orientation Orientation { get; set; }
-
-        [KVOverridable]
-        public partial PanelStyle Style { get; set; }
-
-        protected override void PopulateDefinitionData(JObject data, IGamePackage package, Dictionary<string, object> definition)
+        Orientation _orientation = Orientation.Vertical;
+        public Orientation Orientation
         {
-            string orientationVal = data.GetValue<string>("orientation");
-            var orientation = (!string.IsNullOrEmpty(orientationVal) && string.Equals(orientationVal, "horizontal", StringComparison.OrdinalIgnoreCase))
-                ? Orientation.Horizontal
-                : Orientation.Vertical;
-            definition[nameof(Orientation) + "__def"] = orientation;
+            get => _orientation;
+            set => SetProperty(ref _orientation, value);
+        }
 
-            string styleVal = data.GetValue<string>("style");
-            var style = (!string.IsNullOrEmpty(styleVal) && string.Equals(styleVal, "wrap", StringComparison.OrdinalIgnoreCase))
-                ? PanelStyle.Wrap
-                : PanelStyle.Stack;
-            definition[nameof(Style) + "__def"] = style;
+        PanelStyle _style = PanelStyle.Stack;
+        public PanelStyle Style
+        {
+            get => _style;
+            set => SetProperty(ref _style, value);
         }
 
         protected override bool TryParseInternal(JObject data, IGamePackage package)
         {
+            string orientationVal = data.GetValue<string>("orientation");
+            _orientation = (!string.IsNullOrEmpty(orientationVal) && string.Equals(orientationVal, "horizontal", StringComparison.OrdinalIgnoreCase))
+                ? Orientation.Horizontal
+                : Orientation.Vertical;
+
+            string styleVal = data.GetValue<string>("style");
+            _style = (!string.IsNullOrEmpty(styleVal) && string.Equals(styleVal, "wrap", StringComparison.OrdinalIgnoreCase))
+                ? PanelStyle.Wrap
+                : PanelStyle.Stack;
+
             mChildren.Clear();
             ParseLayoutItemList(data.GetValue<JArray>("content"), mChildren, package);
 
             return true;
         }
 
-        // -------- Fork ------------------------------------------------------
-
-        public override ModelTypeBase Fork(ITrackerStateContext destOwnerState)
+        public override IEnumerable<LayoutItem> EnumerateChildren()
         {
-            if (destOwnerState == null) throw new System.ArgumentNullException(nameof(destOwnerState));
-            var copy = (ArrayPanel)System.Activator.CreateInstance(this.GetType());
-            copy.OwnerState = destOwnerState;
-            copy.InitializeAsForkOf(this);
-            foreach (var child in this.mChildren)
-            {
-                var forked = (LayoutItem)child.Fork(destOwnerState);
-                copy.mChildren.Add(forked);
-            }
-            return copy;
-        }
-
-        public override System.Collections.Generic.IEnumerable<LayoutItem> EnumerateChildren()
-        {
-            foreach (var c in mChildren) yield return c;
+            return mChildren;
         }
     }
 }

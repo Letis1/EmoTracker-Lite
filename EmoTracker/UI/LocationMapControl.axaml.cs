@@ -412,12 +412,9 @@ namespace EmoTracker.UI
                     {
                         if (!mShiftKeyDown)
                         {
-                            using (data.Location.OpenTransaction())
-                            {
-                                data.Location.FullClearAllPossible();
-                                data.Location.ModifiedByUser = true;
-                                e.Handled = true;
-                            }
+                            data.Location.FullClearAllPossible();
+                            data.Location.ModifiedByUser = true;
+                            e.Handled = true;
                         }
                     }
                 }
@@ -478,11 +475,8 @@ namespace EmoTracker.UI
         public void ClearLocationRequested(MapLocation ml)
         {
             if (ml?.Location == null || mShiftKeyDown) return;
-            using (ml.Location.OpenTransaction())
-            {
-                ml.Location.FullClearAllPossible();
-                ml.Location.ModifiedByUser = true;
-            }
+            ml.Location.FullClearAllPossible();
+            ml.Location.ModifiedByUser = true;
         }
 
         /// <summary>Double-tap pin, mirroring the old per-pin handler.</summary>

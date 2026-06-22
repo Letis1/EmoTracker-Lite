@@ -1661,28 +1661,8 @@ end
         // fork's instances at clone time. Consumed (cleared) by OnForked.
         internal IReadOnlyDictionary<object, object> PendingExtraBridges { get; set; }
 
-        /// <summary>
-        /// Phase 5: produces a fork of this manager whose Lua interpreter
-        /// is a deep copy of this manager's live Lua state. The fork's
-        /// interpreter shares definition data (mPackage, mGlobals,
-        /// service refs) by reference but allocates a fresh
-        /// <see cref="Lua"/> with its own bridge bindings; pack-author
-        /// state from <c>scripts/init.lua</c> and any subsequent runtime
-        /// mutations carry across via <see cref="LuaStateCloner.CloneAll"/>.
-        /// </summary>
-        public override ModelTypeBase Fork(ITrackerStateContext destOwnerState)
+        internal void RunCloneFrom(ScriptManager src)
         {
-            if (destOwnerState == null) throw new System.ArgumentNullException(nameof(destOwnerState));
-            var copy = new ScriptManager();
-            copy.OwnerState = destOwnerState;
-            copy.InitializeAsForkOf(this);
-            return copy;
-        }
-
-        protected override void OnForked(ModelTypeBase source)
-        {
-            base.OnForked(source);
-            var src = (ScriptManager)source;
 
             // Definition-tier state: share by reference per plan §5.2 — these
             // are pack-defined values that are constant across the fork

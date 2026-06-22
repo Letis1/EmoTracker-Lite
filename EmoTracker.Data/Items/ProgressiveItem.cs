@@ -8,7 +8,7 @@ using System.Collections.Generic;
 namespace EmoTracker.Data.Items
 {
     [JsonTypeTags("progressive")]
-    public partial class ProgressiveItem : ItemBase
+    public class ProgressiveItem : ItemBase
     {
         public class Stage : CodeProvider
         {
@@ -16,20 +16,17 @@ namespace EmoTracker.Data.Items
             public string Name { get; set; }
         }
 
-        // Definition data: parsed once at pack-load. Kept as private fields so
-        // forks share by reference rather than going through the KV store boundary
-        // (Stage / List<Stage> are reference-typed and don't fit IDeepCopyable
-        // cleanly). Forks rewire these in OnForked.
         protected List<Stage> StagesInternal = new List<Stage>();
         string mDisabledImageMods;
 
-        [KVMutable]
-        public partial bool Loop { get; set; }
-
-        public IEnumerable<Stage> Stages
+        private bool _loop;
+        public bool Loop
         {
-            get { return StagesInternal; }
+            get => _loop;
+            set => SetProperty(ref _loop, value);
         }
+
+        public IEnumerable<Stage> Stages => StagesInternal;
 
         private Stage CurrentStageInstance
         {
@@ -42,28 +39,25 @@ namespace EmoTracker.Data.Items
             }
         }
 
-        // Hand-written: clamps the input to [0, StagesInternal.Count) before
-        // queueing the transaction; out-of-range writes are silently ignored.
-        // Cannot be expressed via [KVTransactable] because of the bounds check.
-        [DependentProperty("CurrentStageInstance")]
+        private int _currentStage;
         public int CurrentStage
         {
-            get { return GetTransactableProperty<int>(); }
+            get => _currentStage;
             set
             {
                 if (value >= 0 && value < StagesInternal.Count)
                 {
-                    SetTransactableProperty(value, (processedValue =>
+                    if (SetProperty(ref _currentStage, value))
                     {
+                        NotifyPropertyChanged("CurrentStageInstance");
                         UpdateAppearance();
-                    }));
+                    }
                 }
             }
         }
 
         public void AddStage(Stage stage, bool enableDisabledStage, IGamePackage package)
         {
-            //  Add a disabled stage once we get our first stage added
             if (StagesInternal.Count == 0 && enableDisabledStage)
             {
                 Stage disabled = new Stage()
@@ -80,13 +74,9 @@ namespace EmoTracker.Data.Items
         protected void UpdateAppearance()
         {
             if (CurrentStageInstance != null)
-            {
                 Icon = CurrentStageInstance.Icon;
-            }
             else
-            {
                 Icon = null;
-            }
 
             UpdatePotentialIcon();
         }
@@ -95,13 +85,9 @@ namespace EmoTracker.Data.Items
         {
             int idx = CurrentStage;
             if (++idx < StagesInternal.Count)
-            {
                 PotentialIcon = StagesInternal[idx].Icon;
-            }
             else
-            {
                 PotentialIcon = Icon;
-            }
         }
 
         public override bool CanProvideCode(string code)
@@ -179,9 +165,7 @@ namespace EmoTracker.Data.Items
                 newIdx = newIdx % StagesInternal.Count;
 
             if (newIdx < StagesInternal.Count)
-            {
                 CurrentStage = newIdx;
-            }
         }
 
         public void Downgrade()
@@ -192,9 +176,7 @@ namespace EmoTracker.Data.Items
                 newIdx = (newIdx + StagesInternal.Count) % StagesInternal.Count;
 
             if (newIdx >= 0)
-            {
                 CurrentStage = newIdx;
-            }
         }
 
         public override void OnLeftClick()
@@ -221,7 +203,6 @@ namespace EmoTracker.Data.Items
             {
                 var img = ImageReference.FromPackRelativePath(pi, stageData.GetValue<string>("img"), stageData.GetValue<string>("img_mods"));
 
-                //  Reset the code inheritance chain if requested
                 bool bInheritCodes = stageData.GetValue<bool>("inherit_codes", true);
                 if (!bInheritCodes)
                     codes = "";
@@ -266,18 +247,6 @@ namespace EmoTracker.Data.Items
 
             CurrentStage = stageIdx;
             return true;
-        }
-
-        protected override void OnForked(ModelTypeBase source)
-        {
-            base.OnForked(source);
-            var src = (ProgressiveItem)source;
-            // StagesInternal is mutated only during ParseDataInternal; once a fork
-            // exists, the list is effectively read-only. Sharing by reference is
-            // safe and matches how the legacy code's mInactiveIcon-style fields
-            // were implicitly shared via the singleton ItemDatabase.
-            StagesInternal = src.StagesInternal;
-            mDisabledImageMods = src.mDisabledImageMods;
         }
     }
 }

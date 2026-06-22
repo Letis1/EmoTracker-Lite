@@ -1,39 +1,12 @@
 using EmoTracker.Core;
 using EmoTracker.Core.DataModel;
-using EmoTracker.Data.Core.DataModel;
-using EmoTracker.Data.Core.Transactions;
 using EmoTracker.Data.Media;
 
 namespace EmoTracker.Data.Locations
 {
-    /// <summary>
-    /// Phase 3: <see cref="LocationVisualProperties"/> is now a
-    /// <see cref="TransactableModelTypeBase"/>. The four image / behavior
-    /// properties whose value optionally falls through to <see cref="VisualParent"/>
-    /// (and ultimately to app-wide defaults) are hand-written. The rest of the
-    /// machinery (KV stores, INPC, fork) is inherited from the v2 base classes.
-    ///
-    /// <para>
-    /// <see cref="VisualParent"/> is held as a <see cref="ModelReference{T}"/>
-    /// rather than a direct C# reference: when the owning <see cref="Location"/>
-    /// or <see cref="Section"/> forks, the parent's coordinated fork rewires the
-    /// new child's <see cref="VisualParent"/> via
-    /// <see cref="ModelReference{T}.Set(T)"/>, and `OnForked` calls
-    /// <see cref="ModelReference{T}.ForFork"/> to give each fork its own cache slot.
-    /// </para>
-    /// </summary>
-    public partial class LocationVisualProperties : TransactableModelTypeBase
+    public class LocationVisualProperties : ModelTypeBase
     {
-        // Cross-reference to the visual parent (typically the owning Location or
-        // the parent Section's owning Location). Stored as a private field, not in
-        // MutableData — same rationale as Phase 2.5 cross-item-references.
         ModelReference<LocationVisualProperties> mVisualParentRef;
-
-        // "Override" flags track whether a per-item value has been explicitly
-        // set (in which case it wins over VisualParent's value). They live in
-        // MutableData so each fork has its own override state.
-        const string KeyAlwaysAllowOverride = "__AAACM_Override";
-        const string KeyAutoUnpinOverride = "__AUOC_Override";
 
         public LocationVisualProperties()
         {
@@ -53,196 +26,125 @@ namespace EmoTracker.Data.Locations
             }
         }
 
-        // -------- AlwaysAllowChestManipulation: locally-overridable bool ------
-
+        private bool? _alwaysAllowChestManipulation;
         public bool AlwaysAllowChestManipulation
         {
             get
             {
-                if (MutableData.GetValue<bool>(KeyAlwaysAllowOverride, false))
-                    return MutableData.GetValue<bool>(nameof(AlwaysAllowChestManipulation), false);
-
+                if (_alwaysAllowChestManipulation.HasValue)
+                    return _alwaysAllowChestManipulation.Value;
                 var parent = VisualParent;
                 if (parent != null)
                     return parent.AlwaysAllowChestManipulation;
-
                 return false;
             }
             set
             {
-                MutableData.SetValue(KeyAlwaysAllowOverride, true);
-                var current = MutableData.GetValue<bool>(nameof(AlwaysAllowChestManipulation), false);
-                if (current != value)
-                {
-                    NotifyPropertyChanging();
-                    MutableData.SetValue(nameof(AlwaysAllowChestManipulation), value);
-                    NotifyPropertyChanged();
-                }
+                if (_alwaysAllowChestManipulation == value) return;
+                NotifyPropertyChanging();
+                _alwaysAllowChestManipulation = value;
+                NotifyPropertyChanged();
             }
         }
 
-        // -------- AutoUnpinOnClear: locally-overridable bool with app fallback
-
+        private bool? _autoUnpinOnClear;
         public bool AutoUnpinOnClear
         {
             get
             {
-                if (MutableData.GetValue<bool>(KeyAutoUnpinOverride, false))
-                    return MutableData.GetValue<bool>(nameof(AutoUnpinOnClear), false);
-
+                if (_autoUnpinOnClear.HasValue)
+                    return _autoUnpinOnClear.Value;
                 var parent = VisualParent;
                 if (parent != null)
                     return parent.AutoUnpinOnClear;
-
-                // Phase 7.3: prefer the owning state's per-state setting.
                 return (this.OwnerState as Sessions.TrackerState)?.Settings?.AutoUnpinLocationsOnClear
                        ?? ApplicationSettings.Instance.AutoUnpinLocationsOnClear;
             }
             set
             {
-                MutableData.SetValue(KeyAutoUnpinOverride, true);
-                var current = MutableData.GetValue<bool>(nameof(AutoUnpinOnClear), false);
-                if (current != value)
-                {
-                    NotifyPropertyChanging();
-                    MutableData.SetValue(nameof(AutoUnpinOnClear), value);
-                    NotifyPropertyChanged();
-                }
+                if (_autoUnpinOnClear == value) return;
+                NotifyPropertyChanging();
+                _autoUnpinOnClear = value;
+                NotifyPropertyChanged();
             }
         }
 
-        // -------- OpenChestImage: when set, also derives Unavailable variant ---
-
+        private ImageReference _openChestImage;
         public ImageReference OpenChestImage
         {
             get
             {
-                var local = MutableData.GetValue<ImageReference>(nameof(OpenChestImage), null);
-                if (local != null) return local;
-
+                if (_openChestImage != null) return _openChestImage;
                 var parent = VisualParent;
                 if (parent != null) return parent.OpenChestImage;
-
                 return null;
             }
             set
             {
-                var current = MutableData.GetValue<ImageReference>(nameof(OpenChestImage), null);
-                if (!ReferenceEquals(current, value))
-                {
-                    NotifyPropertyChanging();
-                    MutableData.SetValue(nameof(OpenChestImage), value);
-                    if (value != null)
-                        UnavailableOpenChestImage = ImageReference.FromImageReference(value, "grayscale,dim");
-                    else
-                        UnavailableOpenChestImage = null;
-                    NotifyPropertyChanged();
-                }
+                if (ReferenceEquals(_openChestImage, value)) return;
+                NotifyPropertyChanging();
+                _openChestImage = value;
+                UnavailableOpenChestImage = value != null ? ImageReference.FromImageReference(value, "grayscale,dim") : null;
+                NotifyPropertyChanged();
             }
         }
 
+        private ImageReference _closedChestImage;
         public ImageReference ClosedChestImage
         {
             get
             {
-                var local = MutableData.GetValue<ImageReference>(nameof(ClosedChestImage), null);
-                if (local != null) return local;
-
+                if (_closedChestImage != null) return _closedChestImage;
                 var parent = VisualParent;
                 if (parent != null) return parent.ClosedChestImage;
-
                 return null;
             }
             set
             {
-                var current = MutableData.GetValue<ImageReference>(nameof(ClosedChestImage), null);
-                if (!ReferenceEquals(current, value))
-                {
-                    NotifyPropertyChanging();
-                    MutableData.SetValue(nameof(ClosedChestImage), value);
-                    if (value != null)
-                        UnavailableClosedChestImage = ImageReference.FromImageReference(value, "grayscale,dim");
-                    else
-                        UnavailableClosedChestImage = null;
-                    NotifyPropertyChanged();
-                }
+                if (ReferenceEquals(_closedChestImage, value)) return;
+                NotifyPropertyChanging();
+                _closedChestImage = value;
+                UnavailableClosedChestImage = value != null ? ImageReference.FromImageReference(value, "grayscale,dim") : null;
+                NotifyPropertyChanged();
             }
         }
 
+        private ImageReference _unavailableOpenChestImage;
         public ImageReference UnavailableOpenChestImage
         {
             get
             {
-                var local = MutableData.GetValue<ImageReference>(nameof(UnavailableOpenChestImage), null);
-                if (local != null) return local;
-
+                if (_unavailableOpenChestImage != null) return _unavailableOpenChestImage;
                 var parent = VisualParent;
                 if (parent != null) return parent.UnavailableOpenChestImage;
-
                 return null;
             }
             private set
             {
-                var current = MutableData.GetValue<ImageReference>(nameof(UnavailableOpenChestImage), null);
-                if (!ReferenceEquals(current, value))
-                {
-                    NotifyPropertyChanging();
-                    MutableData.SetValue(nameof(UnavailableOpenChestImage), value);
-                    NotifyPropertyChanged();
-                }
+                if (ReferenceEquals(_unavailableOpenChestImage, value)) return;
+                NotifyPropertyChanging();
+                _unavailableOpenChestImage = value;
+                NotifyPropertyChanged();
             }
         }
 
+        private ImageReference _unavailableClosedChestImage;
         public ImageReference UnavailableClosedChestImage
         {
             get
             {
-                var local = MutableData.GetValue<ImageReference>(nameof(UnavailableClosedChestImage), null);
-                if (local != null) return local;
-
+                if (_unavailableClosedChestImage != null) return _unavailableClosedChestImage;
                 var parent = VisualParent;
                 if (parent != null) return parent.UnavailableClosedChestImage;
-
                 return null;
             }
             private set
             {
-                var current = MutableData.GetValue<ImageReference>(nameof(UnavailableClosedChestImage), null);
-                if (!ReferenceEquals(current, value))
-                {
-                    NotifyPropertyChanging();
-                    MutableData.SetValue(nameof(UnavailableClosedChestImage), value);
-                    NotifyPropertyChanged();
-                }
+                if (ReferenceEquals(_unavailableClosedChestImage, value)) return;
+                NotifyPropertyChanging();
+                _unavailableClosedChestImage = value;
+                NotifyPropertyChanged();
             }
-        }
-
-        // -------- Fork --------------------------------------------------------
-
-        // LocationVisualProperties' Fork() is provided by the abstract
-        // ModelTypeBase, but concrete subclasses (Location / Section) must
-        // override it. We provide a virtual default-Activator implementation
-        // here so types like Section and Location can override it cleanly with
-        // their coordinated-fork logic.
-        public override ModelTypeBase Fork(ITrackerStateContext destOwnerState)
-        {
-            if (destOwnerState == null) throw new System.ArgumentNullException(nameof(destOwnerState));
-            var copy = (LocationVisualProperties)System.Activator.CreateInstance(this.GetType());
-            copy.OwnerState = destOwnerState;
-            copy.InitializeAsForkOf(this);
-            return copy;
-        }
-
-        protected override void OnForked(ModelTypeBase source)
-        {
-            base.OnForked(source);
-            var src = (LocationVisualProperties)source;
-            // Rebind VisualParent reference to the fork. The owning Location
-            // (or Section, via the owning Location's coordinated fork) will
-            // call mVisualParentRef.Set(...) with the actual new parent
-            // immediately after this OnForked returns, so the cache will be
-            // updated correctly.
-            mVisualParentRef = src.mVisualParentRef.ForFork(this);
         }
     }
 }

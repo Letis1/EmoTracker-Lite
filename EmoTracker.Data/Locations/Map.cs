@@ -7,30 +7,15 @@ using System.Collections.ObjectModel;
 
 namespace EmoTracker.Data.Locations
 {
-    public partial class MapLocation : ModelTypeBase
+    public class MapLocation : ModelTypeBase
     {
-        // Definition data: parsed once, never changes at runtime. Held as private
-        // fields per the same exemption used elsewhere in the data model: rule
-        // sets are reference-typed and don't fit IDeepCopyable cleanly. Forks
-        // share by reference via OnForked.
         private AccessibilityRuleSet mRestrictVisibilityRules = new AccessibilityRuleSet();
         private AccessibilityRuleSet mForceVisibilityRules = new AccessibilityRuleSet();
         private AccessibilityRuleSet mForceInvisibilityRules = new AccessibilityRuleSet();
 
-        // Cross-reference: Phase 2.5 framework. Stored as a private field, not in
-        // MutableData. ForFork(this) on OnForked rebinds; the cached resolved
-        // Location's PropertyChanged subscription is rewired explicitly so
-        // visibility-dirty propagation continues to fire on the fork's own
-        // resolved Location.
         ModelReference<Location> mLocationRef;
         Location mSubscribedLocation;
 
-        // Computed-from-other-props: not in MutableData (values would survive a
-        // round-trip through the boundary deep-copy, but Thickness is not a
-        // recognized trivially-copyable type and storing it would require either
-        // IDeepCopyable on Thickness or an extension to the boundary helper).
-        // These are always recomputed from Size / BadgeAlignment / etc., so
-        // private-field caching is sufficient.
         Thickness mItemMargin = new Thickness(-35, -35, 0, 0);
         Thickness mBadgeMargin = new Thickness(0, 0, 0, 0);
         Thickness mNoteIndicatorMargin = new Thickness(-17.5, -17.5, 0, 0);
@@ -49,35 +34,52 @@ namespace EmoTracker.Data.Locations
 
         // -------- KVMutable scalar properties ---------------------------------
 
-        [KVMutable]
-        public partial double X { get; set; }
+        private double _x;
+        public double X
+        {
+            get => _x;
+            set => SetProperty(ref _x, value);
+        }
 
-        [KVMutable]
-        public partial double Y { get; set; }
+        private double _y;
+        public double Y
+        {
+            get => _y;
+            set => SetProperty(ref _y, value);
+        }
 
-        [KVMutable]
-        public partial bool AlwaysVisible { get; set; }
+        private bool _alwaysVisible;
+        public bool AlwaysVisible
+        {
+            get => _alwaysVisible;
+            set => SetProperty(ref _alwaysVisible, value);
+        }
 
-        [KVMutable]
-        public partial bool OverrideBadgeSize { get; set; }
+        private bool _overrideBadgeSize;
+        public bool OverrideBadgeSize
+        {
+            get => _overrideBadgeSize;
+            set => SetProperty(ref _overrideBadgeSize, value);
+        }
 
-        [KVMutable]
-        public partial bool EnableBadgeHitTest { get; set; }
+        private bool _enableBadgeHitTest;
+        public bool EnableBadgeHitTest
+        {
+            get => _enableBadgeHitTest;
+            set => SetProperty(ref _enableBadgeHitTest, value);
+        }
 
         // -------- Hand-written cascading setters ------------------------------
 
-        // Size cascades into ItemMargin, NoteIndicator{Size,Margin}, BadgeSize
-        // (if not OverrideBadgeSize), then BadgeMargin via UpdateBadgeMargin.
+        private double _size;
         public double Size
         {
-            get { return MutableData.GetValue<double>(nameof(Size), 0.0); }
+            get => _size;
             set
             {
-                double current = MutableData.GetValue<double>(nameof(Size), 0.0);
-                if (current == value) return;
-
+                if (_size == value) return;
                 NotifyPropertyChanging();
-                MutableData.SetValue(nameof(Size), value);
+                _size = value;
 
                 mItemMargin.Top = mItemMargin.Left = -1 * (value / 2);
                 NotifyPropertyChanged("LocationMargin");
@@ -97,82 +99,72 @@ namespace EmoTracker.Data.Locations
             }
         }
 
+        private double _borderThickness = 8.0;
         public double BorderThickness
         {
-            get { return MutableData.GetValue<double>(nameof(BorderThickness), 8.0); }
+            get => _borderThickness;
             set
             {
-                double current = MutableData.GetValue<double>(nameof(BorderThickness), 8.0);
-                if (current != value)
-                {
-                    NotifyPropertyChanging();
-                    MutableData.SetValue(nameof(BorderThickness), value);
-                    NotifyPropertyChanged();
-                }
+                if (_borderThickness == value) return;
+                NotifyPropertyChanging();
+                _borderThickness = value;
+                NotifyPropertyChanged();
             }
         }
 
+        private double _badgeSize = 35.0;
         public double BadgeSize
         {
-            get { return MutableData.GetValue<double>(nameof(BadgeSize), 35.0); }
+            get => _badgeSize;
             set
             {
-                double current = MutableData.GetValue<double>(nameof(BadgeSize), 35.0);
-                if (current != value)
-                {
-                    NotifyPropertyChanging();
-                    MutableData.SetValue(nameof(BadgeSize), value);
-                    UpdateBadgeMargin();
-                    NotifyPropertyChanged();
-                }
+                if (_badgeSize == value) return;
+                NotifyPropertyChanging();
+                _badgeSize = value;
+                UpdateBadgeMargin();
+                NotifyPropertyChanged();
             }
         }
 
+        private EmoTracker.Data.Layout.ContentAlignment _badgeAlignment = EmoTracker.Data.Layout.ContentAlignment.BottomRight;
         public EmoTracker.Data.Layout.ContentAlignment BadgeAlignment
         {
-            get { return MutableData.GetValue<EmoTracker.Data.Layout.ContentAlignment>(nameof(BadgeAlignment), EmoTracker.Data.Layout.ContentAlignment.BottomRight); }
+            get => _badgeAlignment;
             set
             {
-                var current = MutableData.GetValue<EmoTracker.Data.Layout.ContentAlignment>(nameof(BadgeAlignment), EmoTracker.Data.Layout.ContentAlignment.BottomRight);
-                if (current != value)
-                {
-                    NotifyPropertyChanging();
-                    MutableData.SetValue(nameof(BadgeAlignment), value);
-                    UpdateBadgeMargin();
-                    NotifyPropertyChanged();
-                }
+                if (_badgeAlignment == value) return;
+                NotifyPropertyChanging();
+                _badgeAlignment = value;
+                UpdateBadgeMargin();
+                NotifyPropertyChanged();
             }
         }
 
+        private double _badgeOffsetX;
         public double BadgeOffsetX
         {
-            get { return MutableData.GetValue<double>(nameof(BadgeOffsetX), 0.0); }
+            get => _badgeOffsetX;
             set
             {
-                double current = MutableData.GetValue<double>(nameof(BadgeOffsetX), 0.0);
-                if (current != value)
-                {
-                    NotifyPropertyChanging();
-                    MutableData.SetValue(nameof(BadgeOffsetX), value);
-                    UpdateBadgeMargin();
-                    NotifyPropertyChanged();
-                }
+                if (_badgeOffsetX == value) return;
+                NotifyPropertyChanging();
+                _badgeOffsetX = value;
+                UpdateBadgeMargin();
+                NotifyPropertyChanged();
             }
         }
 
+        private double _badgeOffsetY;
         public double BadgeOffsetY
         {
-            get { return MutableData.GetValue<double>(nameof(BadgeOffsetY), 0.0); }
+            get => _badgeOffsetY;
             set
             {
-                double current = MutableData.GetValue<double>(nameof(BadgeOffsetY), 0.0);
-                if (current != value)
-                {
-                    NotifyPropertyChanging();
-                    MutableData.SetValue(nameof(BadgeOffsetY), value);
-                    UpdateBadgeMargin();
-                    NotifyPropertyChanged();
-                }
+                if (_badgeOffsetY == value) return;
+                NotifyPropertyChanging();
+                _badgeOffsetY = value;
+                UpdateBadgeMargin();
+                NotifyPropertyChanged();
             }
         }
 
@@ -222,7 +214,6 @@ namespace EmoTracker.Data.Locations
                 if (AlwaysVisible)
                     return true;
 
-                // Phase 7.2: rule evaluation against this MapLocation's owning state.
                 var state = this.OwnerState as Sessions.TrackerState;
 
                 if (!ForceVisibilityRules.Empty && ForceVisibilityRules.GetAccessibilityForVisibility(state) == AccessibilityLevel.Normal)
@@ -239,7 +230,6 @@ namespace EmoTracker.Data.Locations
                 if (AlwaysVisible)
                     return false;
 
-                // Phase 7.2: rule evaluation against this MapLocation's owning state.
                 var state = this.OwnerState as Sessions.TrackerState;
 
                 if (!ForceInvisibilityRules.Empty && ForceInvisibilityRules.GetAccessibilityForVisibility(state) == AccessibilityLevel.Normal)
@@ -320,15 +310,6 @@ namespace EmoTracker.Data.Locations
 
         private void UpdateBadgeMargin()
         {
-            // The blip square spans from (-mSize/2, -mSize/2) to (mSize/2, mSize/2) in the
-            // MinifiedLocation Grid coordinate space (centered at 0,0).
-            // Each alignment anchors the badge center on the corresponding point of the blip:
-            //   TopLeft     → (-mSize/2, -mSize/2)     Top    → (0, -mSize/2)
-            //   TopRight    → ( mSize/2, -mSize/2)     Left   → (-mSize/2, 0)
-            //   Center      → (0, 0)                   Right  → ( mSize/2, 0)
-            //   BottomLeft  → (-mSize/2,  mSize/2)     Bottom → (0,  mSize/2)
-            //   BottomRight → ( mSize/2,  mSize/2)
-            // The badge top-left = anchor - badgeSize/2 on each axis.
             double half = BadgeSize / 2.0;
             double sHalf = Size / 2.0;
             double left, top;
@@ -349,114 +330,64 @@ namespace EmoTracker.Data.Locations
             mBadgeMargin = new Thickness(left + BadgeOffsetX, top + BadgeOffsetY, 0, 0);
             NotifyPropertyChanged("BadgeMargin");
         }
-
-        // -------- Fork --------------------------------------------------------
-
-        public override ModelTypeBase Fork(ITrackerStateContext destOwnerState)
-        {
-            if (destOwnerState == null) throw new System.ArgumentNullException(nameof(destOwnerState));
-            var copy = new MapLocation();
-            copy.OwnerState = destOwnerState;
-            copy.InitializeAsForkOf(this);
-            return copy;
-        }
-
-        protected override void OnForked(ModelTypeBase source)
-        {
-            base.OnForked(source);
-            var src = (MapLocation)source;
-            // Definition rule sets shared by reference.
-            mRestrictVisibilityRules = src.mRestrictVisibilityRules;
-            mForceVisibilityRules = src.mForceVisibilityRules;
-            mForceInvisibilityRules = src.mForceInvisibilityRules;
-
-            // Carry the Location reference across by identity. ForFork(this) gives
-            // us a fresh ModelReference bound to this fork — same DefinitionId,
-            // empty cache — so resolution flows through this fork's resolver on
-            // first read. OwnerState is already stamped at construction time
-            // (via Fork(destOwnerState) → ctor) so the resolver lookup below
-            // resolves to the fork's Location.
-            mLocationRef = src.mLocationRef.ForFork(this);
-
-            // Re-subscribe to the fork's Location for PropertyChanged
-            // (accessibility-update) notifications.
-            if (mSubscribedLocation != null)
-            {
-                mSubscribedLocation.PropertyChanged -= MLocation_PropertyChanged;
-                mSubscribedLocation = null;
-            }
-            var resolved = mLocationRef?.Target;
-            if (resolved != null)
-            {
-                resolved.PropertyChanged += MLocation_PropertyChanged;
-                mSubscribedLocation = resolved;
-            }
-            NotifyPropertyChanged(nameof(Location));
-
-            // Recompute derived margins from the fork's inherited Size /
-            // BadgeAlignment / etc. (which are inherited via the COW MutableData).
-            UpdateBadgeMargin();
-            mItemMargin.Top = mItemMargin.Left = -1 * (Size / 2);
-            mNoteIndicatorSize = Math.Min(Size * 0.75, 50);
-            mNoteIndicatorMargin = new Thickness(0, mNoteIndicatorSize * -0.5, mNoteIndicatorSize * -0.5, 0);
-        }
     }
 
-    public partial class Map : ModelTypeBase
+    public class Map : ModelTypeBase
     {
-        // Owned subtree: live MapLocation instances per state. Held as a private
-        // field; on Fork, the override below walks and forks each entry.
         ObservableCollection<MapLocation> mLocations = new ObservableCollection<MapLocation>();
 
-        // Name + DisplayName: hand-written so that Name's setter additionally
-        // raises PropertyChanged for "DisplayName" when DisplayName is falling
-        // back to Name (matches the pre-Phase-3 behavior).
+        private string _name;
         public string Name
         {
-            get { return MutableData.GetValue<string>(nameof(Name), null); }
+            get => _name;
             set
             {
-                var current = MutableData.GetValue<string>(nameof(Name), null);
-                if (current != value)
-                {
-                    NotifyPropertyChanging();
-                    MutableData.SetValue(nameof(Name), value);
-                    NotifyPropertyChanged();
-                    var raw = MutableData.GetValue<string>("__DisplayName_Raw", null);
-                    if (string.IsNullOrEmpty(raw))
-                        NotifyPropertyChanged(nameof(DisplayName));
-                }
+                if (_name == value) return;
+                NotifyPropertyChanging();
+                _name = value;
+                NotifyPropertyChanged();
+                if (string.IsNullOrEmpty(_displayName))
+                    NotifyPropertyChanged(nameof(DisplayName));
             }
         }
 
+        private string _displayName;
         public string DisplayName
         {
             get
             {
-                var raw = MutableData.GetValue<string>("__DisplayName_Raw", null);
-                if (!string.IsNullOrEmpty(raw)) return raw;
+                if (!string.IsNullOrEmpty(_displayName)) return _displayName;
                 return Name;
             }
             set
             {
-                var current = MutableData.GetValue<string>("__DisplayName_Raw", null);
-                if (current != value)
-                {
-                    NotifyPropertyChanging();
-                    MutableData.SetValue("__DisplayName_Raw", value);
-                    NotifyPropertyChanged();
-                }
+                if (_displayName == value) return;
+                NotifyPropertyChanging();
+                _displayName = value;
+                NotifyPropertyChanged();
             }
         }
 
-        [KVMutable]
-        public partial ImageReference Image { get; set; }
+        private ImageReference _image;
+        public ImageReference Image
+        {
+            get => _image;
+            set => SetProperty(ref _image, value);
+        }
 
-        [KVMutable]
-        public partial double LocationSize { get; set; }
+        private double _locationSize;
+        public double LocationSize
+        {
+            get => _locationSize;
+            set => SetProperty(ref _locationSize, value);
+        }
 
-        [KVMutable]
-        public partial double LocationBorderThickness { get; set; }
+        private double _locationBorderThickness;
+        public double LocationBorderThickness
+        {
+            get => _locationBorderThickness;
+            set => SetProperty(ref _locationBorderThickness, value);
+        }
 
         public IEnumerable<MapLocation> Locations
         {
@@ -478,23 +409,6 @@ namespace EmoTracker.Data.Locations
         {
             DisposeCollection(mLocations);
             mLocations.Clear();
-        }
-
-        // -------- Fork --------------------------------------------------------
-
-        public override ModelTypeBase Fork(ITrackerStateContext destOwnerState)
-        {
-            if (destOwnerState == null) throw new System.ArgumentNullException(nameof(destOwnerState));
-            var copy = new Map();
-            copy.OwnerState = destOwnerState;
-            copy.InitializeAsForkOf(this);
-            // Walk the owned MapLocation subtree, forking each into destOwnerState.
-            foreach (var ml in this.mLocations)
-            {
-                var forked = (MapLocation)ml.Fork(destOwnerState);
-                copy.mLocations.Add(forked);
-            }
-            return copy;
         }
     }
 }

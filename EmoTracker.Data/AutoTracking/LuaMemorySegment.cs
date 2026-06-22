@@ -99,16 +99,6 @@ namespace EmoTracker.Data.AutoTracking
             });
         }
 
-        protected override void OnForked(ModelTypeBase source)
-        {
-            base.OnForked(source);
-            // mCallback is intentionally NOT copied here — it's a
-            // LuaFunction bound to the SOURCE's interpreter. The fork's
-            // ScriptManager calls RewireForkedLuaSegment after the
-            // LuaStateCloner runs to clone the callback onto the fork's
-            // interpreter and assign it via the Callback property.
-        }
-
         public override void Dispose()
         {
             try { mCallback?.Dispose(); } catch { }

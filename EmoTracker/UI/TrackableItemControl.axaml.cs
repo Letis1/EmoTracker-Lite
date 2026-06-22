@@ -164,24 +164,7 @@ namespace EmoTracker.UI
 
                         if (!item.IgnoreUserInput)
                         {
-                            // Open the scope on the model's own processor so
-                            // commit fires on the same processor that
-                            // SetTransactableProperty's WriteProperty queues
-                            // entries to. Every transactable model has an
-                            // OwnerState whose Transactions is the canonical
-                            // processor.
-                            var transactable = item as Data.Core.DataModel.TransactableModelTypeBase;
-                            if (transactable != null)
-                            {
-                                using (transactable.OpenTransaction())
-                                {
-                                    item.OnLeftClick();
-                                }
-                            }
-                            else
-                            {
-                                item.OnLeftClick();
-                            }
+                            item.OnLeftClick();
                         }
                     }
                 }
@@ -223,18 +206,7 @@ namespace EmoTracker.UI
 
                         if (!item.IgnoreUserInput)
                         {
-                            var transactable = item as Data.Core.DataModel.TransactableModelTypeBase;
-                            if (transactable != null)
-                            {
-                                using (transactable.OpenTransaction())
-                                {
-                                    item.OnRightClick();
-                                }
-                            }
-                            else
-                            {
-                                item.OnRightClick();
-                            }
+                            item.OnRightClick();
                         }
                     }
                 }

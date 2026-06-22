@@ -1,9 +1,9 @@
 #nullable enable annotations
-using System;
-using System.Windows.Input;
 using Avalonia.Controls;
 using EmoTracker.Data;
-using EmoTracker.Data.Core.Transactions;
+using EmoTracker.Data.Locations;
+using System;
+using System.Windows.Input;
 
 namespace EmoTracker.UI
 {
@@ -64,44 +64,25 @@ namespace EmoTracker.UI
 
             public void Execute(object? parameter)
             {
-                Data.Locations.Section? section = mHost.DataContext as Data.Locations.Section;
+                Section? section = mHost.DataContext as Section;
                 IItemCollection? itemCollection = mHost.DataContext as IItemCollection;
 
                 if (section != null)
                 {
-                    using (section.OpenTransaction())
-                    {
-                        Data.ITrackableItem? item = parameter as Data.ITrackableItem;
-                        section.CapturedItem = item;
+                    ITrackableItem? item = parameter as ITrackableItem;
+                    section.CapturedItem = item;
 
-                        if (item != null && ApplicationSettings.Instance.PinLocationsOnItemCapture)
-                            section.Owner.Pinned = true;
+                    if (item != null && ApplicationSettings.Instance.PinLocationsOnItemCapture)
+                        section.Owner.Pinned = true;
 
-                        mHost.PopupInstance.IsOpen = false;
-                    }
+                    mHost.PopupInstance.IsOpen = false;
                 }
                 else if (itemCollection != null)
                 {
-                    Data.ITrackableItem? item = parameter as Data.ITrackableItem;
+                    ITrackableItem? item = parameter as ITrackableItem;
                     if (item != null)
                     {
-                        // The collection holder isn't necessarily a TransactableModelTypeBase;
-                        // reach for its OwnerState's processor when it is a model, otherwise
-                        // skip the explicit scope (AddItem itself routes through per-state
-                        // processors when the underlying items are transactable).
-                        var holder = itemCollection as Core.DataModel.ModelTypeBase;
-                        var state = holder?.OwnerState as Data.Sessions.TrackerState;
-                        if (state?.Transactions != null)
-                        {
-                            using (state.Transactions.OpenTransaction())
-                            {
-                                itemCollection.AddItem(item);
-                            }
-                        }
-                        else
-                        {
-                            itemCollection.AddItem(item);
-                        }
+                        itemCollection.AddItem(item);
                         mHost.PopupInstance.IsOpen = false;
                     }
                 }
@@ -129,17 +110,14 @@ namespace EmoTracker.UI
             }
 
             public bool CanExecute(object? parameter) =>
-                mHost.DataContext as Data.Locations.Section != null;
+                mHost.DataContext as Section != null;
 
             public void Execute(object? parameter)
             {
-                Data.Locations.Section? section = mHost.DataContext as Data.Locations.Section;
+                Section? section = mHost.DataContext as Section;
                 if (section != null)
                 {
-                    using (section.OpenTransaction())
-                    {
-                        section.CapturedItem = null;
-                    }
+                    section.CapturedItem = null;
                 }
             }
         }

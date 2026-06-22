@@ -1,14 +1,10 @@
-﻿using EmoTracker.Core;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using EmoTracker.Core;
+using EmoTracker.Data.JSON;
 
 namespace EmoTracker.Data.Layout
 {
     [JsonTypeTags("viewbox")]
-    public partial class ViewBox : Container
+    public class ViewBox : Container
     {
     }
 }

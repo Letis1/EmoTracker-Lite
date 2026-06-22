@@ -45,7 +45,7 @@ CodeCoverage/
 # Visual Studio user-specific files
 *.user
 *.suo
-.vs/
+**/.vs/
 
 # JetBrains
 .idea/
@@ -73,3 +73,5 @@ nunit-*.xml
 !External/NDI/distrib/
 !External/NDI/distrib/*/
 !External/NDI/distrib/**
+
+trackers/

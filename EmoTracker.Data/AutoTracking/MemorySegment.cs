@@ -188,45 +188,6 @@ namespace EmoTracker.Data.AutoTracking
         {
         }
 
-        /// <summary>
-        /// Per-state fork: produce a fresh segment pinned to
-        /// <paramref name="destOwnerState"/> that shares the source's
-        /// ImmutableData (DefinitionId) so the
-        /// <see cref="LuaStateCloner"/> can remap source-segment references
-        /// stored in pack-script Lua tables to the fork's counterpart by
-        /// DefinitionId. Buffers + dirty flag are fresh — buffer state is
-        /// rebuilt by the fork's own autotracker from its own connector.
-        /// </summary>
-        public override ModelTypeBase Fork(ITrackerStateContext destOwnerState)
-        {
-            if (destOwnerState == null) throw new ArgumentNullException(nameof(destOwnerState));
-            var copy = (MemorySegment)System.Activator.CreateInstance(this.GetType());
-            copy.OwnerState = destOwnerState;
-            copy.InitializeAsForkOf(this);
-            return copy;
-        }
-
-        /// <summary>
-        /// Fork-time hook invoked on the freshly-allocated copy: copies
-        /// over the source's identity fields (Name, StartAddress, Length,
-        /// Period) and allocates fresh per-fork buffers.
-        /// </summary>
-        protected override void OnForked(ModelTypeBase source)
-        {
-            base.OnForked(source);
-            if (!(source is MemorySegment src)) return;
-
-            mName = src.mName;
-            mStartAddress = src.mStartAddress;
-            mLength = src.mLength;
-            mPeriod = src.mPeriod;
-            mbDirty = true;
-            mbFrozen = false;
-            mBuffers = new byte[2][];
-            mBuffers[0] = new byte[mLength];
-            mBuffers[1] = new byte[mLength];
-        }
-
         public void Freeze()
         {
             Frozen = true;

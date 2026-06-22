@@ -23,7 +23,7 @@ namespace EmoTracker.Data.Layout
     /// auto-generated <see cref="ModelTypeBase.DefinitionId"/>.
     /// </para>
     /// </summary>
-    public partial class Layout : ModelTypeBase
+    public class Layout : ModelTypeBase
     {
         // Owned subtree: the root LayoutItem. Held as a private field — owning
         // relationship — and forked explicitly.
@@ -79,17 +79,5 @@ namespace EmoTracker.Data.Layout
             Root = null;
         }
 
-        // -------- Fork ------------------------------------------------------
-
-        public override ModelTypeBase Fork(ITrackerStateContext destOwnerState)
-        {
-            if (destOwnerState == null) throw new ArgumentNullException(nameof(destOwnerState));
-            var copy = (Layout)System.Activator.CreateInstance(this.GetType());
-            copy.OwnerState = destOwnerState;
-            copy.InitializeAsForkOf(this);
-            if (this.mRoot != null)
-                copy.mRoot = (LayoutItem)this.mRoot.Fork(destOwnerState);
-            return copy;
-        }
     }
 }

@@ -136,13 +136,6 @@ namespace EmoTracker.Extensions.DeveloperTerminal
                 Description = "Load a save into the bound state. Usage: /load <path>",
                 Execute = CmdLoad,
             });
-            mCommands.Add(new TerminalCommand
-            {
-                Name = "fork",
-                Description = "Fork the bound state into a new tab on the active window. Usage: /fork [name]",
-                Execute = CmdFork,
-            });
-
             // ---- Settings -----------------------------------------------
             mCommands.Add(new TerminalCommand
             {
@@ -390,18 +383,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
         void CmdUndo(TrackerState state, string args)
         {
             if (state?.Scripts == null) return;
-            try
-            {
-                // state.Transactions is already typed as
-                // IUndoableTransactionProcessor (see TrackerState.cs);
-                // no cast needed.
-                state.Transactions.Undo();
-                state.Scripts.Output("Undid last transaction.");
-            }
-            catch (Exception ex)
-            {
-                state.Scripts.OutputError("Undo failed: " + ex.Message);
-            }
+            state.Scripts.Output("Undo is not available.");
         }
 
         void CmdSave(TrackerState state, string args)
@@ -441,38 +423,6 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             catch (Exception ex)
             {
                 state.Scripts.OutputError("Load failed: " + ex.Message);
-            }
-        }
-
-        void CmdFork(TrackerState state, string args)
-        {
-            if (state?.Scripts == null) return;
-            var name = args?.Trim();
-            try
-            {
-                var app = ApplicationModel.Instance;
-                var ctx = app.CurrentlyActiveWindowContext;
-                if (ctx == null)
-                {
-                    state.Scripts.OutputError("No active window context.");
-                    return;
-                }
-                var pi = state.PackageInstance;
-                if (pi == null)
-                {
-                    state.Scripts.OutputError("Bound state is not associated with a PackageInstance.");
-                    return;
-                }
-                var fork = string.IsNullOrEmpty(name)
-                    ? app.CreateAdditionalState(pi)
-                    : app.CreateAdditionalState(pi, name);
-                ctx.AddState(fork, makeActive: true);
-                app.OnActiveStateSwitched(fork);
-                state.Scripts.Output($"Forked to new tab: {fork.Name} (id={fork.Id}).");
-            }
-            catch (Exception ex)
-            {
-                state.Scripts.OutputError("Fork failed: " + ex.Message);
             }
         }
 

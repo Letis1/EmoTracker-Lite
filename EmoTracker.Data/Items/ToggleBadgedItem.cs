@@ -8,21 +8,13 @@ using System.Collections.Generic;
 namespace EmoTracker.Data.Items
 {
     [JsonTypeTags("toggle_badged")]
-    public partial class ToggleBadgedItem : ItemBase
+    public class ToggleBadgedItem : ItemBase
     {
-        // Definition data: parsed once at pack-load.
         ImageReference mInactiveIcon;
         ImageReference mActiveIcon;
         CodeProvider mCodeProvider = new CodeProvider();
 
-        // Cross-item reference (Phase 2.5). ITrackableItem is an interface; the
-        // concrete implementation is always an ItemBase (which is ModelTypeBase-
-        // derived, so DefinitionId extraction works).
         ModelReference<ITrackableItem> mBaseItemRef;
-
-        // Tracks the previous resolved target for PropertyChanged unwiring on
-        // setter changes. ModelReference itself doesn't expose a "what was the
-        // old target" hook, so the holder maintains it explicitly.
         ITrackableItem mSubscribedBaseItem;
 
         public ToggleBadgedItem()
@@ -36,8 +28,6 @@ namespace EmoTracker.Data.Items
             OwnerState = state;
         }
 
-        // Hand-written: setter manages the PropertyChanged subscription on the
-        // referenced base item, then triggers the icon refresh.
         public ITrackableItem BaseItem
         {
             get { return mBaseItemRef.Target; }
@@ -72,11 +62,16 @@ namespace EmoTracker.Data.Items
             }
         }
 
-        // Generator-emitted: per-state, undo-tracked. UpdateDisplayIcon runs on
-        // the post-commit callback.
-        [KVTransactable]
-        [OnChanged(nameof(UpdateDisplayIcon))]
-        public partial bool Active { get; set; }
+        private bool _active;
+        public bool Active
+        {
+            get => _active;
+            set
+            {
+                if (SetProperty(ref _active, value))
+                    UpdateDisplayIcon();
+            }
+        }
 
         private void UpdateDisplayIcon()
         {
@@ -132,8 +127,6 @@ namespace EmoTracker.Data.Items
 
         protected override void ParseDataInternal(JObject data, IGamePackage package)
         {
-            // Resolve through the owning state's ItemDatabase. OwnerState
-            // is stamped before parse so cross-references resolve.
             var itemDb = (this.OwnerState as Sessions.TrackerState)?.Items;
             BaseItem = itemDb?.FindProvidingItemForCode(data.GetValue<string>("base_item"));
 
@@ -163,34 +156,6 @@ namespace EmoTracker.Data.Items
         private void BaseItem_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
             UpdateDisplayIcon();
-        }
-
-        protected override void OnForked(ModelTypeBase source)
-        {
-            base.OnForked(source);
-            var src = (ToggleBadgedItem)source;
-            mInactiveIcon = src.mInactiveIcon;
-            mActiveIcon = src.mActiveIcon;
-            mCodeProvider = src.mCodeProvider;
-
-            // Carry the reference across by identity. ForFork(this) creates a
-            // fresh ModelReference bound to this fork — same DefinitionId,
-            // no cache — so resolution flows through this fork's
-            // GetModelResolver() on first read.
-            mBaseItemRef = src.mBaseItemRef.ForFork(this);
-
-            // Wire up PropertyChanged subscription on the (per-state) resolved
-            // base. Done directly rather than via the BaseItem setter because
-            // the setter's ReferenceEquals shortcut would early-exit (mBaseItemRef
-            // .Target now caches the resolved value, and value == that same
-            // instance) and skip the resubscribe.
-            mSubscribedBaseItem = null;
-            var resolved = mBaseItemRef.Target;
-            if (resolved != null)
-            {
-                resolved.PropertyChanged += BaseItem_PropertyChanged;
-                mSubscribedBaseItem = resolved;
-            }
         }
     }
 }

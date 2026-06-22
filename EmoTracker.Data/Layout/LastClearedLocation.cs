@@ -4,24 +4,18 @@ using EmoTracker.Data;
 using EmoTracker.Data.JSON;
 using EmoTracker.Data.Locations;
 using Newtonsoft.Json.Linq;
-using System.Collections.Generic;
 
 namespace EmoTracker.Data.Layout
 {
-    /// <summary>
-    /// Phase 4 reactive layout element: surfaces the owning
-    /// <see cref="Sessions.TrackerState"/>'s
-    /// <see cref="LocationDatabase.LastClearedLocation"/> through a stable
-    /// <c>Location</c> property, re-firing when the underlying database
-    /// signals a change. Subscription is wired in <c>TryParseInternal</c>
-    /// (initial pack-load) and <c>OnForked</c> (after fork) so we resolve
-    /// through this element's per-state LocationDatabase.
-    /// </summary>
     [JsonTypeTags("last_cleared_location")]
-    public partial class LastClearedLocation : LayoutItem
+    public class LastClearedLocation : LayoutItem
     {
-        [KVOverridable]
-        public partial bool CompactDisplay { get; set; }
+        private bool _compactDisplay = true;
+        public bool CompactDisplay
+        {
+            get => _compactDisplay;
+            set => SetProperty(ref _compactDisplay, value);
+        }
 
         LocationDatabase mSubscribedLocations;
 
@@ -35,9 +29,6 @@ namespace EmoTracker.Data.Layout
             base.Dispose();
         }
 
-        // OwnerState is stamped at construction time. Wire the subscription
-        // wherever the element is finalised — TryParseInternal for the
-        // initial pack-load, OnForked for forks.
         void SubscribeToOwnerStateLocations()
         {
             UnsubscribeLocations();
@@ -69,21 +60,11 @@ namespace EmoTracker.Data.Layout
             get { return (this.OwnerState as Sessions.TrackerState)?.Locations.LastClearedLocation; }
         }
 
-        protected override void PopulateDefinitionData(JObject data, IGamePackage package, Dictionary<string, object> definition)
-        {
-            definition[nameof(CompactDisplay) + "__def"] = data.GetValue<bool>("compact", true);
-        }
-
         protected override bool TryParseInternal(JObject data, IGamePackage package)
         {
+            _compactDisplay = data.GetValue<bool>("compact", true);
             SubscribeToOwnerStateLocations();
             return true;
-        }
-
-        protected override void OnForked(ModelTypeBase source)
-        {
-            base.OnForked(source);
-            SubscribeToOwnerStateLocations();
         }
     }
 }

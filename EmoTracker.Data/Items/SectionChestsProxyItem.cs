@@ -9,7 +9,7 @@ using Newtonsoft.Json.Linq;
 namespace EmoTracker.Data.Items
 {
     [JsonTypeTags("sectionchests")]
-    public partial class SectionChestsProxyItem : ItemBase
+    public class SectionChestsProxyItem : ItemBase
     {
         // Definition data: parsed once at pack-load.
         CodeProvider mCodeProvider = new CodeProvider();
@@ -174,32 +174,5 @@ namespace EmoTracker.Data.Items
             RewireSettingsSubscription();
         }
 
-        protected override void OnForked(ModelTypeBase source)
-        {
-            base.OnForked(source);
-            var src = (SectionChestsProxyItem)source;
-            mCodeProvider = src.mCodeProvider;
-
-            // Carry Section reference by identity. ForFork(this) gives us a
-            // fresh ModelReference bound to this fork — same DefinitionId, no
-            // cache.
-            mSectionRef = src.mSectionRef.ForFork(this);
-
-            // Re-subscribe to the (fork's) resolved Section's PropertyChanged.
-            // Done explicitly rather than via the Section setter to avoid the
-            // setter's ReferenceEquals shortcut (the resolved Target is the
-            // same instance as the source's via the singleton resolver, so
-            // the setter would early-exit and skip the resubscribe).
-            mSubscribedSection = null;
-            var resolved = mSectionRef.Target;
-            if (resolved != null)
-            {
-                resolved.PropertyChanged += Section_PropertyChanged;
-                mSubscribedSection = resolved;
-            }
-
-            // Re-subscribe to the fork's per-state settings.
-            RewireSettingsSubscription();
-        }
     }
 }

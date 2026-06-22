@@ -1,6 +1,5 @@
 using EmoTracker.Core;
 using EmoTracker.Core.DataModel;
-using EmoTracker.Data.Core.Transactions;
 using EmoTracker.Data.Media;
 using EmoTracker.Data.Notes;
 using System;
@@ -10,7 +9,7 @@ using System.Linq;
 
 namespace EmoTracker.Data.Locations
 {
-    public partial class Location : LocationVisualProperties
+    public class Location : LocationVisualProperties
     {
         public const string DefaultBadgeKey = "";
 
@@ -24,27 +23,19 @@ namespace EmoTracker.Data.Locations
             return (a > b) ? a : b;
         }
 
-        // Owned subtrees: live per-state instances.
         ObservableCollection<Location> mChildren = new ObservableCollection<Location>();
         ObservableCollection<Section> mSections = new ObservableCollection<Section>();
         ObservableDictionary<string, BadgeEntry> mBadges = new ObservableDictionary<string, BadgeEntry>();
         ObservableCollection<BadgeEntry> mBadgeItems = new ObservableCollection<BadgeEntry>();
 
-        // Definition data: parsed once at pack-load.
         AccessibilityRuleSet mAccessibility = new AccessibilityRuleSet();
 
-        // Cross-references via Phase 2.5 framework. Parent is set externally
-        // (LocationDatabase parser; coordinated fork). Group is partly
-        // identity-based (set explicitly) and partly inherited from Parent.
         ModelReference<Location> mParentRef;
         ModelReference<Group> mGroupRef;
 
-        // Computed/cached accessibility values: per-instance state, refreshed
-        // by RefreshAccessibility.
         AccessibilityLevel mCachedAccessibility = AccessibilityLevel.None;
         AccessibilityLevel mCachedBaseAccessibility = AccessibilityLevel.None;
 
-        // Instance-local state (not in any KV store).
         NoteTakingSite mNoteTakingSite;
 
         public Location()
@@ -66,21 +57,30 @@ namespace EmoTracker.Data.Locations
             mNoteTakingSite.Owner = this;
         }
 
-        // -------- KVMutable strings & flags ----------------------------------
+        // -------- KVMutable properties ----------------------------------------
 
-        [KVMutable]
-        [OnChanged(nameof(OnNameChanged))]
-        public partial string Name { get; set; }
+        private string _name;
+        public string Name
+        {
+            get => _name;
+            set
+            {
+                if (SetProperty(ref _name, value))
+                    OnNameChanged();
+            }
+        }
 
         void OnNameChanged()
         {
-            // Pre-Phase-3 the setter additionally raised "ShortName" for
-            // ShortName's fallback semantics. Keep that.
             NotifyPropertyChanged("ShortName");
         }
 
-        [KVMutable]
-        private partial string ShortNameRaw { get; set; }
+        private string _shortNameRaw;
+        private string ShortNameRaw
+        {
+            get => _shortNameRaw;
+            set => SetProperty(ref _shortNameRaw, value);
+        }
 
         public string ShortName
         {
@@ -93,12 +93,19 @@ namespace EmoTracker.Data.Locations
             set { ShortNameRaw = value; }
         }
 
-        [KVMutable]
-        public partial bool ModifiedByUser { get; set; }
+        private bool _modifiedByUser;
+        public bool ModifiedByUser
+        {
+            get => _modifiedByUser;
+            set => SetProperty(ref _modifiedByUser, value);
+        }
 
-        // Color: per-location override, falls back to Parent's color.
-        [KVMutable]
-        private partial string ColorRaw { get; set; }
+        private string _colorRaw;
+        private string ColorRaw
+        {
+            get => _colorRaw;
+            set => SetProperty(ref _colorRaw, value);
+        }
 
         public string Color
         {
@@ -115,41 +122,46 @@ namespace EmoTracker.Data.Locations
             set { ColorRaw = value; NotifyPropertyChanged(); }
         }
 
-        [KVMutable]
-        public partial ImageReference Thumbnail { get; set; }
+        private ImageReference _thumbnail;
+        public ImageReference Thumbnail
+        {
+            get => _thumbnail;
+            set => SetProperty(ref _thumbnail, value);
+        }
 
-        // Per-instance HasAvailableItems / HasVisibleSections — these are
-        // updated by RefreshAccessibility, not via direct assignment from the
-        // outside, so we keep them as straightforward backing storage.
-        [KVMutable]
-        public partial bool HasAvailableItems { get; set; }
+        private bool _hasAvailableItems;
+        public bool HasAvailableItems
+        {
+            get => _hasAvailableItems;
+            set => SetProperty(ref _hasAvailableItems, value);
+        }
 
-        [KVMutable]
-        public partial bool HasVisibleSections { get; set; }
+        private bool _hasVisibleSections;
+        public bool HasVisibleSections
+        {
+            get => _hasVisibleSections;
+            set => SetProperty(ref _hasVisibleSections, value);
+        }
 
-        // -------- Pinned (transactable) ---------------------------------------
+        // -------- Pinned (always fires side-effects) -------------------------
 
-        // Hand-written so we can preserve ForceSetTransactableProperty (always
-        // invokes the callback, even on no-op writes — pre-Phase-3 quirk).
-        [TransactablePropertyReadBehavior(TransactablePropertyReadBehavior.AllowOpenTransactionRead)]
+        private bool _pinned;
         public bool Pinned
         {
-            get { return GetTransactableProperty<bool>(); }
+            get => _pinned;
             set
             {
-                ForceSetTransactableProperty(value, (processedValue) =>
-                {
-                    // Phase 6 step 11: prefer the owning state's LocationDatabase.
-                    var locDb = (this.OwnerState as Sessions.TrackerState)?.Locations;
-                    if (processedValue)
-                        locDb?.PinLocation(this);
-                    else
-                        locDb?.UnpinLocation(this);
-                });
+                _pinned = value;
+                NotifyPropertyChanged();
+                var locDb = (this.OwnerState as Sessions.TrackerState)?.Locations;
+                if (value)
+                    locDb?.PinLocation(this);
+                else
+                    locDb?.UnpinLocation(this);
             }
         }
 
-        // -------- Cross-references --------------------------------------------
+        // -------- Cross-references -------------------------------------------
 
         public Location Parent
         {
@@ -258,34 +270,30 @@ namespace EmoTracker.Data.Locations
 
         public void FullClearAllPossible()
         {
-            using (this.OpenTransaction())
+            int numClearedSections = 0;
+            foreach (Section s in Sections)
             {
-                int numClearedSections = 0;
-                foreach (Section s in Sections)
+                bool alwaysAllow = (this.OwnerState as Sessions.TrackerState)?.Settings?.AlwaysAllowClearing
+                                   ?? ApplicationSettings.Instance.AlwaysAllowClearing;
+                if (AlwaysAllowChestManipulation || s.AccessibilityLevel >= AccessibilityLevel.Unlockable || alwaysAllow)
                 {
-                    // Phase 7.3: per-state AlwaysAllowClearing.
-                    bool alwaysAllow = (this.OwnerState as Sessions.TrackerState)?.Settings?.AlwaysAllowClearing
-                                       ?? ApplicationSettings.Instance.AlwaysAllowClearing;
-                    if (AlwaysAllowChestManipulation || s.AccessibilityLevel >= AccessibilityLevel.Unlockable || alwaysAllow)
+                    if (s.Visible)
                     {
-                        if (s.Visible)
-                        {
-                            if (s.HostedItem != null)
-                                s.HostedItem.AdvanceToCode(s.HostedItemCode);
+                        if (s.HostedItem != null)
+                            s.HostedItem.AdvanceToCode(s.HostedItemCode);
 
-                            s.AvailableChestCount = 0;
+                        s.AvailableChestCount = 0;
 
-                            if (s.CapturedItem != null && s.CaptureBadge)
-                                s.CapturedItem = null;
+                        if (s.CapturedItem != null && s.CaptureBadge)
+                            s.CapturedItem = null;
 
-                            ++numClearedSections;
-                        }
+                        ++numClearedSections;
                     }
                 }
-
-                if (numClearedSections >= Sections.Count() && AutoUnpinOnClear)
-                    Pinned = false;
             }
+
+            if (numClearedSections >= Sections.Count() && AutoUnpinOnClear)
+                Pinned = false;
         }
 
         public void AutoUnpinIfAppropriate()
@@ -310,7 +318,6 @@ namespace EmoTracker.Data.Locations
             AccessibilityLevel prevBaseAccessibility = mCachedBaseAccessibility;
             AccessibilityLevel prevAccessibility = mCachedAccessibility;
 
-            // Phase 7.2: thread state into rule evaluation so the per-state cache is consulted.
             var __ruleState = this.OwnerState as Sessions.TrackerState;
             mCachedBaseAccessibility = AccessibilityRules.GetAccessibility(__ruleState);
             if (Parent != null)
@@ -414,10 +421,6 @@ namespace EmoTracker.Data.Locations
                     else
                         mCachedAccessibility = localAccessibility;
 
-                    // Phase 6 step 11: prefer the owning state's ItemDatabase.
-                    // OwnerState may be null mid-load (locations register before
-                    // their state stamp completes during streaming pack loads);
-                    // skip the gate-requirement check in that case rather than NRE.
                     var itemDbForGates = (this.OwnerState as Sessions.TrackerState)?.Items;
                     if (itemDbForGates != null)
                     {
@@ -445,7 +448,6 @@ namespace EmoTracker.Data.Locations
 
                     if (mCachedBaseAccessibility != prevBaseAccessibility)
                     {
-                        // Phase 6 step 11: prefer the owning state's LocationDatabase.
                         var locDbForClear = (this.OwnerState as Sessions.TrackerState)?.Locations;
                         if (locDbForClear != null)
                             locDbForClear.LastClearedLocation = this;
@@ -614,66 +616,6 @@ namespace EmoTracker.Data.Locations
         {
             SyncBadgeItems();
             NotifyPropertyChanged("HasBadges");
-        }
-
-        // -------- Fork --------------------------------------------------------
-
-        public override ModelTypeBase Fork(ITrackerStateContext destOwnerState)
-        {
-            if (destOwnerState == null) throw new System.ArgumentNullException(nameof(destOwnerState));
-            var copy = new Location();
-            copy.OwnerState = destOwnerState;
-            copy.InitializeAsForkOf(this);
-
-            // Coordinated fork: walk owned subtrees and rewire back-references.
-            // Sections first.
-            foreach (var section in this.mSections)
-            {
-                var forkedSection = (Section)section.Fork(destOwnerState);
-                forkedSection.SetOwner(copy);
-                copy.mSections.Add(forkedSection);
-            }
-            // Children second. Only rewire forkedChild.Parent when the
-            // source child's Parent actually IS this — i.e., the natural
-            // tree-structural parent. When pack-load uses a "parent"
-            // JSON override (LocationDatabase.IncrementalLoad
-            // unconditionally appends top-level locations to mRoot.mChildren
-            // even when their explicit Parent was redirected via
-            // parentOverride), the source child's Parent is some other
-            // location; OnForked already carried the correct Parent
-            // DefinitionId via mParentRef.ForFork(this), and the
-            // post-fork resolver registration will resolve it to the
-            // right fork-side instance on first read. Setting Parent =
-            // copy unconditionally would clobber that override and
-            // collapse the location's BaseAccessibility into the wrong
-            // ancestor's, producing wrong accessibility cascades after
-            // the first refresh on the fork.
-            foreach (var child in this.mChildren)
-            {
-                var forkedChild = (Location)child.Fork(destOwnerState);
-                if (ReferenceEquals(child.Parent, this))
-                    forkedChild.Parent = copy;
-                copy.mChildren.Add(forkedChild);
-            }
-
-            return copy;
-        }
-
-        protected override void OnForked(ModelTypeBase source)
-        {
-            base.OnForked(source);
-            var src = (Location)source;
-            mAccessibility = src.mAccessibility;
-
-            // Cross-references rebound to this fork. Parent will be set
-            // explicitly by the parent's coordinated fork (via the Parent
-            // setter); Group is identity-preserved.
-            mParentRef = src.mParentRef.ForFork(this);
-            mGroupRef = src.mGroupRef.ForFork(this);
-
-            // Computed cache: copy as a starting point; refresh sweep updates it.
-            mCachedAccessibility = src.mCachedAccessibility;
-            mCachedBaseAccessibility = src.mCachedBaseAccessibility;
         }
     }
 }

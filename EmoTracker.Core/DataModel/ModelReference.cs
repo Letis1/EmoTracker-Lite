@@ -26,7 +26,7 @@ namespace EmoTracker.Core.DataModel
     /// <see cref="ForFork"/>.
     /// </para>
     /// </summary>
-    public sealed class ModelReference<T> : IDeepCopyable, IEquatable<ModelReference<T>>
+    public sealed class ModelReference<T> : IEquatable<ModelReference<T>>
         where T : class
     {
         // Holder back-reference. Resolution asks the holder for its current
@@ -143,18 +143,6 @@ namespace EmoTracker.Core.DataModel
         public ModelReference<T> ForFork(ModelTypeBase newHolder)
         {
             return new ModelReference<T>(newHolder, mDefinitionId);
-        }
-
-        /// <summary>
-        /// <see cref="IDeepCopyable.DeepCopy"/>: returns a fresh reference with the
-        /// same holder and DefinitionId, no cache. Equivalent to
-        /// <c>ForFork(mHolder)</c>; provided so the KV-store boundary contract is
-        /// satisfied for the (atypical) case of a <see cref="ModelReference{T}"/>
-        /// stored inside a KV store.
-        /// </summary>
-        object IDeepCopyable.DeepCopy()
-        {
-            return new ModelReference<T>(mHolder, mDefinitionId);
         }
 
         // ------------------------------------------------------------ Equality

@@ -20,13 +20,10 @@
         Title="{Binding #HostWindow.WindowContext.WindowTitle}"
         Topmost="{Binding AlwaysOnTop, Source={x:Static data:ApplicationSettings.Instance}}">
 
-<Grid RowDefinitions="Auto,*,Auto">
-
-        <!-- Phase 7.8: tab strip across the top -->
-        <ui:StateTabStripControl Grid.Row="0" Name="StateTabStrip" />
+<Grid RowDefinitions="*,Auto">
 
         <!-- Main content -->
-        <Grid Grid.Row="1">
+        <Grid Grid.Row="0">
             <!-- LayoutTransformControl participates in the layout pass (unlike RenderTransform),
                  so Ctrl+scroll zoom correctly resizes the allocated layout space. -->
             <LayoutTransformControl Name="TrackerScaleGrid">
@@ -82,7 +79,7 @@
         </Grid>
 
         <!-- Status bar -->
-        <Grid Grid.Row="2">
+        <Grid Grid.Row="1">
             <Grid.Background>
                 <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
                     <GradientStop Color="#111111" Offset="0"/>

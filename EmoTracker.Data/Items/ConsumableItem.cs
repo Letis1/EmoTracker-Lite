@@ -9,124 +9,104 @@ using EmoTracker.Data.Media;
 namespace EmoTracker.Data.Items
 {
     [JsonTypeTags("consumable")]
-    public partial class ConsumableItem : ItemBase
+    public class ConsumableItem : ItemBase
     {
-        // Definition data: parsed once at pack-load. See note on ToggleItem for
-        // why these are private fields rather than ImmutableData entries.
         ImageReference mEmptyIcon;
         ImageReference mFullIcon;
         CodeProvider mCodeProvider = new CodeProvider();
 
-        public ConsumableItem()
+        private bool _swapActions;
+        public bool SwapActions
         {
-            // Seed defaults for the runtime-mutable bound properties so the
-            // generator-emitted getters return the historical values.
-            MutableData.SetValue(nameof(MaxCount), int.MaxValue);
-            MutableData.SetValue(nameof(MinCount), 0);
-            MutableData.SetValue(nameof(CountIncrement), 1);
+            get => _swapActions;
+            set => SetProperty(ref _swapActions, value);
         }
 
-        public ConsumableItem(ITrackerStateContext state)
+        private bool _displayAsFractionOfMax;
+        public bool DisplayAsFractionOfMax
         {
-            MutableData.SetValue(nameof(MaxCount), int.MaxValue);
-            MutableData.SetValue(nameof(MinCount), 0);
-            MutableData.SetValue(nameof(CountIncrement), 1);
-            OwnerState = state;
+            get => _displayAsFractionOfMax;
+            set
+            {
+                if (SetProperty(ref _displayAsFractionOfMax, value))
+                    UpdateBadgeAndIcon();
+            }
         }
 
-        [KVMutable]
-        public partial bool SwapActions { get; set; }
-
-        [KVMutable]
-        [OnChanged(nameof(UpdateBadgeAndIcon))]
-        public partial bool DisplayAsFractionOfMax { get; set; }
-
-        // Hand-written: clamps the input against the dynamic bounds set by
-        // MinCount / MaxCount / ConsumedCount, then routes the result through the
-        // transactable accessors (so the clamp happens before the undo entry is
-        // captured rather than after). Cannot be expressed via [KVTransactable]
-        // alone because the generated setter has no clamping hook.
-        [DependentProperty("AvailableCount")]
+        private int _acquiredCount;
         public int AcquiredCount
         {
-            get { return GetTransactableProperty<int>(); }
+            get => _acquiredCount;
             set
             {
                 int filteredValue = Math.Min(Math.Max(Math.Max(value, ConsumedCount), MinCount), MaxCount);
-                SetTransactableProperty(filteredValue, (processedValue) =>
+                if (SetProperty(ref _acquiredCount, filteredValue))
                 {
+                    NotifyPropertyChanged("AvailableCount");
                     UpdateBadgeAndIcon();
-                    // Phase 6 step 11: prefer the owning state's LocationDatabase.
                     var locDb = (this.OwnerState as Sessions.TrackerState)?.Locations;
                     locDb?.RefreshAccessibility();
-                });
+                }
             }
         }
 
-        [DependentProperty("AvailableCount")]
+        private int _consumedCount;
         public int ConsumedCount
         {
-            get { return GetTransactableProperty<int>(); }
+            get => _consumedCount;
             set
             {
                 int filteredValue = Math.Max(Math.Min(value, AvailableCount), 0);
-                SetTransactableProperty(filteredValue, (processedValue) =>
+                if (SetProperty(ref _consumedCount, filteredValue))
                 {
+                    NotifyPropertyChanged("AvailableCount");
                     UpdateBadgeAndIcon();
-                    // Phase 6 step 11: prefer the owning state's LocationDatabase.
                     var locDb = (this.OwnerState as Sessions.TrackerState)?.Locations;
                     locDb?.RefreshAccessibility();
-                });
+                }
             }
         }
 
-        public int AvailableCount
+        public int AvailableCount => AcquiredCount - ConsumedCount;
+
+        private int _countIncrement = 1;
+        public int CountIncrement
         {
-            get { return AcquiredCount - ConsumedCount; }
+            get => _countIncrement;
+            set => SetProperty(ref _countIncrement, value);
         }
 
-        [KVMutable]
-        public partial int CountIncrement { get; set; }
-
-        // Hand-written: changing MinCount / MaxCount must re-clamp the existing
-        // AcquiredCount / ConsumedCount values, which the generator can't do on
-        // its own. The "AcquiredCount = AcquiredCount" trick re-runs the
-        // hand-written clamp logic above.
+        private int _minCount;
         public int MinCount
         {
-            get { return MutableData.GetValue<int>(nameof(MinCount), 0); }
+            get => _minCount;
             set
             {
-                int current = MutableData.GetValue<int>(nameof(MinCount), 0);
-                if (current != value)
+                if (_minCount != value)
                 {
                     NotifyPropertyChanging();
-                    MutableData.SetValue(nameof(MinCount), value);
-
+                    _minCount = value;
                     AcquiredCount = AcquiredCount;
                     ConsumedCount = ConsumedCount;
                     UpdateBadgeAndIcon();
-
                     NotifyPropertyChanged();
                 }
             }
         }
 
+        private int _maxCount = int.MaxValue;
         public int MaxCount
         {
-            get { return MutableData.GetValue<int>(nameof(MaxCount), int.MaxValue); }
+            get => _maxCount;
             set
             {
-                int current = MutableData.GetValue<int>(nameof(MaxCount), int.MaxValue);
-                if (current != value)
+                if (_maxCount != value)
                 {
                     NotifyPropertyChanging();
-                    MutableData.SetValue(nameof(MaxCount), value);
-
+                    _maxCount = value;
                     AcquiredCount = AcquiredCount;
                     ConsumedCount = ConsumedCount;
                     UpdateBadgeAndIcon();
-
                     NotifyPropertyChanged();
                 }
             }
@@ -149,8 +129,6 @@ namespace EmoTracker.Data.Items
 
         public override void AdvanceToCode(string code = null)
         {
-            //  For now, we just simulate a left click so that the swap_actions option is respected "intelligently". This could potentially
-            //  cause issues in some packs in the future, so we might want to consider actually making it an option - LeftClick, RightClick, Increment, Decrement
             OnLeftClick();
         }
 
@@ -226,7 +204,6 @@ namespace EmoTracker.Data.Items
                 BadgeTextColor = "#00ff00";
             else
                 BadgeTextColor = "WhiteSmoke";
-
         }
 
         #region Serialization
@@ -239,7 +216,6 @@ namespace EmoTracker.Data.Items
             var pi = (this.OwnerState as Sessions.TrackerState)?.PackageInstance;
             mFullIcon = ImageReference.FromPackRelativePath(pi, data.GetValue<string>("img"), data.GetValue<string>("img_mods"));
 
-            //  Allow loading a custom disabled image, and then apply filters
             mEmptyIcon = ImageReference.FromPackRelativePath(pi, data.GetValue<string>("disabled_img"), data.GetValue<string>("disabled_img_mods") ?? DisabledImageFilterSpec);
             if (mEmptyIcon == null)
                 mEmptyIcon = ImageReference.FromImageReference(mFullIcon, data.GetValue<string>("disabled_img_mods") ?? DisabledImageFilterSpec);
@@ -262,7 +238,6 @@ namespace EmoTracker.Data.Items
             data["max_count"] = MaxCount;
             data["min_count"] = MinCount;
 
-
             return true;
         }
 
@@ -284,14 +259,5 @@ namespace EmoTracker.Data.Items
         }
 
         #endregion
-
-        protected override void OnForked(ModelTypeBase source)
-        {
-            base.OnForked(source);
-            var src = (ConsumableItem)source;
-            mFullIcon = src.mFullIcon;
-            mEmptyIcon = src.mEmptyIcon;
-            mCodeProvider = src.mCodeProvider;
-        }
     }
 }

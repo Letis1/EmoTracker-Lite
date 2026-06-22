@@ -4,19 +4,10 @@ using System.Collections.Generic;
 
 namespace EmoTracker.Data.Locations
 {
-    public partial class Group : ModelTypeBase
+    public class Group : ModelTypeBase
     {
-        // List of cross-references to member locations. Each entry is a
-        // ModelReference<Location> (Phase 2.5 framework) so resolution flows
-        // through this group's GetModelResolver(); on Fork, OnForked rebuilds the
-        // list with ForFork(this) per entry. The list itself is a private field —
-        // not in the KV stores — so the per-instance cache slots in each
-        // ModelReference survive across reads.
         List<ModelReference<Location>> mLocationRefs = new List<ModelReference<Location>>();
 
-        // Public API parity: Locations is enumerable Location, projecting through
-        // the resolver. Pre-Phase-3 callers iterating `group.Locations` continue
-        // to see Location instances.
         public IEnumerable<Location> Locations
         {
             get
@@ -29,19 +20,28 @@ namespace EmoTracker.Data.Locations
             }
         }
 
-        [KVMutable]
-        public partial string Name { get; set; }
-
-        [KVMutable]
-        public partial bool HasAvailableItems { get; set; }
-
-        public bool HasLocations
+        private string _name;
+        public string Name
         {
-            get { return mLocationRefs.Count > 0; }
+            get => _name;
+            set => SetProperty(ref _name, value);
         }
 
-        [KVMutable]
-        public partial string Color { get; set; }
+        private bool _hasAvailableItems;
+        public bool HasAvailableItems
+        {
+            get => _hasAvailableItems;
+            set => SetProperty(ref _hasAvailableItems, value);
+        }
+
+        public bool HasLocations => mLocationRefs.Count > 0;
+
+        private string _color;
+        public string Color
+        {
+            get => _color;
+            set => SetProperty(ref _color, value);
+        }
 
         public void AddLocation(Location location)
         {
@@ -49,27 +49,6 @@ namespace EmoTracker.Data.Locations
             mLocationRefs.Add(new ModelReference<Location>(this, location));
             NotifyPropertyChanged("HasLocations");
             NotifyPropertyChanged(nameof(Locations));
-        }
-
-        public override ModelTypeBase Fork(ITrackerStateContext destOwnerState)
-        {
-            if (destOwnerState == null) throw new System.ArgumentNullException(nameof(destOwnerState));
-            var copy = new Group();
-            copy.OwnerState = destOwnerState;
-            copy.InitializeAsForkOf(this);
-            return copy;
-        }
-
-        protected override void OnForked(ModelTypeBase source)
-        {
-            base.OnForked(source);
-            var src = (Group)source;
-            // Rebind each member-location reference to the fork's holder so its
-            // Target getter resolves through this fork's resolver. Same DefinitionIds
-            // (the cross-state identity), fresh per-entry caches.
-            mLocationRefs = new List<ModelReference<Location>>(src.mLocationRefs.Count);
-            foreach (var r in src.mLocationRefs)
-                mLocationRefs.Add(r.ForFork(this));
         }
     }
 }

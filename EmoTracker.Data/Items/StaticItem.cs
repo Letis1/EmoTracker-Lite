@@ -8,7 +8,7 @@ using System.Collections.Generic;
 namespace EmoTracker.Data.Items
 {
     [JsonTypeTags("static")]
-    public partial class StaticItem : ItemBase
+    public class StaticItem : ItemBase
     {
         // Definition data: parsed once at pack-load.
         CodeProvider mCodeProvider = new CodeProvider();
@@ -58,11 +58,5 @@ namespace EmoTracker.Data.Items
             Capturable = data.GetValue<bool>("capturable", false);
         }
 
-        protected override void OnForked(ModelTypeBase source)
-        {
-            base.OnForked(source);
-            var src = (StaticItem)source;
-            mCodeProvider = src.mCodeProvider;
-        }
     }
 }

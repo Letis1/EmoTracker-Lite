@@ -1,14 +1,16 @@
-using System.Collections.Generic;
-using Newtonsoft.Json.Linq;
 using EmoTracker.Core;
 using EmoTracker.Core.DataModel;
 using EmoTracker.Data.JSON;
 using EmoTracker.Data.Media;
+using EmoTracker.Data.Sessions;
+using Newtonsoft.Json.Linq;
+using System.Collections.Generic;
+using System.ComponentModel;
 
 namespace EmoTracker.Data.Items
 {
     [JsonTypeTags("composite_toggle")]
-    public partial class CompositeToggleItem : ItemBase
+    public class CompositeToggleItem : ItemBase
     {
         // Cross-item references represented by identity (Phase 2.5). Each
         // ModelReference holds the target's DefinitionId and a per-instance
@@ -31,7 +33,7 @@ namespace EmoTracker.Data.Items
             mItemB = new ModelReference<ToggleItem>(this);
         }
 
-        public CompositeToggleItem(global::EmoTracker.Core.DataModel.ITrackerStateContext state)
+        public CompositeToggleItem(ITrackerStateContext state)
         {
             mItemA = new ModelReference<ToggleItem>(this);
             mItemB = new ModelReference<ToggleItem>(this);
@@ -105,7 +107,7 @@ namespace EmoTracker.Data.Items
             // ParseDataInternal) is preserved: the ref is updated to point at the
             // newly-resolved item.
             // OwnerState must be stamped before parse so cross-references resolve.
-            var itemDb = (this.OwnerState as Sessions.TrackerState)?.Items;
+            var itemDb = (this.OwnerState as TrackerState)?.Items;
             mItemA.Set(itemDb?.FindProvidingItemForCode(data.GetValue<string>("item_left")) as ToggleItem);
             mItemB.Set(itemDb?.FindProvidingItemForCode(data.GetValue<string>("item_right")) as ToggleItem);
 
@@ -115,7 +117,7 @@ namespace EmoTracker.Data.Items
             foreach (JObject imageData in imageMap)
             {
                 string imgName = imageData.GetValue<string>("img");
-                var img = ImageReference.FromPackRelativePath((this.OwnerState as Sessions.TrackerState)?.PackageInstance, imgName, imageData.GetValue<string>("img_mods"));
+                var img = ImageReference.FromPackRelativePath((this.OwnerState as TrackerState)?.PackageInstance, imgName, imageData.GetValue<string>("img_mods"));
 
                 if (img != null)
                 {
@@ -149,31 +151,10 @@ namespace EmoTracker.Data.Items
             }
         }
 
-        private void MonitoredItem_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
+        private void MonitoredItem_PropertyChanged(object sender, PropertyChangedEventArgs e)
         {
             UpdateImage();
         }
 
-        protected override void OnForked(ModelTypeBase source)
-        {
-            base.OnForked(source);
-            var src = (CompositeToggleItem)source;
-            // Definition fields shared by reference.
-            mProvidedCodes = src.mProvidedCodes;
-            mIcons = src.mIcons;
-
-            // Cross-item references carried over by identity. ForFork(this)
-            // creates a fresh ModelReference bound to this fork — same
-            // DefinitionId, no cache — so resolution flows through this fork's
-            // GetModelResolver() on first read. Phase 2 known limitation
-            // (per §2.3): the ambient resolver still walks the singleton
-            // ItemDatabase, so the ref still resolves to the original state's
-            // sibling. The flip to per-state resolution lands when state
-            // lifecycle does.
-            mItemA = src.mItemA.ForFork(this);
-            mItemB = src.mItemB.ForFork(this);
-
-            SubscribeSiblingChanges();
-        }
     }
 }

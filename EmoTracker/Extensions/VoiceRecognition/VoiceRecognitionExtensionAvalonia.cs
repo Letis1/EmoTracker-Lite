@@ -629,11 +629,6 @@ namespace EmoTracker.Extensions.VoiceRecognition
 
                 // Control
                 addCommand($"{wake} stop listening", () => { SpeakAsync("Okay, I'm no longer listening."); Active = false; });
-                addCommand($"{wake} undo that", () =>
-                {
-                    SpeakAsync("Okay, I'll undo the last operation");
-                    (ApplicationModel.Instance.PrimaryState?.Transactions as IUndoableTransactionProcessor)?.Undo();
-                });
             }
 
             token.ThrowIfCancellationRequested();
@@ -693,25 +688,17 @@ namespace EmoTracker.Extensions.VoiceRecognition
         {
             if (string.IsNullOrWhiteSpace(text) || text == "[unk]") { Listening = false; return; }
 
-            // Voice commands run against the primary state's transaction processor.
-            // Each command invokes item.OnLeftClick / location ops which mutate
-            // their own OwnerState's transactable values; opening on primary's
-            // processor matches the items' OwnerState in single-state apps.
-            var primaryProcessor = ApplicationModel.Instance.PrimaryState?.Transactions;
-            using (primaryProcessor != null ? primaryProcessor.OpenTransaction() : null)
+            Listening = false;
+
+            Action action;
+            lock (_commandMap)
             {
-                Listening = false;
-
-                Action action;
-                lock (_commandMap)
-                {
-                    _commandMap.TryGetValue(text, out action);
-                }
-                action?.Invoke();
-
-                if (text.StartsWith("hey babe", StringComparison.OrdinalIgnoreCase))
-                    SpeakAsync(GetBabeResponse());
+                _commandMap.TryGetValue(text, out action);
             }
+            action?.Invoke();
+
+            if (text.StartsWith("hey babe", StringComparison.OrdinalIgnoreCase))
+                SpeakAsync(GetBabeResponse());
         }
 
         // ── Command executors ─────────────────────────────────────────────────
