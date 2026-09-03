@@ -447,6 +447,12 @@ namespace EmoTracker.Data.Scripting
                 ? (object)new ModelReference<ModelTypeBase>(this, mt)
                 : value;
 
+            // Pack callbacks re-enter Set through PropertyChangedFunc. Without
+            // the no-op guard, two linked items assigning each other the same
+            // value recurse across the Lua/C# boundary until the C stack dies.
+            if (_bag.TryGetValue(key, out object existing) && Equals(existing, storeValue))
+                return false;
+
             _bag[key] = storeValue;
             NotifyPropertyChanged(key);
 
