@@ -18,30 +18,18 @@
             <Setter Property="VerticalContentAlignment" Value="Stretch" />
         </ControlTheme>
     </UserControl.Resources>
-    <UserControl.Styles>
-        <!-- LayoutTransformControl overrides ClipToBounds to true in its static constructor.
-             Application.Styles is too far from the element for that override to be beaten
-             reliably; a UserControl-scoped style wins via proximity. All other element types
-             are covered by the global Application.Styles in App.axaml. -->
-        <Style Selector="LayoutTransformControl">
-            <Setter Property="ClipToBounds" Value="False"/>
-        </Style>
-    </UserControl.Styles>
     <UserControl.DataTemplates>
 
-        <!-- Each DataTemplate wraps its content in a LayoutTransformControl so that the
+        <!-- Each DataTemplate wraps its content in a ScaleDecorator so that the
              per-element "scale" JSON field (LayoutItem.EffectiveScale) participates in the
-             layout pass — equivalent to WPF's LayoutItemStyle LayoutTransform DataTrigger.
-             Margin / HorizontalAlignment / VerticalAlignment go on the LTC (outside the
-             transform); Width / Height / Min* / Max* / Effect stay on the inner Grid. -->
+             layout pass. ScaleDecorator is a pass-through at scale 1, which is almost every
+             node. Margin / HorizontalAlignment / VerticalAlignment go on the decorator
+             (outside the transform); Width / Height / Min* / Max* / Effect stay on the inner Grid. -->
 
         <DataTemplate DataType="layout:LayoutReference">
-            <LayoutTransformControl Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
+            <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
-                <LayoutTransformControl.LayoutTransform>
-                    <ScaleTransform ScaleX="{Binding EffectiveScale}" ScaleY="{Binding EffectiveScale}" />
-                </LayoutTransformControl.LayoutTransform>
                 <Grid Width="{Binding Width, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       Height="{Binding Height, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       IsHitTestVisible="{Binding HitTestVisible}"
@@ -52,18 +40,15 @@
                       Effect="{Binding DropShadow, Converter={x:Static converters:BoolToDropShadowEffectConverter.Instance}}">
                     <ContentControl Content="{Binding Layout.Root}" />
                 </Grid>
-            </LayoutTransformControl>
+            </controls:ScaleDecorator>
         </DataTemplate>
 
         <!-- RecentPinnedLocations MUST be declared before ArrayPanel because it extends
              ArrayPanel — Avalonia picks the first DataType match, so the derived type wins. -->
         <DataTemplate DataType="layout:RecentPinnedLocations">
-            <LayoutTransformControl Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
+            <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
-                <LayoutTransformControl.LayoutTransform>
-                    <ScaleTransform ScaleX="{Binding EffectiveScale}" ScaleY="{Binding EffectiveScale}" />
-                </LayoutTransformControl.LayoutTransform>
                 <Grid Width="{Binding Width, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       Height="{Binding Height, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       Background="{Binding Background, Converter={x:Static converters:StringToBrushConverter.Instance}}"
@@ -91,16 +76,13 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </Grid>
-            </LayoutTransformControl>
+            </controls:ScaleDecorator>
         </DataTemplate>
 
         <DataTemplate DataType="layout:ArrayPanel">
-            <LayoutTransformControl Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
+            <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
-                <LayoutTransformControl.LayoutTransform>
-                    <ScaleTransform ScaleX="{Binding EffectiveScale}" ScaleY="{Binding EffectiveScale}" />
-                </LayoutTransformControl.LayoutTransform>
                 <Grid Width="{Binding Width, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       Height="{Binding Height, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       Background="{Binding Background, Converter={x:Static converters:StringToBrushConverter.Instance}}"
@@ -126,16 +108,13 @@
                         </ItemsControl.ItemsPanel>
                     </ItemsControl>
                 </Grid>
-            </LayoutTransformControl>
+            </controls:ScaleDecorator>
         </DataTemplate>
 
         <DataTemplate DataType="layout:DockPanel">
-            <LayoutTransformControl Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
+            <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
-                <LayoutTransformControl.LayoutTransform>
-                    <ScaleTransform ScaleX="{Binding EffectiveScale}" ScaleY="{Binding EffectiveScale}" />
-                </LayoutTransformControl.LayoutTransform>
                 <Grid Width="{Binding Width, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       Height="{Binding Height, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       Background="{Binding Background, Converter={x:Static converters:StringToBrushConverter.Instance}}"
@@ -161,16 +140,13 @@
                         </ItemsControl.ItemContainerTheme>
                     </ItemsControl>
                 </Grid>
-            </LayoutTransformControl>
+            </controls:ScaleDecorator>
         </DataTemplate>
 
         <DataTemplate DataType="layout:CanvasPanel">
-            <LayoutTransformControl Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
+            <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
-                <LayoutTransformControl.LayoutTransform>
-                    <ScaleTransform ScaleX="{Binding EffectiveScale}" ScaleY="{Binding EffectiveScale}" />
-                </LayoutTransformControl.LayoutTransform>
                 <Grid Width="{Binding Width, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       Height="{Binding Height, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       Background="{Binding Background, Converter={x:Static converters:StringToBrushConverter.Instance}}"
@@ -200,16 +176,13 @@
                         </ItemsControl.ItemContainerTheme>
                     </ItemsControl>
                 </Grid>
-            </LayoutTransformControl>
+            </controls:ScaleDecorator>
         </DataTemplate>
 
         <DataTemplate DataType="layout:ViewBox">
-            <LayoutTransformControl Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
+            <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
-                <LayoutTransformControl.LayoutTransform>
-                    <ScaleTransform ScaleX="{Binding EffectiveScale}" ScaleY="{Binding EffectiveScale}" />
-                </LayoutTransformControl.LayoutTransform>
                 <Grid Width="{Binding Width, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       Height="{Binding Height, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       Background="{Binding Background, Converter={x:Static converters:StringToBrushConverter.Instance}}"
@@ -234,16 +207,13 @@
                         </ItemsControl>
                     </Viewbox>
                 </Grid>
-            </LayoutTransformControl>
+            </controls:ScaleDecorator>
         </DataTemplate>
 
         <DataTemplate DataType="layout:TabPanel">
-            <LayoutTransformControl Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
+            <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
-                <LayoutTransformControl.LayoutTransform>
-                    <ScaleTransform ScaleX="{Binding EffectiveScale}" ScaleY="{Binding EffectiveScale}" />
-                </LayoutTransformControl.LayoutTransform>
                 <Grid Width="{Binding Width, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       Height="{Binding Height, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       IsHitTestVisible="{Binding HitTestVisible}"
@@ -339,16 +309,13 @@
                         </TabControl.ContentTemplate>
                     </TabControl>
                 </Grid>
-            </LayoutTransformControl>
+            </controls:ScaleDecorator>
         </DataTemplate>
 
         <DataTemplate DataType="layout:MapPanel">
-            <LayoutTransformControl Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
+            <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
-                <LayoutTransformControl.LayoutTransform>
-                    <ScaleTransform ScaleX="{Binding EffectiveScale}" ScaleY="{Binding EffectiveScale}" />
-                </LayoutTransformControl.LayoutTransform>
                 <Grid Width="{Binding Width, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       Height="{Binding Height, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       IsHitTestVisible="{Binding HitTestVisible}"
@@ -359,19 +326,16 @@
                       Effect="{Binding DropShadow, Converter={x:Static converters:BoolToDropShadowEffectConverter.Instance}}">
                     <local:LocationMapControl />
                 </Grid>
-            </LayoutTransformControl>
+            </controls:ScaleDecorator>
         </DataTemplate>
 
         <!-- GroupBox MUST be declared before Container because GroupBox inherits Container —
              Avalonia picks the first DataType match (inheritance-based), so the more-derived
              type's template must come first. -->
         <DataTemplate DataType="layout:GroupBox">
-            <LayoutTransformControl Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
+            <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
-                <LayoutTransformControl.LayoutTransform>
-                    <ScaleTransform ScaleX="{Binding EffectiveScale}" ScaleY="{Binding EffectiveScale}" />
-                </LayoutTransformControl.LayoutTransform>
                 <Grid Width="{Binding Width, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       Height="{Binding Height, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       IsHitTestVisible="{Binding HitTestVisible}"
@@ -420,7 +384,7 @@
                         </ItemsControl>
                     </Grid>
                 </Grid>
-            </LayoutTransformControl>
+            </controls:ScaleDecorator>
         </DataTemplate>
 
         <!-- NOTE: ScrollPanel must be declared before Container because ScrollPanel
@@ -429,12 +393,9 @@
              Container first would shadow ScrollPanel (and any other Container
              subclass defined after it). -->
         <DataTemplate DataType="layout:ScrollPanel">
-            <LayoutTransformControl Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
+            <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
-                <LayoutTransformControl.LayoutTransform>
-                    <ScaleTransform ScaleX="{Binding EffectiveScale}" ScaleY="{Binding EffectiveScale}" />
-                </LayoutTransformControl.LayoutTransform>
                 <Grid Width="{Binding Width, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       Height="{Binding Height, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       Background="{Binding Background, Converter={x:Static converters:StringToBrushConverter.Instance}}"
@@ -462,16 +423,13 @@
                         </ItemsControl>
                     </ScrollViewer>
                 </Grid>
-            </LayoutTransformControl>
+            </controls:ScaleDecorator>
         </DataTemplate>
 
         <DataTemplate DataType="layout:Container">
-            <LayoutTransformControl Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
+            <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
-                <LayoutTransformControl.LayoutTransform>
-                    <ScaleTransform ScaleX="{Binding EffectiveScale}" ScaleY="{Binding EffectiveScale}" />
-                </LayoutTransformControl.LayoutTransform>
                 <Grid Width="{Binding Width, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       Height="{Binding Height, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       Background="{Binding Background, Converter={x:Static converters:StringToBrushConverter.Instance}}"
@@ -494,16 +452,13 @@
                         </ItemsControl.ItemsPanel>
                     </ItemsControl>
                 </Grid>
-            </LayoutTransformControl>
+            </controls:ScaleDecorator>
         </DataTemplate>
 
         <DataTemplate DataType="layout:ItemGrid">
-            <LayoutTransformControl Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
+            <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
-                <LayoutTransformControl.LayoutTransform>
-                    <ScaleTransform ScaleX="{Binding EffectiveScale}" ScaleY="{Binding EffectiveScale}" />
-                </LayoutTransformControl.LayoutTransform>
                 <Grid Width="{Binding Width, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       Height="{Binding Height, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       IsHitTestVisible="{Binding HitTestVisible}"
@@ -515,16 +470,13 @@
                       ClipToBounds="False">
                     <local:ItemGridView DataContext="{Binding Data}" ClipToBounds="False" />
                 </Grid>
-            </LayoutTransformControl>
+            </controls:ScaleDecorator>
         </DataTemplate>
 
         <DataTemplate DataType="layout:Item">
-            <LayoutTransformControl Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
+            <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
-                <LayoutTransformControl.LayoutTransform>
-                    <ScaleTransform ScaleX="{Binding EffectiveScale}" ScaleY="{Binding EffectiveScale}" />
-                </LayoutTransformControl.LayoutTransform>
                 <Grid Width="{Binding Width, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       Height="{Binding Height, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       IsHitTestVisible="{Binding HitTestVisible}"
@@ -537,16 +489,13 @@
                                                 IconWidth="{Binding DataContext.Width, RelativeSource={RelativeSource AncestorType=Grid}, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                                                 IconHeight="{Binding DataContext.Height, RelativeSource={RelativeSource AncestorType=Grid}, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}" />
                 </Grid>
-            </LayoutTransformControl>
+            </controls:ScaleDecorator>
         </DataTemplate>
 
         <DataTemplate DataType="layout:Image">
-            <LayoutTransformControl Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
+            <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
-                <LayoutTransformControl.LayoutTransform>
-                    <ScaleTransform ScaleX="{Binding EffectiveScale}" ScaleY="{Binding EffectiveScale}" />
-                </LayoutTransformControl.LayoutTransform>
                 <Grid Width="{Binding Width, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       Height="{Binding Height, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       IsHitTestVisible="{Binding HitTestVisible}"
@@ -557,16 +506,13 @@
                       Effect="{Binding DropShadow, Converter={x:Static converters:BoolToDropShadowEffectConverter.Instance}}">
                     <Image Source="{Binding Content.ResolvedImage, FallbackValue={x:Null}}" />
                 </Grid>
-            </LayoutTransformControl>
+            </controls:ScaleDecorator>
         </DataTemplate>
 
         <DataTemplate DataType="layout:TextBlock">
-            <LayoutTransformControl Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
+            <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
-                <LayoutTransformControl.LayoutTransform>
-                    <ScaleTransform ScaleX="{Binding EffectiveScale}" ScaleY="{Binding EffectiveScale}" />
-                </LayoutTransformControl.LayoutTransform>
                 <Grid Width="{Binding Width, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       Height="{Binding Height, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                       IsHitTestVisible="{Binding HitTestVisible}"
@@ -578,7 +524,7 @@
                     <TextBlock Text="{Binding Text}"
                                FontSize="{Binding FontSize, Converter={x:Static converters:NegativeToUnsetConverter.Instance}}" />
                 </Grid>
-            </LayoutTransformControl>
+            </controls:ScaleDecorator>
         </DataTemplate>
 
         <DataTemplate DataType="layout:LastClearedLocation">
@@ -593,14 +539,10 @@
         </DataTemplate>
 
         <DataTemplate DataType="layout:ButtonPopup">
-            <!-- Outer Grid mirrors WPF structure: Popup is a sibling of the
-                 LayoutTransformControl so its content is NOT affected by the
-                 ButtonPopup's EffectiveScale. -->
+            <!-- Popup is a sibling of the ScaleDecorator so its content is NOT
+                 affected by the ButtonPopup's EffectiveScale. -->
             <Grid>
-                <LayoutTransformControl Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}">
-                    <LayoutTransformControl.LayoutTransform>
-                        <ScaleTransform ScaleX="{Binding EffectiveScale}" ScaleY="{Binding EffectiveScale}" />
-                    </LayoutTransformControl.LayoutTransform>
+                <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}">
                     <Grid Width="{Binding Width, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                           Height="{Binding Height, Converter={x:Static converters:NegativeToNaNDoubleConverter.Instance}}"
                           IsHitTestVisible="{Binding HitTestVisible}"
@@ -632,11 +574,10 @@
                             </Panel>
                         </controls:MouseOnlyToggleButton>
                     </Grid>
-                </LayoutTransformControl>
+                </controls:ScaleDecorator>
 
-                <!-- Popup shown when toggle button is checked.
-                     Placed outside LayoutTransformControl (matching WPF layout) so popup
-                     content renders at natural size, unaffected by the button's EffectiveScale. -->
+                <!-- Popup shown when toggle button is checked. Outside the
+                     ScaleDecorator so its content renders at natural size. -->
                 <Popup Name="SettingsPopup"
                        IsOpen="{Binding #OpenSettingsButton.IsChecked, Mode=TwoWay}"
                        IsLightDismissEnabled="True"

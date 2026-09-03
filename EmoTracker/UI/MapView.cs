@@ -9,6 +9,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using Avalonia.Rendering;
 using Avalonia.VisualTree;
 using EmoTracker.Data;
@@ -48,6 +49,7 @@ namespace EmoTracker.UI
         static readonly IBrush sNoteBackground = Brushes.Black;
         static readonly FontFamily sFontAwesome =
             new FontFamily("avares://EmoTracker/Resources/Fonts#Font Awesome 5 Free Solid");
+        static readonly Typeface sNoteTypeface = new Typeface(sFontAwesome);
 
         Map mMap;
 
@@ -144,6 +146,7 @@ namespace EmoTracker.UI
                 }
             }
             ResyncBadgeImageSubs();
+            LayoutRebuildDiagnostics.NoteHookPass(mLocations.Count);
         }
 
         // Subscribe to the ResolvedImage notification of every current badge image
@@ -270,7 +273,7 @@ namespace EmoTracker.UI
 
                 IBrush fill = AccessibilityBrush(ml.Location?.AccessibilityLevel ?? AccessibilityLevel.None);
                 double bt = ml.BorderThickness;
-                var pen = bt > 0 ? new Pen(sBorderBrush, bt) : null;
+                var pen = bt > 0 ? BorderPen(bt) : null;
                 // Border is drawn centred on the inset edge so the stroke stays
                 // within the pin bounds (matching Avalonia's inside-bounds border).
                 var inner = bt > 0 ? rect.Deflate(bt / 2.0) : rect;
@@ -308,6 +311,19 @@ namespace EmoTracker.UI
             }
         }
 
+        // Render allocations are per pin per frame, so pens and shaped text are
+        // cached by the only inputs that vary.
+        static readonly Dictionary<double, IPen> sPenCache = new Dictionary<double, IPen>();
+
+        static IPen BorderPen(double thickness)
+        {
+            if (sPenCache.TryGetValue(thickness, out IPen cached)) return cached;
+            var pen = new ImmutablePen(sBorderBrush.ToImmutable(), thickness);
+            if (sPenCache.Count < 64)
+                sPenCache[thickness] = pen;
+            return pen;
+        }
+
         static readonly Dictionary<AccessibilityLevel, IBrush> sBrushCache =
             new Dictionary<AccessibilityLevel, IBrush>();
 
@@ -322,6 +338,22 @@ namespace EmoTracker.UI
             return brush;
         }
 
+        static readonly Dictionary<(double, IBrush), FormattedText> sNoteGlyphCache =
+            new Dictionary<(double, IBrush), FormattedText>();
+
+        static FormattedText NoteGlyph(double size, IBrush foreground)
+        {
+            var key = (size, foreground);
+            if (sNoteGlyphCache.TryGetValue(key, out FormattedText cached))
+                return cached;
+            var ft = new FormattedText(
+                "", CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                sNoteTypeface, size, foreground);
+            if (sNoteGlyphCache.Count < 64)
+                sNoteGlyphCache[key] = ft;
+            return ft;
+        }
+
         void DrawNoteIndicator(DrawingContext context, Rect pinRect, double nis)
         {
             if (nis <= 0) return;
@@ -331,9 +363,7 @@ namespace EmoTracker.UI
             context.DrawRectangle(sNoteBackground, null, new RoundedRect(box, 2));
 
             var foreground = NoteForeground();
-            var ft = new FormattedText(
-                "", CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-                new Typeface(sFontAwesome), nis * 0.7, foreground);
+            FormattedText ft = NoteGlyph(nis * 0.7, foreground);
             var origin = new Point(
                 box.Center.X - ft.Width / 2.0,
                 box.Center.Y - ft.Height / 2.0);

@@ -1388,9 +1388,59 @@ end
             InvokeStandardCallback((StandardCallback)callback, args);
         }
 
+        // Bulk location loading sets AvailableChestCount on every section, and each
+        // set fires LocationUpdating + LocationUpdated at the pack. Packs treat those
+        // as "something changed, recompute" — codemann8's handler rebuilds all dungeon
+        // badges on every call — so a few hundred sections cost thousands of Lua round
+        // trips to reach a result one call would have produced. Inside a scope these
+        // collapse to a single pair replayed on exit.
+        int mCoalesceLocationCallbacks;
+        object mPendingLocationSection;
+        bool mHasPendingLocationCallback;
+
+        public sealed class CoalesceLocationCallbackScope : IDisposable
+        {
+            readonly ScriptManager mTarget;
+
+            public CoalesceLocationCallbackScope(ScriptManager target)
+            {
+                mTarget = target;
+                if (mTarget != null) mTarget.mCoalesceLocationCallbacks++;
+            }
+
+            public void Dispose()
+            {
+                if (mTarget == null) return;
+                mTarget.mCoalesceLocationCallbacks--;
+                if (mTarget.mCoalesceLocationCallbacks == 0)
+                    mTarget.FlushPendingLocationCallback();
+            }
+        }
+
+        void FlushPendingLocationCallback()
+        {
+            if (!mHasPendingLocationCallback) return;
+            object section = mPendingLocationSection;
+            mHasPendingLocationCallback = false;
+            mPendingLocationSection = null;
+            // Updating then Updated, so a handler that caches state in the first and
+            // compares in the second sees a no-change pair rather than a torn one.
+            InvokeStandardCallback(StandardCallback.LocationUpdating, section);
+            InvokeStandardCallback(StandardCallback.LocationUpdated, section);
+        }
+
         [LuaHide]
         public void InvokeStandardCallback(StandardCallback callback, params object[] args)
         {
+            if (mCoalesceLocationCallbacks > 0 &&
+                (callback == StandardCallback.LocationUpdating || callback == StandardCallback.LocationUpdated))
+            {
+                mHasPendingLocationCallback = true;
+                if (args != null && args.Length > 0)
+                    mPendingLocationSection = args[0];
+                return;
+            }
+
             string functionName = null;
             switch (callback)
             {

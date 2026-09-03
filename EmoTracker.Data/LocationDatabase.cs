@@ -53,35 +53,33 @@ namespace EmoTracker.Data
         ObservableCollection<Location> mPinnedLocations = new ObservableCollection<Location>();
         ObservableCollection<Location> mVisibleLocations = new ObservableCollection<Location>();
 
-        private struct SuspendRefreshRequest
-        {
-            public string CallStack { get; set; }
-        };
-
-        private Stack<SuspendRefreshRequest> mSuspendRefreshStack = new Stack<SuspendRefreshRequest>();
+        // Depth only. This used to be a stack of captured Environment.StackTrace
+        // strings that nothing ever read, formatting the whole managed stack on
+        // every push — including one per item click.
+        private int mSuspendRefreshDepth;
 
         public bool SuspendRefresh
         {
-            get { return mSuspendRefreshStack.Count > 0; }
+            get { return mSuspendRefreshDepth > 0; }
         }
 
         internal void PushSuspendRefresh()
         {
-            mSuspendRefreshStack.Push(new SuspendRefreshRequest() { CallStack = Environment.StackTrace });
+            mSuspendRefreshDepth++;
         }
 
         internal void PopSuspendRefresh()
         {
-            if (mSuspendRefreshStack.Count == 0)
+            if (mSuspendRefreshDepth == 0)
             {
                 this.State?.Scripts.OutputError("PopSuspendRefresh called with no matching Push — possible over-close bug");
                 System.Diagnostics.Debug.Fail("PopSuspendRefresh: underflow — more Pops than Pushes");
                 return;
             }
 
-            mSuspendRefreshStack.Pop();
+            mSuspendRefreshDepth--;
 
-            if (mSuspendRefreshStack.Count == 0)
+            if (mSuspendRefreshDepth == 0)
             {
                 RefreshAccessibility(bPendingOnly: true);
             }
@@ -219,6 +217,7 @@ namespace EmoTracker.Data
                 this.State?.Scripts.Output("Loading Locations: {0}", path);
 
             using (new LoggingBlock(state?.Scripts))
+            using (new ScriptManager.CoalesceLocationCallbackScope(state?.Scripts ?? this.State?.Scripts))
             {
                 try
                 {

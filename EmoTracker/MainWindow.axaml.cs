@@ -346,6 +346,25 @@ namespace EmoTracker
                 e.Handled = true;
                 return;
             }
+            else if (e.Key == Key.F10 && UI.LayoutRebuildDiagnostics.Enabled)
+            {
+                // Diagnostics: discard the current orientation's view and rebuild it,
+                // so the tree build can be profiled on its own. A normal flip is now
+                // a visibility toggle and measures nothing.
+                ForceRebuildCurrentLayout();
+                e.Handled = true;
+                return;
+            }
+            else if (e.Key == Key.F9 && UI.LayoutRebuildDiagnostics.Enabled)
+            {
+                // Diagnostics: flip the aspect ratio in one step. Dragging the
+                // window emits a stream of resize events that keeps the UI
+                // thread busy well past the swap, which contaminates any
+                // measurement of it.
+                (Width, Height) = (Height, Width);
+                e.Handled = true;
+                return;
+            }
             else if (e.Key == Key.S)
             {
                 if (HasCmdModifier(e.KeyModifiers) && e.KeyModifiers.HasFlag(KeyModifiers.Shift))
@@ -507,14 +526,111 @@ namespace EmoTracker
                     ? ApplicationModel.Instance.TrackerVerticalLayout
                     : ApplicationModel.Instance.TrackerHorizontalLayout;
             }
-            if (TrackerLayout != null)
+            ShowLayout(layout, vertical ? "-> vertical" : "-> horizontal");
+        }
+
+        // One LayoutControl per Layout, built on first use and kept. Switching
+        // orientation then costs a visibility toggle instead of tearing down and
+        // rebuilding ~620 visuals to change ~16 of them.
+        readonly System.Collections.Generic.Dictionary<EmoTracker.Data.Layout.Layout, UI.LayoutControl> mLayoutViews =
+            new System.Collections.Generic.Dictionary<EmoTracker.Data.Layout.Layout, UI.LayoutControl>();
+
+        UI.LayoutControl TrackerLayout { get; set; }
+
+        void ShowLayout(EmoTracker.Data.Layout.Layout layout, string reason)
+        {
+            if (TrackerLayoutHost == null) return;
+            if (layout == null)
             {
-                if (!ReferenceEquals(TrackerLayout.DataContext, layout))
-                {
-                    TrackerLayout.DataContext = null;
-                    TrackerLayout.DataContext = layout;
-                }
+                foreach (var existing in mLayoutViews.Values)
+                    existing.IsVisible = false;
+                TrackerLayout = null;
+                return;
             }
+            if (ReferenceEquals(TrackerLayout?.DataContext, layout))
+                return;
+
+            if (!mLayoutViews.TryGetValue(layout, out UI.LayoutControl view))
+            {
+                view = new UI.LayoutControl { IsVisible = false };
+                mLayoutViews[layout] = view;
+                TrackerLayoutHost.Children.Add(view);
+                UI.LayoutRebuildDiagnostics.MeasureFirstBuild(view, layout, reason);
+            }
+
+            foreach (var kv in mLayoutViews)
+                kv.Value.IsVisible = ReferenceEquals(kv.Key, layout);
+            TrackerLayout = view;
+
+            SchedulePrewarm(layout);
+        }
+
+        void ForceRebuildCurrentLayout()
+        {
+            var layout = TrackerLayout?.DataContext as EmoTracker.Data.Layout.Layout;
+            if (layout == null || TrackerLayoutHost == null) return;
+
+            if (mLayoutViews.TryGetValue(layout, out UI.LayoutControl old))
+            {
+                old.DataContext = null;
+                TrackerLayoutHost.Children.Remove(old);
+                mLayoutViews.Remove(layout);
+            }
+            TrackerLayout = null;
+            ShowLayout(layout, "FORCED REBUILD");
+        }
+
+        bool mPrewarmScheduled;
+
+        // The first flip to an orientation pays the full tree build. Do it while
+        // the pack is still settling instead, at Background priority so it lands
+        // after the visible layout has been shown.
+        void SchedulePrewarm(EmoTracker.Data.Layout.Layout active)
+        {
+            if (mPrewarmScheduled) return;
+            mPrewarmScheduled = true;
+            Avalonia.Threading.Dispatcher.UIThread.Post(
+                () => PrewarmInactiveLayout(active),
+                Avalonia.Threading.DispatcherPriority.Background);
+        }
+
+        void PrewarmInactiveLayout(EmoTracker.Data.Layout.Layout active)
+        {
+            var layouts = WindowContext?.ActiveState?.Layouts;
+            if (layouts == null || TrackerLayoutHost == null) return;
+
+            var other = layouts.FindLayout("tracker_vertical");
+            if (other == null || ReferenceEquals(other, active))
+                other = layouts.FindLayout("tracker_horizontal");
+            if (other == null || ReferenceEquals(other, active)) return;
+            if (mLayoutViews.ContainsKey(other)) return;
+
+            var view = new UI.LayoutControl();
+            mLayoutViews[other] = view;
+            TrackerLayoutHost.Children.Add(view);
+            view.DataContext = other;
+
+            // Avalonia realizes ContentPresenter children during measure, and skips
+            // measure entirely for an invisible subtree — so the tree only actually
+            // gets built if we measure it while visible. Swap the extents: this is
+            // the layout for the other aspect.
+            view.Measure(new Size(Bounds.Height, Bounds.Width));
+            view.Arrange(new Rect(0, 0, Bounds.Height, Bounds.Width));
+            view.IsVisible = false;
+        }
+
+        // A pack reload replaces every Layout instance, so the cached views are
+        // dead weight bound to objects nothing else references any more.
+        void ResetLayoutViews()
+        {
+            foreach (var view in mLayoutViews.Values)
+            {
+                view.DataContext = null;
+                TrackerLayoutHost?.Children.Remove(view);
+            }
+            mLayoutViews.Clear();
+            TrackerLayout = null;
+            mPrewarmScheduled = false;
         }
 
         private EmoTracker.Data.Sessions.TrackerState mActiveStateForResize;
@@ -523,6 +639,7 @@ namespace EmoTracker
         {
             if (e.PropertyName == nameof(WindowContext.ActiveState))
             {
+                ResetLayoutViews();
                 RefreshTrackerLayout();
                 RebindActiveStateAllowResize();
                 UpdateResizeMode();
@@ -558,6 +675,7 @@ namespace EmoTracker
             {
                 Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                 {
+                    ResetLayoutViews();
                     RefreshTrackerLayout();
                     UpdateResizeMode();
                     // Notify BroadcastLayout subscribers (HiddenBroadcastWindow,

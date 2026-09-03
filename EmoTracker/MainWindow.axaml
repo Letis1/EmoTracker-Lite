@@ -32,7 +32,10 @@
                         ScaleX="{Binding MainLayoutScaleFactor, Source={x:Static local:ApplicationModel.Instance}}"
                         ScaleY="{Binding MainLayoutScaleFactor, Source={x:Static local:ApplicationModel.Instance}}"/>
                 </LayoutTransformControl.LayoutTransform>
-                <ui:LayoutControl x:Name="TrackerLayout" />
+                <!-- Hosts one LayoutControl per orientation. They are built once
+                     and toggled, because a flip changes ~16 of ~620 visuals and
+                     rebuilding the tree to do that costs ~80ms of layout. -->
+                <Panel x:Name="TrackerLayoutHost" />
             </LayoutTransformControl>
 
             <!-- Phase 7 XAML migration: per-window placeholder visibility.

@@ -6,6 +6,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using Avalonia.Rendering;
 using EmoTracker.Data;
 using EmoTracker.Data.Items;
@@ -116,6 +117,7 @@ namespace EmoTracker.UI
                     mItemIcons[item] = icon;
                     if (icon != null) icon.PropertyChanged += OnIconChanged;
                 }
+            LayoutRebuildDiagnostics.NoteHookPass(mItemIcons.Count);
         }
 
         void UnhookItems()
@@ -227,15 +229,37 @@ namespace EmoTracker.UI
             }
         }
 
-        static void DrawBadge(DrawingContext context, Rect iconRect, string text, double fontSize)
+        // Render runs on every frame, so nothing here may allocate per cell.
+        // FormattedText in particular shapes the text on construction, which is
+        // far too expensive to redo for a badge whose value has not changed.
+        static readonly Typeface sBadgeTypeface =
+            new Typeface("Arial", FontStyle.Normal, FontWeight.Bold);
+        static readonly IBrush sBadgeBackground =
+            new ImmutableSolidColorBrush(Color.FromArgb(200, 0, 0, 0));
+        static readonly Dictionary<(string, double), FormattedText> sBadgeTextCache =
+            new Dictionary<(string, double), FormattedText>();
+
+        static FormattedText BadgeText(string text, double fontSize)
         {
+            var key = (text, fontSize);
+            if (sBadgeTextCache.TryGetValue(key, out FormattedText cached))
+                return cached;
             var ft = new FormattedText(
                 text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-                new Typeface("Arial", FontStyle.Normal, FontWeight.Bold), fontSize, Brushes.White);
+                sBadgeTypeface, fontSize, Brushes.White);
+            // Badge values are a small set (counts, short labels). The cap only
+            // guards against a pack generating unbounded distinct strings.
+            if (sBadgeTextCache.Count < 512)
+                sBadgeTextCache[key] = ft;
+            return ft;
+        }
+
+        static void DrawBadge(DrawingContext context, Rect iconRect, string text, double fontSize)
+        {
+            FormattedText ft = BadgeText(text, fontSize);
             double pad = 2, w = ft.Width + pad * 2, h = ft.Height + pad;
             var origin = new Point(iconRect.Right - w, iconRect.Bottom - h);
-            context.FillRectangle(new SolidColorBrush(Color.FromArgb(200, 0, 0, 0)),
-                                  new Rect(origin, new Size(w, h)));
+            context.FillRectangle(sBadgeBackground, new Rect(origin, new Size(w, h)));
             context.DrawText(ft, new Point(origin.X + pad, origin.Y + pad / 2));
         }
 
