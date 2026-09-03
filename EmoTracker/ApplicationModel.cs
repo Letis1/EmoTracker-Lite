@@ -385,6 +385,13 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         ImageReferenceService.Instance.SyncMode = ApplicationSettings.Instance.NoAsyncImages;
         ImageReferenceService.Instance.Start();
 
+        //  The providers live in this project; EmoTracker.Data holds the
+        //  registry but cannot reference them.
+        EmoTracker.Data.AutoTracking.AutoTrackingProviderRegistry.Instance
+            .Register(() => new Providers.NWA.NwaProvider());
+        EmoTracker.Data.AutoTracking.AutoTrackingProviderRegistry.Instance
+            .Register(() => new Providers.SNI.SniProvider());
+
         //  Load and start extensions. Install the ExtensionManager
         //  as the lifecycle observer FIRST so package- and tracker-
         //  scoped extensions are attached as PackageInstances /

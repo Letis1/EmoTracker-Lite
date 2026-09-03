@@ -16,9 +16,8 @@ namespace EmoTracker.Extensions
     /// </para>
     ///
     /// <para>
-    /// Discovery is via <c>TypeRegistry</c>: the type is registered once
-    /// at app start, then <c>Activator.CreateInstance(type)</c> spawns a
-    /// new instance for each window.
+    /// The type is listed in <see cref="ExtensionManager"/>'s registration
+    /// list; a new instance is constructed for each window.
     /// </para>
     /// </summary>
     public interface IWindowExtension : IExtension

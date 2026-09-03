@@ -1,4 +1,5 @@
 using EmoTracker.Core;
+using EmoTracker.Core.Services;
 using EmoTracker.Data.Packages;
 using System;
 using System.Collections.Generic;
@@ -8,16 +9,32 @@ namespace EmoTracker.Data.AutoTracking
 {
     public class AutoTrackingProviderRegistry : ObservableSingleton<AutoTrackingProviderRegistry>
     {
+        readonly List<Func<IAutoTrackingProvider>> mFactories = new List<Func<IAutoTrackingProvider>>();
+        readonly List<IAutoTrackingProvider> mTemplates = new List<IAutoTrackingProvider>();
+
         /// <summary>
-        /// App-wide singleton instances of every <see cref="IAutoTrackingProvider"/>
-        /// implementation discovered by reflection. Read-only metadata
-        /// surface (display name, UID, supported platforms) — these
-        /// instances are NOT used for live connections, since multiple
-        /// per-state AutoTracker extensions cannot share a singleton's
-        /// connection state. Use <see cref="GetProvidersForPack"/> for
-        /// per-state runtime instances.
+        /// Registers a provider implementation. Called at startup by the
+        /// app project, which owns the concrete providers; this assembly
+        /// cannot reference them.
         /// </summary>
-        public IEnumerable<IAutoTrackingProvider> Providers => TypedObjectRegistry<IAutoTrackingProvider>.SupportRegistry;
+        public void Register(Func<IAutoTrackingProvider> factory)
+        {
+            if (factory == null) return;
+            var template = factory();
+            if (template == null) return;
+            mFactories.Add(factory);
+            mTemplates.Add(template);
+        }
+
+        /// <summary>
+        /// App-wide instances of every registered <see cref="IAutoTrackingProvider"/>.
+        /// Read-only metadata surface (display name, UID, supported
+        /// platforms) — these instances are NOT used for live connections,
+        /// since multiple per-state AutoTracker extensions cannot share a
+        /// single instance's connection state. Use
+        /// <see cref="GetProvidersForPack"/> for per-state runtime instances.
+        /// </summary>
+        public IEnumerable<IAutoTrackingProvider> Providers => mTemplates;
 
         public IAutoTrackingProvider FindByUID(string uid)
         {
@@ -47,35 +64,32 @@ namespace EmoTracker.Data.AutoTracking
             if (pack == null)
                 return Array.Empty<IAutoTrackingProvider>();
 
-            // The registry's singleton instances are used here only as
-            // metadata templates — we read UID / SupportedPlatforms off
-            // them, then instantiate fresh copies of the matching types.
+            // The registered instances are used here only as metadata
+            // templates - we read UID / SupportedPlatforms off them, then
+            // mint fresh instances from the matching factories.
             var manifestProviders = pack.AutoTrackerProviders;
-            IEnumerable<IAutoTrackingProvider> templates;
+            Func<IAutoTrackingProvider, bool> matches;
             if (manifestProviders != null && manifestProviders.Count > 0)
-            {
-                templates = Providers
-                    .Where(p => manifestProviders.Any(uid => string.Equals(uid, p.UID, StringComparison.OrdinalIgnoreCase)));
-            }
+                matches = p => manifestProviders.Any(uid => string.Equals(uid, p.UID, StringComparison.OrdinalIgnoreCase));
             else
-            {
-                templates = Providers
-                    .Where(p => p.SupportedPlatforms.Contains(pack.Platform));
-            }
+                matches = p => p.SupportedPlatforms.Contains(pack.Platform);
 
             var result = new List<IAutoTrackingProvider>();
-            foreach (var template in templates)
+            for (int i = 0; i < mTemplates.Count; i++)
             {
+                if (!matches(mTemplates[i])) continue;
                 try
                 {
-                    var inst = Activator.CreateInstance(template.GetType()) as IAutoTrackingProvider;
+                    var inst = mFactories[i]();
                     if (inst != null)
                         result.Add(inst);
                 }
-                catch
+                catch (Exception e)
                 {
-                    // Defensive: a faulty provider ctor shouldn't strand
-                    // the rest of the per-pack provider list.
+                    // A faulty provider ctor shouldn't strand the rest of
+                    // the per-pack provider list.
+                    Log.Warn("Auto-tracking provider {0} failed to construct: {1}",
+                        mTemplates[i].UID, e);
                 }
             }
             return result;

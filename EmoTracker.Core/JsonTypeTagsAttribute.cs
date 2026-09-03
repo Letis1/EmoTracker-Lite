@@ -29,31 +29,38 @@ namespace EmoTracker.Core
 
         private static readonly ConcurrentDictionary<Type, Dictionary<string, Type>> sTagCachePerType = new();
 
-        private static Dictionary<string, Type> GetOrCreateTagCache(Type targetType)
+        /// <summary>
+        /// Declares the concrete types that <see cref="CreateInstanceForTypeTag{T}"/>
+        /// may build for <typeparamref name="T"/>. Assemblies owning the
+        /// types register them; there is no assembly scan.
+        /// </summary>
+        public static void RegisterTaggedTypes<T>(params Type[] types) where T : class
         {
-            return sTagCachePerType.GetOrAdd(targetType, static t =>
+            var cache = new Dictionary<string, Type>(StringComparer.OrdinalIgnoreCase);
+            foreach (Type itemType in types ?? Array.Empty<Type>())
             {
-                var cache = new Dictionary<string, Type>(StringComparer.OrdinalIgnoreCase);
-                var registryType = typeof(TypeRegistry<>).MakeGenericType(t);
-                var registryProp = registryType.GetProperty("SupportRegistry");
-                var registryList = registryProp?.GetValue(null) as IEnumerable<Type> ?? Array.Empty<Type>();
-                foreach (Type itemType in registryList)
-                {
-                    var disallowAttrs = itemType.GetCustomAttributes(typeof(DisallowCreationFromTagAttribute), false);
-                    if (disallowAttrs != null && disallowAttrs.Length > 0)
-                        continue;
+                if (itemType.GetCustomAttributes(typeof(DisallowCreationFromTagAttribute), false).Length > 0)
+                    continue;
 
-                    var attrs = itemType.GetCustomAttributes(typeof(JsonTypeTagsAttribute), false);
-                    foreach (JsonTypeTagsAttribute tagAttr in attrs)
-                    {
-                        foreach (string tag in tagAttr.TypeTags)
-                        {
-                            cache[tag] = itemType;
-                        }
-                    }
+                foreach (JsonTypeTagsAttribute tagAttr in
+                         itemType.GetCustomAttributes(typeof(JsonTypeTagsAttribute), false))
+                {
+                    foreach (string tag in tagAttr.TypeTags)
+                        cache[tag] = itemType;
                 }
-                return cache;
-            });
+            }
+            sTagCachePerType[typeof(T)] = cache;
+        }
+
+        /// <summary>
+        /// The types registered for <typeparamref name="T"/>, keyed by tag.
+        /// Empty when nothing has registered for that base type.
+        /// </summary>
+        public static IReadOnlyDictionary<string, Type> RegisteredTypesFor<T>() where T : class
+        {
+            return sTagCachePerType.TryGetValue(typeof(T), out var cache)
+                ? cache
+                : new Dictionary<string, Type>();
         }
 
         public static T CreateInstanceForTypeTag<T>(string type, ITrackerStateContext state = null)
@@ -62,7 +69,10 @@ namespace EmoTracker.Core
             if (string.IsNullOrWhiteSpace(type))
                 return null;
 
-            var cache = GetOrCreateTagCache(typeof(T));
+            if (!sTagCachePerType.TryGetValue(typeof(T), out var cache))
+                throw new InvalidOperationException(
+                    $"No JSON type tags registered for {typeof(T).Name}. Call RegisterTaggedTypes<{typeof(T).Name}> at startup.");
+
             if (cache.TryGetValue(type.Trim(), out var targetType))
             {
                 var instance = Activator.CreateInstance(targetType) as T;

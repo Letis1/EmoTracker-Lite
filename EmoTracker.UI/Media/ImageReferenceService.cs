@@ -430,9 +430,18 @@ namespace EmoTracker.UI.Media
 
         // ── Internal Resolution ─────────────────────────────────────────
 
+        // Each resolver claims a distinct ImageReference subtype, so order
+        // does not affect which one answers.
+        static readonly ImageReferenceResolver[] sResolvers =
+        {
+            new Resolvers.ConcreteImageReferenceResolver(),
+            new Resolvers.FilterImageReferenceResolver(),
+            new Resolvers.LayeredImageReferenceResolver(),
+        };
+
         IImage ResolveAndCache(ImageReference imageRef)
         {
-            foreach (ImageReferenceResolver entry in TypedObjectRegistry<ImageReferenceResolver>.SupportRegistry)
+            foreach (ImageReferenceResolver entry in sResolvers)
             {
                 if (entry.CanResolveReference(imageRef))
                 {

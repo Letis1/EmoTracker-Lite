@@ -4,8 +4,8 @@ namespace EmoTracker.Extensions
 {
     /// <summary>
     /// Application-scoped extension: one instance per application
-    /// lifetime, discovered + auto-instantiated by the
-    /// <see cref="ExtensionManager"/> via <c>TypedObjectRegistry</c>.
+    /// lifetime, instantiated by the <see cref="ExtensionManager"/> from
+    /// its registration list.
     /// The instance is shared across every window and every loaded
     /// package; its <see cref="StatusBarControl"/> appears in every
     /// window's status bar.

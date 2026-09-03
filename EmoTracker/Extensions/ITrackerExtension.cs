@@ -10,11 +10,10 @@ namespace EmoTracker.Extensions
     /// unregistered.
     ///
     /// <para>
-    /// Discovery is via <c>TypeRegistry</c>: types are registered once
-    /// at app start, then <c>Activator.CreateInstance(type)</c> spawns a
-    /// new instance per state. Multiple primary states across windows
-    /// each get their own instance; <see cref="StatusBarControl"/>
-    /// surfaces only when its owning state is the active tab.
+    /// The type is listed in <see cref="ExtensionManager"/>'s registration
+    /// list; a new instance is constructed per state.
+    /// <see cref="StatusBarControl"/> surfaces only when its owning state
+    /// is the active tab.
     /// </para>
     ///
     /// <para>

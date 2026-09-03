@@ -36,10 +36,10 @@ namespace EmoTracker.Extensions
 
     /// <summary>
     /// Per-state extension that contributes slash commands to the
-    /// developer terminal. One instance per <see cref="TrackerState"/>
-    /// — discovered via <c>TypeRegistry&lt;ITerminalExtension&gt;</c>
-    /// and instantiated by <see cref="ExtensionManager"/> when a state
-    /// is registered with its owning <see cref="PackageInstance"/>.
+    /// developer terminal. One instance per <see cref="TrackerState"/>,
+    /// constructed by <see cref="ExtensionManager"/> from its registration
+    /// list when a state is registered with its owning
+    /// <see cref="PackageInstance"/>.
     /// Disposed when the state is unregistered.
     ///
     /// <para>
