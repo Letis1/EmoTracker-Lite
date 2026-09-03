@@ -8,18 +8,13 @@ namespace EmoTracker.Data.Scripting
     /// proxy" table. Carries a stable <see cref="ModelTypeBase.DefinitionId"/>
     /// plus the <see cref="IModelResolver"/> that should chase it; the
     /// metatable installed by <see cref="ScriptManager"/> calls
-    /// <see cref="Resolve"/> on every property/method access so the proxy
-    /// stays fork-safe.
+    /// <see cref="Resolve"/> on every property/method access.
     ///
     /// <para>
-    /// Why a separate type from <see cref="ModelReference{T}"/>: forks are
-    /// served by the <see cref="LuaStateCloner"/> walking the live Lua state.
-    /// When the cloner encounters a LuaModelRef in a cloned proxy table, it
-    /// synthesizes a fresh LuaModelRef bound to the destination state's
-    /// resolver — so the fork's proxy table resolves into the fork's own
-    /// model graph. <see cref="ModelReference{T}"/>'s holder back-reference
-    /// model doesn't naturally express that "captured at proxy-creation
-    /// time, swap on fork" semantic.
+    /// Why a separate type from <see cref="ModelReference{T}"/>: a proxy
+    /// captures its resolver at creation time, where
+    /// <see cref="ModelReference{T}"/> chases the resolver of the holder
+    /// model it is stored on.
     /// </para>
     ///
     /// <para>
@@ -109,17 +104,5 @@ namespace EmoTracker.Data.Scripting
             get { return mResolver; }
         }
 
-        /// <summary>
-        /// Cloner-internal: produces a new LuaModelRef carrying the same
-        /// DefinitionId, rebound to <paramref name="newResolver"/>. Called
-        /// by <see cref="LuaStateCloner.CloneValue"/> when it encounters a
-        /// LuaModelRef inside a table being cloned across the fork
-        /// boundary, so the fork's proxy resolves through the fork's
-        /// resolver rather than the source's.
-        /// </summary>
-        internal LuaModelRef WithResolver(IModelResolver newResolver)
-        {
-            return new LuaModelRef(newResolver, mDefinitionId);
-        }
     }
 }

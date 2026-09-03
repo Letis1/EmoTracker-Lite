@@ -26,9 +26,7 @@ namespace EmoTracker.Data.Debugging
 
         // Breakpoint state owned by the session. Lets us replay the
         // current set onto a debuggee that registers AFTER the user
-        // already set breakpoints (typical for forked TrackerStates,
-        // which spawn at runtime as the user opens additional tabs
-        // or the autotracker forks the primary state).
+        // already set breakpoints.
         readonly object mBreakpointStateLock = new object();
         readonly Dictionary<string, List<int>> mBreakpointState = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
         bool mBreakOnExceptionLatched;
@@ -140,10 +138,9 @@ namespace EmoTracker.Data.Debugging
         /// <summary>
         /// Replay the session's current breakpoint + exception-break
         /// state onto a freshly-registered debuggee. Called by the
-        /// server when a new ScriptManager bootstraps mid-session
-        /// (typically a TrackerState fork): without this, breakpoints
-        /// set before the fork existed wouldn't fire on the fork's
-        /// interpreter.
+        /// server when a new ScriptManager bootstraps mid-session:
+        /// without this, breakpoints set before that interpreter existed
+        /// wouldn't fire on it.
         /// </summary>
         internal void ReplayStateOnto(LuaDebuggee debuggee)
         {

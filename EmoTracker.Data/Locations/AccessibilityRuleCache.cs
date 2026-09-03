@@ -17,12 +17,6 @@ namespace EmoTracker.Data.Locations
     /// top of each refresh sweep so a single sweep sees a coherent snapshot
     /// of provider counts.
     /// </para>
-    ///
-    /// <para>
-    /// On <c>TrackerState.Fork</c> the cache is deep-copied (per entry) so
-    /// the fork starts pre-warmed with the source's evaluations and diverges
-    /// independently as forks mutate items.
-    /// </para>
     /// </summary>
     internal sealed class AccessibilityRuleCache
     {
@@ -77,33 +71,6 @@ namespace EmoTracker.Data.Locations
         public void Clear()
         {
             mEntries.Clear();
-        }
-
-        /// <summary>
-        /// Phase 7.2: produce a deep copy of this cache for use as the
-        /// initial cache of a forked <see cref="Sessions.TrackerState"/>.
-        /// Entries are value types so the dictionary copy is sufficient;
-        /// fork-side mutations do not affect the source.
-        /// </summary>
-        public AccessibilityRuleCache CloneForFork()
-        {
-            var clone = new AccessibilityRuleCache { mEnabled = this.mEnabled };
-            foreach (var pair in mEntries)
-                clone.mEntries[pair.Key] = pair.Value;
-            return clone;
-        }
-
-        /// <summary>
-        /// Replaces this cache's contents with a snapshot of <paramref name="other"/>.
-        /// Used by <see cref="LocationDatabase.SeedRuleCacheFromFork"/>.
-        /// </summary>
-        internal void AdoptFrom(AccessibilityRuleCache other)
-        {
-            mEntries.Clear();
-            if (other == null) return;
-            mEnabled = other.mEnabled;
-            foreach (var pair in other.mEntries)
-                mEntries[pair.Key] = pair.Value;
         }
 
         // Test affordance: number of cached entries.

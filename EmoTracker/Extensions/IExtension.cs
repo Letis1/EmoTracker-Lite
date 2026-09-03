@@ -2,16 +2,15 @@ namespace EmoTracker.Extensions
 {
     /// <summary>
     /// Marker base for all extension types. Provides identity + ordering
-    /// metadata; lifecycle / status-surface members live on the four
+    /// metadata; lifecycle / status-surface members live on the
     /// scoped sub-interfaces (<see cref="IApplicationExtension"/>,
-    /// <see cref="IWindowExtension"/>, <see cref="IPackageExtension"/>,
-    /// <see cref="ITrackerExtension"/>).
+    /// <see cref="IWindowExtension"/>, <see cref="ITrackerExtension"/>).
     ///
     /// <para>
     /// The <see cref="ExtensionManager"/> aggregates instances of all
-    /// four scopes for status-bar display via
+    /// scopes for status-bar display via
     /// <c>GetActiveExtensionsFor(WindowContext)</c>; results are grouped
-    /// by scope (app -> window -> package -> tracker) and within each
+    /// by scope (app -> window -> tracker) and within each
     /// scope sorted by <see cref="Priority"/>.
     /// </para>
     /// </summary>

@@ -13,19 +13,6 @@ namespace EmoTracker.Data.AutoTracking
     /// pack init scripts that call <c>ScriptHost:AddMemoryWatch(...)</c>.
     ///
     /// <para>
-    /// <b>Forking:</b> the LuaFunction callback (<see cref="Callback"/>)
-    /// is per-state — each fork must point at its own interpreter's
-    /// version of the same Lua function. The segment shares
-    /// <see cref="ModelTypeBase.ImmutableData"/> (and thus
-    /// DefinitionId) with its source via the base
-    /// <see cref="MemorySegment.OnForked"/>; the callback itself is
-    /// re-cloned through the fork's <see cref="LuaStateCloner"/> by
-    /// <see cref="ScriptManager.RewireForkedLuaSegment"/> after the main
-    /// clone walk completes (same shape used for <see cref="LuaItem"/>
-    /// callbacks).
-    /// </para>
-    ///
-    /// <para>
     /// The Lua callback is dispatched onto the UI thread (so pack code
     /// can safely manipulate model objects) and wrapped in a
     /// <see cref="LocationDatabase.SuspendRefreshScope"/> so a single
@@ -36,9 +23,8 @@ namespace EmoTracker.Data.AutoTracking
     public class LuaMemorySegment : MemorySegment
     {
         // The Lua function the pack registered as this segment's update
-        // callback. Holds a reference into the OWNING state's Lua
-        // interpreter — must be re-cloned through the fork's cloner when
-        // the segment forks (see ScriptManager.RewireForkedLuaSegment).
+        // callback. Holds a reference into the owning state's Lua
+        // interpreter.
         LuaFunction mCallback;
 
         public LuaFunction Callback
@@ -49,10 +35,6 @@ namespace EmoTracker.Data.AutoTracking
 
         public LuaMemorySegment(string name, ulong startAddress, ulong length, int period = 500)
             : base(name, startAddress, length, period)
-        {
-        }
-
-        public LuaMemorySegment() : base()
         {
         }
 

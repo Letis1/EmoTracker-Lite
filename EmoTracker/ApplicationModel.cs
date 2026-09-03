@@ -187,9 +187,7 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
     /// Today, <c>PrimaryState.Items</c> / <c>PrimaryState.Locations</c>
     /// / etc. are the same instances as <c>ApplicationModel.Instance?.PrimaryState?.Items</c> /
     /// <c>ApplicationModel.Instance?.PrimaryState?.Locations</c> / etc. (the primary state
-    /// "adopts" the singletons populated by pack-load). When step 8
-    /// introduces coordinated <c>TrackerState.Fork()</c>, additional
-    /// states will hold their own catalogs distinct from the primary's.
+    /// "adopts" the singletons populated by pack-load).
     /// </para>
     /// </summary>
     public TrackerState PrimaryState
@@ -295,7 +293,7 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         // Phase 7.1.h: no preallocated PrimaryState. The first
         // ApplicationModel.ActivatePackage call constructs the initial
         // PackageInstance against the (pack, variant) being activated
-        // and forks its DefinitionalState to produce a primary state.
+        // and promotes its DefinitionalState to the primary state.
 
         // Install the cross-assembly resolver hooks so EmoTracker.Data
         // and EmoTracker.UI code can reach the currently-active primary
@@ -1270,7 +1268,7 @@ Failed to save workspace to ```{0}```.
     /// <see cref="PackageInstance"/> for the (pack, variant) pair or
     /// constructs a fresh one (running <see cref="PackageLoader.LoadInto"/>
     /// against its <see cref="PackageInstance.DefinitionalState"/>),
-    /// then forks the definitional state to create a new primary
+    /// then promotes the definitional state to the primary
     /// <see cref="TrackerState"/> and adds it to the active window.
     /// </summary>
     public void ActivatePackage(IGamePackage package, IGamePackageVariant variant = null)
@@ -1292,8 +1290,8 @@ Failed to save workspace to ```{0}```.
         ApplicationSettings.Instance.LastActivePackageVariant = variant?.UniqueID;
         PackageManager.Instance.RefreshActiveState();
 
-        string forkName = package.UniqueID + " #" + (pi.States.Count + 1);
-        var primary = pi.PromoteDefinitionalAsPrimary(forkName);
+        string stateName = package.UniqueID + " #" + (pi.States.Count + 1);
+        var primary = pi.PromoteDefinitionalAsPrimary(stateName);
 
         ActivePackageInstance = pi;
 
@@ -1315,9 +1313,8 @@ Failed to save workspace to ```{0}```.
 
         // Now that PrimaryState is non-null, run the deferred app-level
         // package-loaded side effects (extensions, layouts, etc.).
-        // Pass the freshly-forked primary so its dirty flag is the
-        // only one that gets cleared — sibling tabs hosting other
-        // states keep their modifications intact.
+        // Pass the freshly-promoted primary so its dirty flag is the
+        // only one that gets cleared.
         FirePackageLoadedFanout(primary);
     }
 
@@ -1346,7 +1343,7 @@ Failed to save workspace to ```{0}```.
 
         // Load the pack into the PI's DefinitionalState. This is the
         // single canonical pack-load per (pack, variant) pair —
-        // subsequent activations fork from here rather than re-loading.
+        // subsequent activations promote from here rather than re-loading.
         PackageLoader.LoadInto(pi.DefinitionalState, package, variant);
 
         return pi;
@@ -1435,13 +1432,6 @@ Failed to save workspace to ```{0}```.
         //  Reset the current save path
         mCurrentSavePath = null;
 
-        // Per-package extensions are torn down via PackageInstance.Dispose
-        // (which fires StateLifecycle.Observer.OnPackageInstanceDisposed
-        // → ExtensionManager.OnPackageInstanceDisposed). No app-level
-        // OnPackageUnloaded fan-out is needed; extensions that previously
-        // implemented OnPackageUnloaded subscribed to PackageLoader's
-        // event stream directly (see VoiceRecognitionExtension.Start).
-
         NotifyPropertyChanged("MainWindowTitle");
         // Phase 7.1.h: image caches are owned by PackageInstance now;
         // a pack-load starting on one PI doesn't disturb others, and
@@ -1458,8 +1448,8 @@ Failed to save workspace to ```{0}```.
     {
         // Phase 7.1.h: when the load target is a PackageInstance's
         // DefinitionalState, no primary state exists yet — the caller
-        // (ApplicationModel.ActivatePackage) is responsible for forking
-        // a primary state and then driving FirePackageLoadedFanout.
+        // (ApplicationModel.ActivatePackage) is responsible for promoting
+        // it to a primary state and then driving FirePackageLoadedFanout.
         // Skip the app-level fan-out here in that case so extensions
         // (VoiceRecognition / AutoTracker / NoteTaking) and AcquireLayouts
         // don't see a null PrimaryState.
@@ -1477,7 +1467,7 @@ Failed to save workspace to ```{0}```.
     /// Invoked by <see cref="OnPackageLoadCompleteHandler"/> for
     /// primary-state loads (Reload / LoadProgress) and explicitly by
     /// <see cref="ActivatePackage"/> after the definitional-state load
-    /// + fork has produced the new primary.
+    /// + promotion has produced the new primary.
     ///
     /// <para>
     /// <paramref name="loadedState"/> is the state whose pack was just

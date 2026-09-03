@@ -14,16 +14,11 @@ namespace EmoTracker.Data.AutoTracking
     /// for pack scripts.
     ///
     /// <para>
-    /// <b>Per-state data-model object (Phase 7.13):</b> inherits
-    /// <see cref="ModelTypeBase"/> so each segment has a stable
-    /// <see cref="ModelTypeBase.DefinitionId"/> that survives state forks.
-    /// Pack scripts cache segment references in Lua tables (e.g.
-    /// CodeTracker's <c>SEGMENTS.ItemData = ScriptHost:AddMemoryWatch(...)</c>);
-    /// when a state forks, the LuaStateCloner's <c>ModelTypeBase</c> branch
-    /// resolves the source's DefinitionId in the fork's
-    /// <see cref="IModelResolver"/> and remaps the reference to the fork's
-    /// own segment, so subsequent reads on the fork hit the fork's buffer
-    /// (driven by the fork's autotracker).
+    /// Inherits <see cref="ModelTypeBase"/> so each segment has a stable
+    /// <see cref="ModelTypeBase.DefinitionId"/> and can be resolved from
+    /// the owning state's <see cref="IModelResolver"/>. Pack scripts cache
+    /// segment references in Lua tables (e.g. CodeTracker's
+    /// <c>SEGMENTS.ItemData = ScriptHost:AddMemoryWatch(...)</c>).
     /// </para>
     ///
     /// <para>
@@ -51,13 +46,13 @@ namespace EmoTracker.Data.AutoTracking
 
         #endregion
 
-        // Identity (immutable; carried across fork via shared ImmutableData seed below).
+        // Identity (immutable).
         string mName;
         ulong mStartAddress;
         ulong mLength;
         int mPeriod = 500;
 
-        // Per-state runtime state (fresh on each fork).
+        // Per-state runtime state.
         DateTime mLastUpdate;
         bool mbDirty;
         bool mbFrozen;
@@ -176,16 +171,6 @@ namespace EmoTracker.Data.AutoTracking
             mBuffers = new byte[2][];
             mBuffers[0] = new byte[length];
             mBuffers[1] = new byte[length];
-        }
-
-        /// <summary>
-        /// Parameterless ctor used by <see cref="ModelTypeBase.Fork"/>'s
-        /// activator path. The newly-allocated instance is barren until
-        /// <see cref="OnForked"/> copies the source's identity (name +
-        /// addresses + period) and allocates fresh buffers.
-        /// </summary>
-        public MemorySegment()
-        {
         }
 
         public void Freeze()

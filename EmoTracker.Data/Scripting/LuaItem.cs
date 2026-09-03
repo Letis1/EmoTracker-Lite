@@ -481,18 +481,6 @@ namespace EmoTracker.Data.Scripting
         /// us a model object), resolves it through THIS LuaItem's current
         /// <see cref="ModelTypeBase.GetModelResolver"/> and returns the
         /// resolved instance. All other values pass through unchanged.
-        ///
-        /// <para>
-        /// Resolution uses <c>this.GetModelResolver()</c> rather than
-        /// <c>mref.Target</c> because <see cref="ModelReference{T}.DeepCopy"/>
-        /// (invoked on the COW boundary when <see cref="ModelTypeBase.MutableData"/>
-        /// is forked) preserves the original holder back-reference. A fork's
-        /// deep-copied ModelReference therefore has <c>mHolder</c> pointing at
-        /// the SOURCE LuaItem; resolving through <c>mref.Target</c> would
-        /// chase the source state's resolver and return the source state's
-        /// instance. Resolving through <c>this</c> guarantees the fork sees
-        /// its own state's instance.
-        /// </para>
         /// </summary>
         object ResolveStoredValue(object value)
         {
@@ -506,49 +494,8 @@ namespace EmoTracker.Data.Scripting
 
         ScriptManager GetCallbackScriptManager()
         {
-            return mOwnerScriptManager
-                ?? (this.GetScriptManager() as ScriptManager);
+            return this.GetScriptManager() as ScriptManager;
         }
 
-        ScriptManager mOwnerScriptManager;
-
-        /// <summary>
-        /// Internal rewire entry point invoked by
-        /// <see cref="ScriptManager.RewireForkedLuaItem"/>. Reads each
-        /// of the 9 reference fields off <paramref name="source"/> (the
-        /// LuaItem being forked from) through the supplied
-        /// <paramref name="cloner"/>, assigning the destination clone
-        /// to this instance's matching field. Also records the fork's
-        /// owning ScriptManager so subsequent
-        /// <see cref="OnLeftClick"/> / <see cref="Save"/> / etc. fire
-        /// against the right interpreter.
-        /// </summary>
-        internal void RewireWithCloner(LuaStateCloner cloner, LuaItem source, ScriptManager ownerScriptManager)
-        {
-            if (cloner == null || source == null) return;
-
-            // LuaItem's mItemState + 8 callback fields aren't stored as
-            // named globals on _G — pack scripts hand them to LuaItem via
-            // C# bindings and the Lua side typically loses its only
-            // reference once the constructing function returns. So
-            // LuaStateCloner.CloneAll never visits them, and Resolve
-            // (which queries the post-clone identity map) returns null.
-            // Use CloneValue, which clones on demand and registers the
-            // result in the identity map for later Resolve calls (e.g.
-            // closures captured by other LuaItems pointing to the same
-            // table).
-            mItemState              = (LuaTable)    cloner.CloneValue(source.mItemState);
-            mOnLeftClick            = (LuaFunction) cloner.CloneValue(source.mOnLeftClick);
-            mOnRightClick           = (LuaFunction) cloner.CloneValue(source.mOnRightClick);
-            mProvidesCode           = (LuaFunction) cloner.CloneValue(source.mProvidesCode);
-            mCanProvideCode         = (LuaFunction) cloner.CloneValue(source.mCanProvideCode);
-            mAdvanceToCode          = (LuaFunction) cloner.CloneValue(source.mAdvanceToCode);
-            mGetAllProvidedCodes    = (LuaFunction) cloner.CloneValue(source.mGetAllProvidedCodes);
-            mSave                   = (LuaFunction) cloner.CloneValue(source.mSave);
-            mLoad                   = (LuaFunction) cloner.CloneValue(source.mLoad);
-            mPropertyChanged        = (LuaFunction) cloner.CloneValue(source.mPropertyChanged);
-
-            mOwnerScriptManager = ownerScriptManager;
-        }
     }
 }

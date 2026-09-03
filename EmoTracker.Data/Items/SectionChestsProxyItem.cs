@@ -16,9 +16,7 @@ namespace EmoTracker.Data.Items
 
         // Cross-reference (Phase 3 retrofit, deferred from Phase 2.5 because
         // Section gained DefinitionId via ModelTypeBase only here in Phase 3).
-        // ModelReference<Section>: identity carried across forks via ForFork(this);
-        // Target resolves through this item's GetModelResolver() (singleton-backed
-        // ambient resolver in Phase 3, per-state when state lifecycle lands).
+        // Target resolves through this item's GetModelResolver().
         ModelReference<Section> mSectionRef;
         // Tracks the previous resolved target for clean PropertyChanged unwiring.
         Section mSubscribedSection;
@@ -27,8 +25,7 @@ namespace EmoTracker.Data.Items
         {
             mSectionRef = new ModelReference<Section>(this);
             // AlwaysAllowClearing lives on the per-state SessionSettings;
-            // we subscribe in ParseDataInternal (when OwnerState is set)
-            // and re-subscribe in OnForked.
+            // we subscribe once OwnerState is set.
         }
 
         Sessions.SessionSettings mSubscribedSettings;

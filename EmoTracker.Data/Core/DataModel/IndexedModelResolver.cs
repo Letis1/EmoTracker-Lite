@@ -23,8 +23,8 @@ namespace EmoTracker.Data.Core.DataModel
     /// </para>
     ///
     /// <para>
-    /// The resolver is mutable (Register / Unregister): incremental
-    /// population during a coordinated fork is the typical case.
+    /// The resolver is mutable (Register / Unregister): it is populated
+    /// incrementally as the pack loads.
     /// Lookups use a snapshot of the dictionary at call time — no locking
     /// is performed here because the typical caller is the UI thread
     /// (the same thread that's performing the registration). Cross-thread

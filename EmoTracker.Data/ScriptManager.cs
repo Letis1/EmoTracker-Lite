@@ -29,7 +29,7 @@ namespace EmoTracker.Data
         // pack-relative factory uses THIS state's PackageInstance's
         // GamePackage instead of consulting the active session — which
         // would be null during a definitional-state load (init.lua
-        // runs before any primary state is forked).
+        // runs before any primary state exists).
         readonly Sessions.TrackerState mState;
 
         public ImageReferenceProvider(Sessions.TrackerState state)
@@ -341,19 +341,12 @@ function _safe_call(fn, ...)
     return xpcall(function() return fn(table.unpack(args, 1, args.n)) end, __et_safe_call_handler)
 end
 
--- Note: __et_proxy_cache is intentionally NOT initialized here —
--- having it here would land it in the cloner's destination-baseline
--- name set and the fork would start with an empty cache.  Instead
--- __et_wrap_model_ref lazy-creates it, so the source's populated
--- cache (with cloned proxies and cloned LuaModelRefs) deep-copies
--- across fork like any other user global; the fork ends up with a
--- pre-warmed cache that resolves into the fork's graph.
+-- __et_proxy_cache is lazy-created by __et_wrap_model_ref rather than
+-- initialized here.
 
 -- Metatable installed on every model proxy. Resolution happens on
--- every member access through the underlying LuaModelRef so forks
--- (which carry their own LuaModelRef pointing at the fork's resolver)
--- see the fork's instances.  See ScriptManager.WrapAsLuaProxy for the
--- C#-side construction.
+-- every member access through the underlying LuaModelRef. See
+-- ScriptManager.WrapAsLuaProxy for the C#-side construction.
 __et_model_proxy_meta = {
     __index = function(t, k)
         local target = t.__model_ref:Resolve()
@@ -536,8 +529,8 @@ end
         //
         // Allocated on bootstrap iff Debugging.LuaDebugServer.Instance
         // is set (dev-mode + the LuaDebugServer extension started).
-        // Disposed/unregistered on Reset so a forked-and-discarded
-        // state doesn't leak a registry entry. Public so the app
+        // Disposed/unregistered on Reset so a discarded state doesn't
+        // leak a registry entry. Public so the app
         // extension can map a state's PackPath onto it post-load
         // (we don't know the pack root at bootstrap time — pack
         // assignment happens later in Load()).
@@ -547,24 +540,6 @@ end
         public IEnumerable<LogLine> LogOutput
         {
             get { return mLogOutput; }
-        }
-
-        /// <summary>
-        /// Seed this manager's <see cref="LogOutput"/> with a snapshot
-        /// of <paramref name="source"/>'s lines. Used by
-        /// <see cref="Sessions.TrackerState.Fork"/> so the fork's
-        /// developer-terminal opens with the source's pack-load /
-        /// init.lua / prior-command transcript visible — instead of
-        /// the empty buffer a freshly-constructed ScriptManager
-        /// otherwise gives. Replaces this manager's existing entries.
-        /// </summary>
-        [NLua.LuaHide]
-        public void SeedLogOutputFromFork(ScriptManager source)
-        {
-            if (source == null) return;
-            mLogOutput.Clear();
-            foreach (var line in source.mLogOutput)
-                mLogOutput.Add(line);
         }
 
         public DelegateCommand ClearLogCommand
@@ -768,27 +743,12 @@ end
         // by the ScriptManager. Pack init scripts call AddMemoryWatch /
         // AddMemoryTimer below; AutoTrackerExtension reads from
         // MemorySegments / MemoryTimers to drive its polling loop. Both
-        // collections are cleared by Reset(); segments are forkable via
-        // ModelTypeBase, so a state-fork carries the segments across
-        // automatically (their LuaFunction callbacks are re-cloned on
-        // the fork via RewireForkedLuaSegment after RunCloneFrom).
+        // collections are cleared by Reset().
         readonly List<AutoTracking.LuaMemorySegment> mMemorySegments = new();
         public IReadOnlyList<AutoTracking.LuaMemorySegment> MemorySegments => mMemorySegments;
 
         readonly List<AutoTracking.MemoryTimer> mMemoryTimers = new();
         public IReadOnlyList<AutoTracking.MemoryTimer> MemoryTimers => mMemoryTimers;
-
-        /// <summary>
-        /// The <see cref="ScriptManager"/> this manager was forked from, or
-        /// null if this manager was never the destination of a clone (e.g.
-        /// the definitional state, or a fresh empty state). Set by
-        /// <see cref="RunCloneFrom"/>; cleared by <see cref="Reset"/>.
-        /// Consumers reach back through here to replay fork-time-only
-        /// side effects whose Lua function references need to be remapped
-        /// via <see cref="ForkCloner"/> (e.g. AutoTracker's memory-watch
-        /// re-registration on fork).
-        /// </summary>
-        internal ScriptManager ForkSource { get; private set; }
 
         INotificationService mNotificationService = null;
         public void SetNotificationService(INotificationService service)
@@ -817,11 +777,8 @@ end
         /// <c>_output</c> bridge for <see cref="OutputRaw"/>, the os/io
         /// sandbox, the C#-side bridge globals (Tracker / Layout / etc.),
         /// and the <see cref="SystemLua"/> Lua-side helpers (_safe_call,
-        /// print, import). Used by both <see cref="Load"/> (which then runs
-        /// <c>scripts/init.lua</c>) and the Phase 5 fork path (which then
-        /// hands the freshly-bootstrapped interpreter to
-        /// <see cref="LuaStateCloner"/> to migrate live state from the
-        /// source manager). Exposed at <c>internal</c> so unit tests in
+        /// print, import). Used by <see cref="Load"/>, which then runs
+        /// <c>scripts/init.lua</c>. Exposed at <c>internal</c> so unit tests in
         /// <c>EmoTracker.SourceGenerators.Tests</c> can drive the
         /// bootstrap directly without a full <see cref="IGamePackage"/>
         /// fixture; production callers go through <see cref="Load"/>.
@@ -917,8 +874,8 @@ end
 
             // Register this interpreter with the DAP server, if one
             // is running (dev-mode only). Each ScriptManager
-            // (definitional, primary, every fork) gets its own
-            // debuggee with a distinct DAP "thread" id so VS Code
+            // (definitional, primary) gets its own debuggee with a
+            // distinct DAP "thread" id so VS Code
             // can target a specific state's interpreter for stepping
             // and inspection.
             if (Debugging.LuaDebugServer.Instance != null)
@@ -931,13 +888,12 @@ end
                     Debuggee = new Debugging.LuaDebuggee(mLua, label);
                     Debugging.LuaDebugServer.Instance.RegisterDebuggee(Debuggee);
 
-                    // Pack-root resolution via a live callback so
-                    // forked TrackerStates (whose PackageInstance is
-                    // stamped AFTER BootstrapInterpreter runs) still
-                    // get a path once the fork is registered. Without
-                    // the indirection, debuggees on forks would
-                    // permanently report a null PackRootPath and DAP
-                    // sources would never carry a clickable file path.
+                    // Pack-root resolution via a live callback: the
+                    // PackageInstance is stamped AFTER
+                    // BootstrapInterpreter runs, so a value captured
+                    // here would permanently report a null PackRootPath
+                    // and DAP sources would never carry a clickable
+                    // file path.
                     Debuggee.PackRootPathResolver = () =>
                     {
                         try
@@ -1114,14 +1070,6 @@ end
                 mLua = null;
             }
 
-            // ForkCloner holds Lua-side helpers on its mSource interpreter;
-            // when this manager is the source, mLua is now closed and any
-            // future Resolve() call would NRE on the closed interpreter.
-            // Drop the cloner so callers see "no clone happened" rather
-            // than crashing.
-            ForkCloner = null;
-            ForkSource = null;
-
             // Dispose + drop the per-state memory segments + timers.
             // Their LuaFunction callbacks reference the about-to-be-
             // closed interpreter; holding them past Reset would dangle.
@@ -1148,9 +1096,7 @@ end
             // mExpressionCache is a per-state cache of provider-count
             // results keyed on Lua-callable codes. After Reset the codes
             // would resolve through a fresh interpreter; drop stale
-            // entries (per plan §5.9, the cloner inherits an empty cache
-            // on fork via field initializer — keep that semantic on Reset
-            // too).
+            // entries.
             mExpressionCache.Clear();
 
             ClearLogOutput();
@@ -1510,9 +1456,8 @@ end
         /// <summary>
         /// Pack-script entry point for <c>ScriptHost:AddMemoryWatch(...)</c>.
         /// Mints a per-state <see cref="LuaMemorySegment"/>, registers it
-        /// with the owning state's <see cref="IModelResolver"/> (so the
-        /// LuaStateCloner can remap pack-cached segment references via
-        /// DefinitionId on fork), and returns it to Lua. The segment is
+        /// with the owning state's <see cref="IModelResolver"/>, and
+        /// returns it to Lua. The segment is
         /// stored on this manager's <see cref="MemorySegments"/> list —
         /// the per-state <see cref="AutoTrackerExtension"/> reads from
         /// there to drive its polling loop.
@@ -1521,8 +1466,7 @@ end
         /// No <c>IMemoryWatchService</c> bridge is involved any more
         /// (Phase 7.13). The segment IS the bridge: it owns its
         /// <see cref="LuaFunction"/> callback, dispatches onto the UI
-        /// thread inside <see cref="LuaMemorySegment.OnSegmentDataUpdated"/>,
-        /// and forks natively as a <see cref="ModelTypeBase"/>.
+        /// thread inside <see cref="LuaMemorySegment.OnSegmentDataUpdated"/>.
         /// </para>
         /// </summary>
         public AutoTracking.LuaMemorySegment AddMemoryWatch(string name, ulong startAddress, ulong length, LuaFunction callback, int period = 1000)
@@ -1578,39 +1522,6 @@ end
             }
         }
 
-        /// <summary>
-        /// Phase 7.13 fork-time hook: adds an already-forked
-        /// <see cref="LuaMemorySegment"/> (produced by
-        /// <see cref="MemorySegment.Fork"/> on the source) to this
-        /// manager's <see cref="MemorySegments"/> list. Called by
-        /// <see cref="Sessions.TrackerState.Fork"/> BEFORE
-        /// <see cref="RunCloneFrom"/> so the segment is registered on the
-        /// fork before the cloner walks pack-script tables.
-        /// </summary>
-        internal void AdoptForkedSegment(AutoTracking.LuaMemorySegment forkSegment)
-        {
-            if (forkSegment == null) return;
-            mMemorySegments.Add(forkSegment);
-            NotifyPropertyChanged(nameof(MemorySegments));
-        }
-
-        /// <summary>
-        /// Phase 7.13 fork-time hook: re-clones the source's
-        /// <see cref="LuaMemorySegment.Callback"/> through this fork's
-        /// <see cref="ForkCloner"/> so the Callback's underlying
-        /// LuaFunction binds to the FORK's interpreter rather than the
-        /// source's. Called by <see cref="Sessions.TrackerState.Fork"/>
-        /// after <see cref="RunCloneFrom"/> populates the cloner's
-        /// identity map.
-        /// </summary>
-        internal void RewireForkedLuaSegment(AutoTracking.LuaMemorySegment forkSegment, AutoTracking.LuaMemorySegment srcSegment)
-        {
-            if (forkSegment == null || srcSegment == null) return;
-            if (ForkCloner == null) return;
-            if (srcSegment.Callback == null) return;
-            forkSegment.Callback = ForkCloner.CloneValue(srcSegment.Callback) as LuaFunction;
-        }
-
         public INotificationService NotificationService
         {
             get { return mNotificationService; }
@@ -1623,7 +1534,7 @@ end
         }
 
         /// <summary>
-        /// Wraps <paramref name="target"/> in a fork-safe Lua proxy table
+        /// Wraps <paramref name="target"/> in a Lua proxy table
         /// (a metatabled <see cref="LuaTable"/> whose <c>__index</c> /
         /// <c>__newindex</c> resolve through a <see cref="LuaModelRef"/> on
         /// every access). Returns the same proxy table for repeated calls
@@ -1631,19 +1542,9 @@ end
         /// rely on raw <c>==</c> identity and use proxies as table keys.
         ///
         /// <para>
-        /// On fork, the <see cref="LuaStateCloner"/> visits every proxy
-        /// reachable from <c>_G</c> (including the per-state proxy cache)
-        /// and synthesizes a fresh <see cref="LuaModelRef"/> bound to the
-        /// destination state's resolver — so the fork's proxies resolve
-        /// into the fork's own model graph without any pack-script
-        /// involvement.
-        /// </para>
-        ///
-        /// <para>
         /// Returns null if <paramref name="target"/> is null, the manager
         /// has no Lua interpreter loaded, or the target has no
-        /// <see cref="ModelTypeBase.DefinitionId"/> (which would mean we
-        /// have no stable identity to remap on fork).
+        /// <see cref="ModelTypeBase.DefinitionId"/>.
         /// </para>
         /// </summary>
         [NLua.LuaHide]
@@ -1684,266 +1585,6 @@ end
                 ownerState.Items.RegisterItem(item);
             }
             return item;
-        }
-
-        // -------- Phase 5 fork plumbing -----------------------------------
-
-        /// <summary>
-        /// The <see cref="LuaStateCloner"/> used during this manager's
-        /// <see cref="OnForked"/> step. Step 7's <c>LuaItem.OnForked</c>
-        /// reads this on the fork's manager to resolve its source-side
-        /// <c>mItemState</c> / callback references to the destination's
-        /// clones — without it those references would point at the
-        /// source's now-orphaned interpreter and any callback would
-        /// either no-op or exec against the wrong state.
-        /// <para>
-        /// Null on a freshly-created (non-forked) manager. Holds the
-        /// cloner used during the most recent fork until the next fork
-        /// or until the manager is reset / disposed.
-        /// </para>
-        /// </summary>
-        internal LuaStateCloner ForkCloner { get; private set; }
-
-        // Phase 6 step 8: extra bridge-identity entries to merge into the
-        // bridge map during the next OnForked. Set by TrackerState.Fork so
-        // closure upvalues that captured the source state's per-state model
-        // instances (Items / Locations / Maps / etc.) get remapped to the
-        // fork's instances at clone time. Consumed (cleared) by OnForked.
-        internal IReadOnlyDictionary<object, object> PendingExtraBridges { get; set; }
-
-        internal void RunCloneFrom(ScriptManager src)
-        {
-
-            // Definition-tier state: share by reference per plan §5.2 — these
-            // are pack-defined values that are constant across the fork
-            // family.
-            //
-            // mGlobals is the externally-injected globals dict (populated
-            // via SetGlobalObject during pack load). Shared-by-reference is
-            // intentional: pack-load-time injections are constant across
-            // forks. Note this means SetGlobalObject called on a fork
-            // post-construction also mutates the source's view — that's
-            // not per-state isolation. SetGlobalObject is intended for
-            // pack-load-time use only; runtime per-state global mutation
-            // goes through ExecuteLuaString or direct mLua[k] = v on the
-            // fork's interpreter.
-            //
-            // Phase 7.13: memory segments fork natively as ModelTypeBase
-            // (TrackerState.Fork iterates src.MemorySegments and forks
-            // each, then RewireForkedLuaSegment re-clones the LuaFunction
-            // callback through ForkCloner). No mMemoryService bridge
-            // needed.
-            mPackage = src.mPackage;
-            mGlobals = src.mGlobals;
-            mNotificationService = src.mNotificationService;
-
-            // Note: LogOutput copy is NOT done here. TrackerState.Fork
-            // bypasses this OnForked path (it manually bootstraps a
-            // fresh ScriptManager + runs RunCloneFrom rather than going
-            // through InitializeAsForkOf), so the production fork flow
-            // does the copy explicitly via SeedLogOutputFromFork below.
-
-            // mExpressionCache — per plan §5.9, a forked manager's cache
-            // starts empty rather than copying the source's. The field
-            // initializer on the new ScriptManager instance already gives
-            // us an empty Dictionary, so no explicit clear is needed; this
-            // comment marks the intentional "empty on fork" choice so
-            // future readers don't add a copy here.
-
-            // Allocate a fresh interpreter on this fork and run the
-            // scaffolding bootstrap (system Lua, bridge globals, sandbox).
-            // After this returns, this.mLua is a viable destination for the
-            // cloner to migrate the source's reachable Lua state into.
-            DisposeObjectAndDefault(ref mLua);
-            BootstrapInterpreter();
-
-            // If the source has no Lua interpreter (Load was never called or
-            // Reset was), there's nothing to clone — leave the fork's freshly-
-            // bootstrapped interpreter as-is.
-            if (src.mLua == null) return;
-
-            // Build the bridge identity map: source.bridge → destination.bridge
-            // for every C# bridge global ScriptManager binds. In Phase 5 the
-            // bridges are still singletons, so each entry is just an identity
-            // mapping (src.Tracker == dst.Tracker because both pull from
-            // TrackerScriptInterface.Instance). Populating the map is still
-            // the right thing for two reasons:
-            //
-            //   1. The cloner's CloneValue path warns when it falls through
-            //      to "passing through reference" for unrecognized userdata.
-            //      Without bridge entries, every closure that captures a
-            //      bridge as an upvalue emits a noisy warning. With entries,
-            //      the bridge-map lookup short-circuits cleanly.
-            //
-            //   2. Phase 6's per-state bridges will replace each
-            //      TrackerScriptInterface.Instance with a state-bound
-            //      instance — at which point src.Tracker ≠ dst.Tracker and
-            //      this map's entries become the meaningful remap. The
-            //      wiring point is in place from Phase 5 onward.
-            var bridgeMap = new Dictionary<object, object>();
-            AddBridgeMapping(bridgeMap, src.mLua, mLua, "Tracker");
-            AddBridgeMapping(bridgeMap, src.mLua, mLua, "Layout");
-            AddBridgeMapping(bridgeMap, src.mLua, mLua, "AccessibilityLevel");
-            AddBridgeMapping(bridgeMap, src.mLua, mLua, "NotificationType");
-            AddBridgeMapping(bridgeMap, src.mLua, mLua, "ScriptHost");
-            AddBridgeMapping(bridgeMap, src.mLua, mLua, "ImageReference");
-
-            // Phase 6 step 8: merge extra bridge-identity entries — typically
-            // (sourceModel → forkModel) pairs that TrackerState.Fork built
-            // while walking the source's catalogs. Closures whose upvalues
-            // captured a per-state model object (e.g. a pack-author closure
-            // that holds a specific Item reference) get remapped to the
-            // fork's corresponding model at clone time, satisfying plan
-            // §5.9's "closures capturing per-state model objects" risk.
-            if (PendingExtraBridges != null)
-            {
-                foreach (var kvp in PendingExtraBridges)
-                {
-                    if (!bridgeMap.ContainsKey(kvp.Key))
-                        bridgeMap[kvp.Key] = kvp.Value;
-                }
-                // Consume — pending bridges are single-use per fork.
-                PendingExtraBridges = null;
-            }
-
-            // Pass the destination state as the cloner's resolver so any
-            // LuaModelRef instances embedded in cloned proxy tables (built
-            // by ScriptManager.WrapAsLuaProxy on the source) get rebound to
-            // resolve into the fork's model graph.
-            ForkCloner = new LuaStateCloner(
-                src.mLua, mLua, bridgeMap, OutputWarning,
-                destinationResolver: this.OwnerState as IModelResolver);
-            ForkCloner.CloneAll();
-        }
-
-        // Helper: read the same-named global from src's and dst's interpreters
-        // and add the (srcValue → dstValue) entry to the bridge map. No-op
-        // if either side is null (the bridge isn't installed for some
-        // reason). When src and dst hold the same C# reference (Phase 5's
-        // singleton case), the map entry is identity — harmless and
-        // satisfies the cloner's bridge-lookup short-circuit.
-        static void AddBridgeMapping(Dictionary<object, object> map, Lua src, Lua dst, string globalName)
-        {
-            object srcVal = src[globalName];
-            object dstVal = dst[globalName];
-            if (srcVal != null && dstVal != null && !map.ContainsKey(srcVal))
-            {
-                map[srcVal] = dstVal;
-            }
-        }
-
-        /// <summary>
-        /// Phase 6 step 8: drives the cloner explicitly with a caller-
-        /// supplied additional bridge-identity map. Used by
-        /// <c>TrackerState.Fork()</c> which needs to extend the standard
-        /// 6-bridge map with (sourceModel → forkModel) entries built
-        /// during the catalog walk so closure upvalues capturing
-        /// per-state model objects are remapped at clone time.
-        ///
-        /// <para>
-        /// Prerequisite: <see cref="BootstrapInterpreter"/> has been
-        /// called on this manager. The standard 6-bridge map is built
-        /// from this manager's bridge globals (Tracker, Layout, etc.) +
-        /// <paramref name="source"/>'s; <paramref name="extraBridges"/>
-        /// entries are merged on top.
-        /// </para>
-        /// </summary>
-        internal void RunCloneFrom(ScriptManager source, IReadOnlyDictionary<object, object> extraBridges)
-        {
-            if (source == null) throw new ArgumentNullException(nameof(source));
-            if (mLua == null)
-                throw new InvalidOperationException("BootstrapInterpreter must be called before RunCloneFrom");
-            if (source.mLua == null) return; // nothing to clone
-
-            var bridgeMap = new Dictionary<object, object>();
-            AddBridgeMapping(bridgeMap, source.mLua, mLua, "Tracker");
-            AddBridgeMapping(bridgeMap, source.mLua, mLua, "Layout");
-            AddBridgeMapping(bridgeMap, source.mLua, mLua, "AccessibilityLevel");
-            AddBridgeMapping(bridgeMap, source.mLua, mLua, "NotificationType");
-            AddBridgeMapping(bridgeMap, source.mLua, mLua, "ScriptHost");
-            AddBridgeMapping(bridgeMap, source.mLua, mLua, "ImageReference");
-
-            if (extraBridges != null)
-            {
-                foreach (var kvp in extraBridges)
-                {
-                    if (!bridgeMap.ContainsKey(kvp.Key))
-                        bridgeMap[kvp.Key] = kvp.Value;
-                }
-            }
-
-            // Same resolver routing as OnForked — see comment there. Both
-            // entry points feed pack-script captures of model proxies
-            // through to the fork's resolver.
-            ForkCloner = new LuaStateCloner(
-                source.mLua, mLua, bridgeMap, OutputWarning,
-                destinationResolver: this.OwnerState as IModelResolver);
-            ForkCloner.CloneAll();
-            // Stash the source so post-fork side effects (e.g.
-            // AutoTracker memory-watch replay) can walk source-side
-            // registrations and remap LuaFunction references through the
-            // cloner. Cleared by Reset.
-            ForkSource = source;
-        }
-
-        /// <summary>
-        /// Phase 5 step 7: rewires a forked <see cref="LuaItem"/>'s NLua
-        /// reference fields (<see cref="LuaItem.ItemState"/> + the eight
-        /// LuaFunction callbacks) from the source's interpreter to this
-        /// fork's interpreter, using the cloner that ran during this
-        /// manager's own <see cref="OnForked"/>.
-        ///
-        /// <para>
-        /// Call sequence (orchestrated by Phase 6's TrackerState fork; in
-        /// Phase 5 by tests / migration helpers):
-        /// <list type="number">
-        ///   <item><c>destManager = sourceManager.Fork()</c> — populates
-        ///         <see cref="ForkCloner"/> on the destination.</item>
-        ///   <item><c>destItem = sourceItem.Fork()</c> — runs
-        ///         <see cref="LuaItem.OnForked"/>, which copies the
-        ///         source's references verbatim onto destItem (so they're
-        ///         not null but point at the source's interpreter).</item>
-        ///   <item><c>destManager.RewireForkedLuaItem(destItem, sourceItem)</c>
-        ///         — walks each reference through
-        ///         <see cref="LuaStateCloner.Resolve"/>; destItem's
-        ///         references now point at this fork's clones.</item>
-        /// </list>
-        /// </para>
-        ///
-        /// <para>
-        /// The <paramref name="source"/> argument is the original LuaItem
-        /// (still on the source state). It's needed so we know which
-        /// source-side references to look up in the cloner — destItem's
-        /// own references (post-OnForked) work too because OnForked copied
-        /// them verbatim, but using <paramref name="source"/> directly is
-        /// clearer and decouples the rewire from any speculative
-        /// post-OnForked mutation on destItem.
-        /// </para>
-        ///
-        /// <para>
-        /// If <see cref="ForkCloner"/> is null (this manager was never
-        /// forked, e.g. it's the source) or if the source's references
-        /// weren't reachable from <c>_G</c> at clone time
-        /// (<see cref="LuaStateCloner.Resolve"/> returns null), the
-        /// corresponding fork-side field is set to null. Calling such a
-        /// callback then no-ops — better than holding an orphan source
-        /// reference.
-        /// </para>
-        /// </summary>
-        public void RewireForkedLuaItem(LuaItem destination, LuaItem source)
-        {
-            if (destination == null) throw new ArgumentNullException(nameof(destination));
-            if (source == null) throw new ArgumentNullException(nameof(source));
-            if (ForkCloner == null) return;
-
-            // RewireWithCloner reads each of the 9 reference fields off
-            // source, runs them through the cloner, and assigns the
-            // destination clone onto destination. It also pins
-            // destination.mOwnerScriptManager = this so fork-side callback
-            // invocations (OnLeftClick / Save / etc.) execute against
-            // this fork's interpreter rather than the source's
-            // _safe_call wrapper.
-            destination.RewireWithCloner(ForkCloner, source, this);
         }
     }
 }

@@ -79,15 +79,6 @@ namespace EmoTracker.Extensions.NoteTaking
             mState = null;
         }
 
-        public ITrackerExtension Fork(TrackerState destState)
-        {
-            // A fresh extension with an empty site per fork — each tab
-            // gets its own state-wide notebook. Pack-load and prior
-            // saves restore the destination's notes via
-            // DeserializeFromJson before the fork is presented.
-            return new NoteTakingExtension();
-        }
-
         public JToken SerializeToJson()
         {
             // Persist the site's notes as a JSON array. NoteTakingSite

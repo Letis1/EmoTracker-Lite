@@ -15,8 +15,7 @@ namespace EmoTracker.Data.Sessions
     /// <para>
     /// Holds the <see cref="DefinitionalState"/> (built once by the
     /// package loader, never used for interaction) and the registry of
-    /// live <see cref="TrackerState"/> instances (the "primary" states
-    /// the UI binds to, plus any forks created for simulation contexts).
+    /// live <see cref="TrackerState"/> instances the UI binds to.
     /// Every state in this PackageInstance shares a common pack identity
     /// — accessed through <see cref="TrackerState.PackageInstance"/>'s
     /// <see cref="GamePackage"/> / <see cref="ActiveVariant"/>.
@@ -59,8 +58,8 @@ namespace EmoTracker.Data.Sessions
 
         /// <summary>
         /// The model graph as initialized by the package-load process —
-        /// items, locations, maps, layouts, scripts. Never used for
-        /// interaction; new states are produced by forking this state.
+        /// items, locations, maps, layouts, scripts. Promoted to the
+        /// primary state via <see cref="PromoteDefinitionalAsPrimary"/>.
         /// </summary>
         public TrackerState DefinitionalState => mDefinitionalState;
 
@@ -113,10 +112,6 @@ namespace EmoTracker.Data.Sessions
             ActiveVariant = activeVariant;
             mDefinitionalState = new TrackerState("__definitional__");
             mDefinitionalState.PackageInstance = this;
-            // Notify the lifecycle observer so per-package extensions can
-            // be allocated. Fired before any states are registered on this
-            // instance, so package-extension OnAttachedToPackage runs first.
-            StateLifecycle.Observer?.OnPackageInstanceCreated(this);
         }
 
         /// <summary>
@@ -222,19 +217,13 @@ namespace EmoTracker.Data.Sessions
         {
             // Tear down the live states first, then the definitional state.
             // Order matters: live states share the definitional state's
-            // ImmutableData by reference (via Phase 1 fork mechanics);
-            // disposing the definitional first would leave dangling
-            // references on the live states.
+            // ImmutableData by reference; disposing the definitional first
+            // would leave dangling references on the live states.
             // Phase 7.4: notify the lifecycle observer for each state
             // before disposing, so per-state extensions get a chance to
             // tear down cleanly.
             foreach (var state in mStates.Values)
                 StateLifecycle.Observer?.OnStateUnregistered(state);
-            // Notify the package-level observer hook so per-package
-            // extensions get a chance to tear down. Fired AFTER the
-            // per-state Unregistered fan-out so package-extensions can
-            // assume their states are already detached.
-            StateLifecycle.Observer?.OnPackageInstanceDisposed(this);
             foreach (var state in mStates.Values)
                 state.Dispose();
             mStates.Clear();

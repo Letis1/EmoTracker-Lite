@@ -37,40 +37,6 @@ namespace EmoTracker.Data.Sessions
         /// </summary>
         void OnStateUnregistered(TrackerState state);
 
-        /// <summary>
-        /// Called from <see cref="TrackerState.Fork"/> after the fork's
-        /// catalogs are wired but before it is registered with a
-        /// <see cref="PackageInstance"/>. Lets observers fork per-state
-        /// data (e.g. per-state extension instances) from
-        /// <paramref name="source"/> to <paramref name="dest"/> so the
-        /// fork inherits whatever the source held. Subsequent
-        /// <see cref="OnStateRegistered"/> for the same dest must be a
-        /// no-op for any data already present from the fork.
-        /// </summary>
-        void OnStateForked(TrackerState source, TrackerState dest)
-        {
-        }
-
-        /// <summary>
-        /// Called from the <see cref="PackageInstance"/> constructor
-        /// after the instance is fully wired but before any states have
-        /// been created on it. Implementations typically allocate
-        /// per-package (<c>IPackageExtension</c>) instances and call
-        /// their <c>OnAttachedToPackage</c> hook.
-        /// </summary>
-        void OnPackageInstanceCreated(PackageInstance package)
-        {
-        }
-
-        /// <summary>
-        /// Called from <see cref="PackageInstance.Dispose"/> BEFORE the
-        /// instance's states are torn down, so per-package extension
-        /// cleanup can still query the instance for any teardown it
-        /// needs to do.
-        /// </summary>
-        void OnPackageInstanceDisposed(PackageInstance package)
-        {
-        }
     }
 
     public static class StateLifecycle

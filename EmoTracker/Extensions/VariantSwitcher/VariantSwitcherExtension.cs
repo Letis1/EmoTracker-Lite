@@ -39,12 +39,6 @@ namespace EmoTracker.Extensions.VariantSwitcher
             mState = null;
         }
 
-        public ITrackerExtension Fork(TrackerState destState)
-        {
-            // Stateless apart from the back-reference; allocate fresh.
-            return new VariantSwitcherExtension();
-        }
-
         public JToken SerializeToJson() => null;
         public bool DeserializeFromJson(JToken token) => true;
     }

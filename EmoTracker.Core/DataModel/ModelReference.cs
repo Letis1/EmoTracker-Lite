@@ -5,8 +5,7 @@ namespace EmoTracker.Core.DataModel
     /// <summary>
     /// Cross-model reference held *by identity* (a stable
     /// <see cref="ModelTypeBase.DefinitionId"/>) rather than by direct C# reference.
-    /// The same <see cref="ModelReference{T}"/>, held by a model and any of its forks,
-    /// resolves to each state's own concrete instance via that state's
+    /// Resolves to the owning state's concrete instance via that state's
     /// <see cref="IModelResolver"/>.
     ///
     /// <para>
@@ -15,15 +14,13 @@ namespace EmoTracker.Core.DataModel
     /// if no state context is set yet). Results are cached per-instance — repeat
     /// reads return the cached target without re-querying the resolver. Cache is
     /// dropped explicitly via <see cref="Set(T)"/>, <see cref="Set(Guid)"/>,
-    /// <see cref="Clear"/>, <see cref="InvalidateCache"/>, or <see cref="ForFork"/>.
+    /// <see cref="Clear"/>, or <see cref="InvalidateCache"/>.
     /// </para>
     /// <para>
     /// <see cref="ModelReference{T}"/> is intentionally a class with mutable cache
     /// state, and is intentionally stored as a private field on the holder model
     /// rather than inside the KV stores: storing it in a KV store would deep-copy
     /// the reference (and reset the cache) on every read, defeating the cache.
-    /// Holder <c>OnForked</c> overrides carry the reference across via
-    /// <see cref="ForFork"/>.
     /// </para>
     /// </summary>
     public sealed class ModelReference<T> : IEquatable<ModelReference<T>>
@@ -131,18 +128,6 @@ namespace EmoTracker.Core.DataModel
         public void InvalidateCache()
         {
             mCached = null;
-        }
-
-        /// <summary>
-        /// Returns a fresh <see cref="ModelReference{T}"/> bound to
-        /// <paramref name="newHolder"/>, carrying the same DefinitionId but no
-        /// cached target. Holder <c>OnForked</c> overrides invoke this when copying
-        /// a reference from the source so the new fork's first read resolves through
-        /// its own resolver.
-        /// </summary>
-        public ModelReference<T> ForFork(ModelTypeBase newHolder)
-        {
-            return new ModelReference<T>(newHolder, mDefinitionId);
         }
 
         // ------------------------------------------------------------ Equality

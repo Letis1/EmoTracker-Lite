@@ -11,9 +11,8 @@ using System.IO;
 namespace EmoTracker.Data.Layout
 {
     /// <summary>
-    /// Phase 4: <see cref="Layout"/> is now a <see cref="ModelTypeBase"/>. Its
-    /// owned <see cref="Root"/> subtree is forked element-by-element on
-    /// <see cref="Fork"/>; cross-references to a Layout (held by
+    /// <see cref="Layout"/> is a <see cref="ModelTypeBase"/>. It owns the
+    /// <see cref="Root"/> subtree; cross-references to a Layout (held by
     /// <c>LayoutReference</c> and <c>ButtonPopup</c>) are
     /// <see cref="ModelReference{Layout}"/>-tracked.
     ///
@@ -25,8 +24,7 @@ namespace EmoTracker.Data.Layout
     /// </summary>
     public class Layout : ModelTypeBase
     {
-        // Owned subtree: the root LayoutItem. Held as a private field — owning
-        // relationship — and forked explicitly.
+        // Owned subtree: the root LayoutItem.
         LayoutItem mRoot;
 
         public LayoutItem Root

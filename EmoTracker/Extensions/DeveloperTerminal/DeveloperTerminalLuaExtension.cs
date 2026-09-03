@@ -74,11 +74,6 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             mCommands.Clear();
         }
 
-        public ITerminalExtension Fork(TrackerState destState)
-        {
-            return new DeveloperTerminalLuaExtension();
-        }
-
         // ====================================================================
         //  Commands
         // ====================================================================

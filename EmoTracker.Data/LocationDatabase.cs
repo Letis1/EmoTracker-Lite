@@ -115,8 +115,6 @@ namespace EmoTracker.Data
         // Phase 7.2: per-state accessibility-rule cache. Lives here so it
         // shares the LocationDatabase's lifetime (one per state) and is
         // reachable from rule consumers via state.Locations.RuleCache.
-        // Cloned on TrackerState.Fork via SeedRuleCacheFromFork so the fork
-        // starts pre-warmed with the source's evaluations.
         readonly Locations.AccessibilityRuleCache mRuleCache = new Locations.AccessibilityRuleCache();
         internal Locations.AccessibilityRuleCache RuleCache => mRuleCache;
 
@@ -137,23 +135,6 @@ namespace EmoTracker.Data
         void OnEnableCacheChanged(bool enabled)
         {
             mRuleCache.Enabled = enabled;
-        }
-
-        /// <summary>
-        /// Phase 7.2: seed this database's rule cache from a source
-        /// database's cache (used at <c>TrackerState.Fork</c> time so the
-        /// fork starts pre-warmed and avoids cold-start re-evaluation).
-        /// </summary>
-        internal void SeedRuleCacheFromFork(LocationDatabase source)
-        {
-            if (source == null) return;
-            mRuleCache.Clear();
-            var clone = source.mRuleCache.CloneForFork();
-            // Adopt the cloned entries by replaying — we don't expose
-            // bulk-set on the cache type; entries are public via Put.
-            // The cache class deliberately keeps mEntries private to avoid
-            // callers reaching past the API. Use a small adoption helper:
-            mRuleCache.AdoptFrom(clone);
         }
 
         public void Reset()
@@ -374,115 +355,6 @@ namespace EmoTracker.Data
             return mNameIndex.TryGetValue(name, out var loc) ? loc : null;
         }
 
-        /// <summary>
-        /// Phase 6 step 8: appends a Location to this database's
-        /// AllLocations + index. Used by <c>TrackerState.Fork()</c>'s
-        /// coordinated walk to populate the fork's location database
-        /// without re-running pack-load. Internal to the assembly so
-        /// production code goes through the parse path; tests +
-        /// TrackerState see it via <c>InternalsVisibleTo</c>.
-        /// </summary>
-        internal void AddLocationFromFork(Location location)
-        {
-            if (location == null) return;
-            mLocationIndex[location] = mAllLocations.Count;
-            mAllLocations.Add(location);
-
-            // Mirror the pack-load guard at line 664: locations whose
-            // own subtree contributes sections (HasLocalItems) belong to
-            // the visible-locations index. Without this, a forked state's
-            // mVisibleLocations stays empty even though its tree carries
-            // sections — and LocationDatabase.Save iterates only
-            // mVisibleLocations to build the JSON entries, so the entire
-            // "location_database" key gets stripped from the save file
-            // (the "any properties?" guard at line 863 strips the
-            // wrapper when no entries were emitted). On reload Load()
-            // finds no key, short-circuits, and chest counts / captured
-            // items / cleared state are silently dropped.
-            //
-            // The sibling Group.AddLocation call from pack-load's
-            // visibility branch is INTENTIONALLY omitted here: Group.Fork
-            // rebuilds its own mLocationRefs via OnForked, so duplicating
-            // the AddLocation call would double-register the location in
-            // the group on the fork side.
-            if (location.HasLocalItems)
-                mVisibleLocations.Add(location);
-        }
-
-        /// <summary>
-        /// Strip the synthetic <see cref="Root"/> entry from
-        /// <c>mAllLocations</c> / <c>mLocationIndex</c> after a fork walk
-        /// and re-index the remaining real locations to match the source
-        /// state's order one-for-one.
-        ///
-        /// <para>
-        /// <b>Why this is necessary:</b> pack-load's <c>LoadLocation</c>
-        /// never adds <c>mRoot</c> to <c>mAllLocations</c> — the synthetic
-        /// root is a parent placeholder that real locations attach to as
-        /// children. The fork path, however, registers the root via the
-        /// generic <c>RegisterLocationTreeOnFork</c> recursive walk
-        /// (<c>TrackerState.cs:725</c>), which calls
-        /// <see cref="AddLocationFromFork"/> for every node in the tree
-        /// — root included. Without correction, fork's <c>mAllLocations</c>
-        /// is shifted by one slot relative to the source's: root sits at
-        /// fork-index 0, while the source's first real location sits at
-        /// source-index 0.
-        /// </para>
-        ///
-        /// <para>
-        /// That shift breaks save / load round-trips. Save serialises
-        /// indices using the FORK's <c>mLocationIndex</c>, so a saved
-        /// reference reads e.g. <c>"3:Master Sword Pedestal"</c>. On load,
-        /// <see cref="ResolvePersistableLocationReference"/> indexes into
-        /// the FRESHLY-pack-loaded state's <c>mAllLocations</c> (which
-        /// has no root entry), so position 3 resolves to a different
-        /// location, the name-match check fails, and
-        /// <see cref="Load"/> bails returning <c>false</c> — silently
-        /// dropping every section's chest counts, captured items, and
-        /// pinned-status state on reload.
-        /// </para>
-        ///
-        /// <para>
-        /// This method clears the locations index and rebuilds it by
-        /// walking the source's <c>mAllLocations</c> in order (which
-        /// already excludes root) and resolving each entry to its
-        /// fork-side counterpart through <paramref name="identityMap"/>.
-        /// After the call, fork-side index N maps to the same logical
-        /// location as source-side index N.
-        /// </para>
-        ///
-        /// <para>
-        /// <c>mVisibleLocations</c> is left alone — it was populated by
-        /// <see cref="AddLocationFromFork"/>'s <c>HasLocalItems</c> guard
-        /// in the same pre-order DFS the source's pack-load used, so
-        /// its order already matches the source's <c>mVisibleLocations</c>
-        /// without re-walking.
-        /// </para>
-        /// </summary>
-        internal void ReindexFromSource(LocationDatabase source, System.Collections.Generic.Dictionary<object, object> identityMap)
-        {
-            mAllLocations.Clear();
-            mLocationIndex.Clear();
-            foreach (Location srcLoc in source.mAllLocations)
-            {
-                if (identityMap.TryGetValue(srcLoc, out object forkObj) && forkObj is Location forkLoc)
-                {
-                    mLocationIndex[forkLoc] = mAllLocations.Count;
-                    mAllLocations.Add(forkLoc);
-                }
-            }
-        }
-
-        /// <summary>
-        /// Phase 6 step 8: sets <see cref="Root"/> on the fork. Used by
-        /// <c>TrackerState.Fork()</c> after the source's root location is
-        /// forked via Phase 3's coordinated <c>Location.Fork</c>.
-        /// </summary>
-        internal void SetRootFromFork(Location root)
-        {
-            mRoot = root;
-        }
-
         public void PinLocation(Location location)
         {
             if (!mPinnedLocations.Contains(location))
@@ -525,9 +397,9 @@ namespace EmoTracker.Data
         /// <summary>
         /// Triggers an accessibility-refresh sweep over this state's
         /// locations. Public so cross-assembly callers (ApplicationModel,
-        /// extensions) can force a refresh after operations like
-        /// fork-then-adopt where the fork's cached values may be stale
-        /// relative to a fresh evaluation. Pass <c>bPendingOnly: true</c>
+        /// extensions) can force a refresh after operations that leave
+        /// cached values stale relative to a fresh evaluation. Pass
+        /// <c>bPendingOnly: true</c>
         /// for the legacy "only refresh if there are pending requests"
         /// semantics.
         /// </summary>

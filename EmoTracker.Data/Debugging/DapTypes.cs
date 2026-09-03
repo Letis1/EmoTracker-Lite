@@ -97,8 +97,8 @@ namespace EmoTracker.Data.Debugging
     /// <summary>
     /// DAP "Thread" — DAP's term for an independent execution context.
     /// We map one DAP thread to one tracked <see cref="ScriptManager"/>
-    /// (definitional state, primary state, each fork). VS Code's
-    /// thread-picker doubles as our state-picker.
+    /// (definitional state, primary state). VS Code's thread-picker
+    /// doubles as our state-picker.
     /// </summary>
     public sealed class DapThread
     {

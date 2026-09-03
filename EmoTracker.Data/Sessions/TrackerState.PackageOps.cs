@@ -298,26 +298,13 @@ An error occurred while saving. This may be due to anti-virus/malware software p
 
         /// <summary>
         /// Restores items / locations / settings from <paramref name="root"/>
-        /// into this <i>already-forked</i> state, WITHOUT swapping the
+        /// into this state, WITHOUT swapping the
         /// <see cref="PackageInstance"/> or re-running pack-load.
         ///
         /// <para>
-        /// Used by the multi-state "Load All" path: the workspace JSON
-        /// envelope contains pre-built per-state JObjects (one per saved
-        /// tab); the loader forks each PI's <c>DefinitionalState</c> to
-        /// produce a fresh primary, then layers the saved progress on
-        /// top via this method. This is faster than calling
-        /// <see cref="LoadProgress(string, Action{JObject})"/> for every
-        /// tab (which would each re-parse the pack from disk) and lets
-        /// multiple tabs from the same (pack, variant) share a single
-        /// PackageInstance.
-        /// </para>
-        ///
-        /// <para>
         /// Does NOT validate the save's package_uid / package_version
-        /// against this state's pack — the caller is responsible for
-        /// having forked from the correct PackageInstance. Returns
-        /// false if Items / Locations refuse the data.
+        /// against this state's pack. Returns false if Items / Locations
+        /// refuse the data.
         /// </para>
         /// </summary>
         public bool LoadProgressFromJObject(JObject root)

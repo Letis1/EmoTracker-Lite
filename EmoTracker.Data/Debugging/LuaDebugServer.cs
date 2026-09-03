@@ -166,8 +166,8 @@ namespace EmoTracker.Data.Debugging
         /// <summary>
         /// Register a freshly-bootstrapped per-state debuggee. Called
         /// from <c>ScriptManager.BootstrapInterpreter</c> (after the
-        /// Lua state is alive) and from the fork path. Returns the
-        /// assigned id; callers store it on the debuggee.
+        /// Lua state is alive). Returns the assigned id; callers store
+        /// it on the debuggee.
         /// </summary>
         public int RegisterDebuggee(LuaDebuggee debuggee)
         {
@@ -178,8 +178,8 @@ namespace EmoTracker.Data.Debugging
             // Tell the active session there's a new "thread" so VS
             // Code can refresh its threads view, and replay current
             // breakpoint/exception state onto the new debuggee so
-            // post-fork interpreters honor breakpoints set before
-            // they existed.
+            // later interpreters honor breakpoints set before they
+            // existed.
             LuaDebugSession session;
             lock (mSessionLock) session = mActiveSession;
             if (session != null)

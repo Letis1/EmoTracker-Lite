@@ -39,11 +39,10 @@ namespace EmoTracker.Data
         // Dirty flag: set whenever something invalidates the index
         // (item registered, item callback rebound, etc.). Read by
         // EnsureCodeIndex() to lazily rebuild on the next code lookup.
-        // This is the long-term defense against ordering bugs like
-        // the fork-time "BuildCodeIndex before LuaItem rewire" issue
-        // — even if a caller forgets to invoke BuildCodeIndex at the
-        // right moment, the next ProviderCountForCode call gets a
-        // fresh, correctly-classified index.
+        // Defends against ordering bugs: even if a caller forgets to
+        // invoke BuildCodeIndex at the right moment, the next
+        // ProviderCountForCode call gets a fresh, correctly-classified
+        // index.
         bool mCodeIndexDirty = false;
 
         public IEnumerable<ITrackableItem> Items

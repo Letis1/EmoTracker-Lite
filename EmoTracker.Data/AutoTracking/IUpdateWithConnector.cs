@@ -10,13 +10,10 @@ namespace EmoTracker.Data.AutoTracking
     /// per-state polling primitive that the autotracker should drive.
     ///
     /// <para>
-    /// Phase 7.13: this interface (and the <see cref="MemorySegment"/> /
+    /// This interface (and the <see cref="MemorySegment"/> /
     /// <see cref="MemoryTimer"/> classes that implement it) lives in
     /// <c>EmoTracker.Data</c> so per-state model objects (TrackerState +
-    /// ScriptManager) can hold them directly. Previously the autotracker
-    /// extension owned these instances and had to replay registrations
-    /// across forks via a separate IMemoryWatchService bridge — making
-    /// segments first-class data-model types removes that fork-time dance.
+    /// ScriptManager) can hold them directly.
     /// </para>
     /// </summary>
     public interface IUpdateWithConnector

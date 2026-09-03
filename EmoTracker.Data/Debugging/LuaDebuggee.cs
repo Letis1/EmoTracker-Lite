@@ -64,12 +64,7 @@ namespace EmoTracker.Data.Debugging
     /// thread's behalf.
     ///
     /// <para>
-    /// One instance per Lua interpreter (pre-fork: definitional;
-    /// post-fork: each fork spawns its own). Forks copy the parent's
-    /// <c>Name</c> + breakpoint set so a fresh fork starts with the
-    /// same breakpoints as its source — matters when the user is
-    /// debugging an autotracker callback that always runs on the
-    /// primary state's fork chain.
+    /// One instance per Lua interpreter.
     /// </para>
     /// </summary>
     public sealed class LuaDebuggee : IDisposable
@@ -90,10 +85,9 @@ namespace EmoTracker.Data.Debugging
         /// Resolver for the pack-root absolute path. Invoked
         /// on-demand whenever the inspector needs to resolve a
         /// Lua-reported chunkname into a VS-Code-openable path.
-        /// Resolved lazily because for forked TrackerStates the
-        /// owning <c>PackageInstance</c> isn't stamped until AFTER
-        /// <c>BootstrapInterpreter</c> runs — capturing the value
-        /// at debuggee-construction time gives null on every fork.
+        /// Resolved lazily: the owning <c>PackageInstance</c> isn't
+        /// stamped until AFTER <c>BootstrapInterpreter</c> runs, so
+        /// capturing the value at construction time gives null.
         /// </summary>
         public Func<string> PackRootPathResolver { get; set; }
 

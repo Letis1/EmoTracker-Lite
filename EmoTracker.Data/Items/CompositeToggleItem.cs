@@ -12,14 +12,9 @@ namespace EmoTracker.Data.Items
     [JsonTypeTags("composite_toggle")]
     public class CompositeToggleItem : ItemBase
     {
-        // Cross-item references represented by identity (Phase 2.5). Each
-        // ModelReference holds the target's DefinitionId and a per-instance
-        // cache slot; resolution flows through this holder's
-        // GetModelResolver() (which returns the global ambient resolver in
-        // Phase 2.5; per-state resolvers will plug in later). On Fork, OnForked
-        // copies the references via ForFork(this) so the new fork has its own
-        // cache, and resolution chases the fork's resolver — naturally
-        // upgrading to per-state behavior when state lifecycle lands.
+        // Cross-item references represented by identity. Each ModelReference
+        // holds the target's DefinitionId and a per-instance cache slot;
+        // resolution flows through this holder's GetModelResolver().
         ModelReference<ToggleItem> mItemA;
         ModelReference<ToggleItem> mItemB;
 
@@ -132,9 +127,8 @@ namespace EmoTracker.Data.Items
         }
 
         // Resolves the current targets and (re-)subscribes to their PropertyChanged
-        // events. Idempotent — safe to call after ParseDataInternal and from
-        // OnForked. We unsubscribe defensively first so repeat calls don't
-        // double-subscribe.
+        // events. Idempotent. We unsubscribe defensively first so repeat
+        // calls don't double-subscribe.
         void SubscribeSiblingChanges()
         {
             var itemA = mItemA.Target;

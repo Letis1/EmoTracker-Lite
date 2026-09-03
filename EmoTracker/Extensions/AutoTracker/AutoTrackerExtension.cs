@@ -27,22 +27,12 @@ namespace EmoTracker.Extensions.AutoTracker
     /// per-state <see cref="ScriptManager"/> directly — pack scripts call
     /// <c>ScriptHost:AddMemoryWatch(...)</c> which mints a
     /// <see cref="LuaMemorySegment"/>, registers it on the state's
-    /// resolver (so the LuaStateCloner can remap pack-cached references
-    /// across forks), and stores it on
+    /// resolver, and stores it on
     /// <c>ScriptManager.MemorySegments</c>. This extension just iterates
     /// those collections each poll tick and pumps each entry through
     /// <c>UpdateWithConnector</c> with this state's active provider.
     /// </para>
-    ///
-    /// <para>
-    /// <b>Fork support.</b> <see cref="Fork"/> allocates a fresh,
-    /// disconnected instance bound to the destination state. The
-    /// memory-segment list lives on the state's ScriptManager and forks
-    /// natively (segments are <see cref="ModelTypeBase"/>); no replay or
-    /// re-registration is needed here. We do NOT carry the source's
-    /// active-provider connection across — each state owns its
-    /// connection.
-    /// </para>
+
     /// </summary>
     public class AutoTrackerExtension : ObservableObject, ITrackerExtension, IDisposable
     {
@@ -96,9 +86,8 @@ namespace EmoTracker.Extensions.AutoTracker
 
             // Seed providers from THIS state's PackageInstance — by the
             // time OnAttachedToState fires, the state has been registered
-            // with its PackageInstance (and for primary states forked
-            // from a loaded definitional, the pack data is already
-            // populated).
+            // with its PackageInstance, so the pack data is already
+            // populated.
             var pkg = state.PackageInstance?.GamePackage;
             if (pkg != null)
                 ActivePlatform = pkg.Platform;
@@ -106,11 +95,9 @@ namespace EmoTracker.Extensions.AutoTracker
             // Boot the polling timer.
             BootTimer();
 
-            // Forks attach with segments already in place (carried via
-            // TrackerState.Fork's AdoptForkedSegment loop) and providers
-            // just seeded above. Push an Active / StatusBarControl tick
-            // so any binding established before this call resolves with
-            // the correct visibility from the start.
+            // Push an Active / StatusBarControl tick so any binding
+            // established before this call resolves with the correct
+            // visibility from the start.
             NotifyPropertyChanged(nameof(Active));
             NotifyPropertyChanged(nameof(StatusBarControl));
         }
@@ -148,16 +135,6 @@ namespace EmoTracker.Extensions.AutoTracker
                 try { provider?.Dispose(); } catch { }
             }
             mApplicableProviders.Clear();
-        }
-
-        public ITrackerExtension Fork(TrackerState destState)
-        {
-            // Fresh, disconnected instance bound to the destination
-            // state. Memory watches will be re-registered by the fork's
-            // ScriptManager.RunCloneFrom + RewireForkedLuaItem path during
-            // TrackerState.Fork — by the time OnAttachedToState fires here
-            // the fork's scripts are ready to (re-)register watches.
-            return new AutoTrackerExtension();
         }
 
         // Fresh status-bar control instance per call (Avalonia visuals
@@ -230,8 +207,7 @@ namespace EmoTracker.Extensions.AutoTracker
         // state ScriptManager onto Active + StatusBarControl. Hook is
         // installed in OnAttachedToState; ScriptManager raises these
         // PropertyChanged events from AddMemoryWatch / AddMemoryTimer /
-        // RemoveMemoryWatch / RemoveMemoryTimer / AdoptForkedSegment /
-        // Reset.
+        // RemoveMemoryWatch / RemoveMemoryTimer / Reset.
         void OnScriptsPropertyChanged(object sender, PropertyChangedEventArgs e)
         {
             if (e.PropertyName == nameof(ScriptManager.MemorySegments)

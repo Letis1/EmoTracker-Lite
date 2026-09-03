@@ -18,9 +18,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
     /// <c>/history</c> has somewhere to read from. The
     /// <see cref="UI.DeveloperTerminal"/> UI delegates its history /
     /// draft storage here rather than maintaining its own dictionary,
-    /// which keeps the per-state state in one place — and means a fork
-    /// of the state naturally inherits or resets terminal context
-    /// alongside its other per-state extensions.
+    /// which keeps the per-state state in one place.
     /// </para>
     /// </summary>
     public sealed class DeveloperTerminalCoreExtension : ITerminalExtension
@@ -35,9 +33,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
         public IReadOnlyList<TerminalCommand> Commands => mCommands;
 
         // Per-state input history + draft text. Owned here (not on the
-        // UI window) so /history can read from it and so a fork of the
-        // state cleanly gets a fresh context via the per-state Fork()
-        // contract.
+        // UI window) so /history can read from it.
         public List<string> InputHistory { get; } = new();
         public int HistoryIndex { get; set; } = -1;   // -1 = past-the-end (current draft)
         public string Draft { get; set; } = "";
@@ -113,14 +109,5 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             Draft = "";
         }
 
-        public ITerminalExtension Fork(TrackerState destState)
-        {
-            // Fresh terminal context for the fork. We could carry the
-            // source's input history across, but a fork is intuitively
-            // "a fresh terminal session" — past commands typed against
-            // the source aren't necessarily relevant to the fork. Keep
-            // it clean.
-            return new DeveloperTerminalCoreExtension();
-        }
     }
 }

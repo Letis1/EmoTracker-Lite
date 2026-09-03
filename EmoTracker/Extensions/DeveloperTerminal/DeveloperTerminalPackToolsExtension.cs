@@ -48,11 +48,6 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             mCommands.Clear();
         }
 
-        public ITerminalExtension Fork(TrackerState destState)
-        {
-            return new DeveloperTerminalPackToolsExtension();
-        }
-
         // -----------------------------------------------------------------
         //  Command table
         // -----------------------------------------------------------------
@@ -303,8 +298,6 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             DumpScope("application", mgr.ApplicationExtensions);
             state.Scripts.Output("Window (active):");
             DumpScope("window", mgr.GetWindowExtensions(win));
-            state.Scripts.Output("Package (state's pack):");
-            DumpScope("package", mgr.GetPackageExtensions(state.PackageInstance));
             state.Scripts.Output("Tracker (state):");
             DumpScope("tracker", mgr.GetTrackerExtensions(state));
             state.Scripts.Output("Terminal (state):");

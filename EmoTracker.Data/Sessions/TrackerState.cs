@@ -24,9 +24,8 @@ namespace EmoTracker.Data.Sessions
     /// <see cref="Name"/>), the per-state <see cref="IndexedModelResolver"/>,
     /// a per-state <see cref="ScriptManager"/>, and the
     /// <see cref="ITrackerStateContext"/> implementation. Subsequent
-    /// steps populate per-state catalogs (step 5), wire transaction
-    /// routing through <see cref="ModelTypeBase.OwnerState"/> (step 4),
-    /// and add the coordinated fork primitive (step 8).
+    /// steps populate per-state catalogs and wire transaction
+    /// routing through <see cref="ModelTypeBase.OwnerState"/>.
     /// </para>
     ///
     /// <para>
@@ -95,7 +94,7 @@ namespace EmoTracker.Data.Sessions
         // ITrackerStateContext.Scripts is typed IScriptManager. Forward via
         // explicit interface implementation so the public-facing property
         // returns the concrete ScriptManager (avoiding casts at every
-        // ScriptManager-specific call site, e.g. RewireForkedLuaItem).
+        // ScriptManager-specific call site).
         IScriptManager ITrackerStateContext.Scripts => Scripts;
 
         /// <summary>
@@ -133,7 +132,7 @@ namespace EmoTracker.Data.Sessions
         /// DisplayAllLocations, AlwaysAllowClearing, AutoUnpinLocationsOnClear,
         /// PinLocationsOnItemCapture, MapEnabled, SwapLeftRight). These
         /// previously lived on <see cref="ApplicationSettings"/> and were
-        /// process-wide; they now follow the state on Fork.
+        /// process-wide; they now belong to the state.
         /// </summary>
         public SessionSettings Settings { get; }
 
@@ -154,16 +153,13 @@ namespace EmoTracker.Data.Sessions
         public void MarkClean() { IsDirty = false; }
 
         /// <summary>
-        /// The per-state model resolver. Populated by the coordinated
-        /// fork (step 8) as each model is added to this state's graph;
-        /// holders read through it via <see cref="ITrackerStateContext.Resolve"/>
+        /// The per-state model resolver. Populated as each model is added
+        /// to this state's graph; holders read through it via
+        /// <see cref="ITrackerStateContext.Resolve"/>
         /// → <see cref="IndexedModelResolver.Resolve"/>.
         ///
         /// Internal access only — production code routes lookups through
-        /// the <see cref="ITrackerStateContext"/> surface; the typed
-        /// resolver is exposed at internal scope so the fork pipeline can
-        /// register registrations efficiently without going through the
-        /// interface boundary.
+        /// the <see cref="ITrackerStateContext"/> surface.
         /// </summary>
         internal IndexedModelResolver Resolver => mResolver;
 
@@ -183,13 +179,11 @@ namespace EmoTracker.Data.Sessions
 
         /// <summary>
         /// Constructs a fresh TrackerState with its own ScriptManager.
-        /// Caller is responsible for populating the resolver via the fork
-        /// pipeline (step 8) before any cross-reference resolution occurs.
+        /// Caller is responsible for populating the resolver before any
+        /// cross-reference resolution occurs.
         /// </summary>
         /// <summary>
         /// Constructs a fresh TrackerState with brand-new collaborators.
-        /// Used by tests + step 8's coordinated fork (where each fork
-        /// allocates its own catalogs).
         /// </summary>
         public TrackerState(string name = null)
         {
@@ -216,9 +210,7 @@ namespace EmoTracker.Data.Sessions
         /// fresh ones. Used by <c>ApplicationModel</c> to wrap the
         /// existing singleton-driven pack-load result into a primary
         /// state without re-running pack load — the primary state's
-        /// catalogs ARE the active singletons. Step 8's coordinated
-        /// fork still allocates fresh catalogs per fork (using the
-        /// other constructor overload).
+        /// catalogs ARE the active singletons.
         ///
         /// <para>
         /// Any null parameter falls back to a fresh allocation, so

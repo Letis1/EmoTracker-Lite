@@ -72,12 +72,5 @@ namespace EmoTracker.Extensions
         /// </summary>
         IReadOnlyList<TerminalCommand> Commands { get; }
 
-        /// <summary>
-        /// Allocate a fresh instance bound to <paramref name="destState"/>.
-        /// Mirrors <see cref="ITrackerExtension.Fork"/>; called when a
-        /// state is forked so per-state command-context state carries
-        /// across.
-        /// </summary>
-        ITerminalExtension Fork(TrackerState destState);
     }
 }
