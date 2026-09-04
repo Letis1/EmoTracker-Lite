@@ -367,8 +367,8 @@ namespace EmoTracker
                 ApplicationSettings.Instance.InitialMaximized = false;
             ApplicationSettings.Instance.InitialX = Position.X;
             ApplicationSettings.Instance.InitialY = Position.Y;
-            ApplicationSettings.Instance.InitialWidth = Width;
-            ApplicationSettings.Instance.InitialHeight = Height;
+            ApplicationSettings.Instance.InitialWidth = double.IsFinite(Width) ? Width : Bounds.Width;
+            ApplicationSettings.Instance.InitialHeight = double.IsFinite(Height) ? Height : Bounds.Height;
 
             if (ApplicationSettings.Instance.PromptOnRefreshClose)
             {
@@ -409,20 +409,11 @@ namespace EmoTracker
                         : ApplicationModel.Instance.AllowResize;
                     if (a2) return;
 
+                    // SizeToContent sizes the window on its own. An explicit
+                    // Width/Height survives it and takes effect once it is off.
                     Width = double.NaN;
                     Height = double.NaN;
                     CanResize = false;
-
-                    InvalidateMeasure();
-                    Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                    var nat = ((Avalonia.Layout.Layoutable)this).DesiredSize;
-
-                    if (nat.Width > 0 && nat.Height > 0
-                        && !double.IsInfinity(nat.Width) && !double.IsInfinity(nat.Height))
-                    {
-                        Width = nat.Width;
-                        Height = nat.Height;
-                    }
                     SizeToContent = SizeToContent.WidthAndHeight;
                     UpdateLayout();
                 }, Avalonia.Threading.DispatcherPriority.Background);
@@ -430,7 +421,15 @@ namespace EmoTracker
             else
             {
                 CanResize = true;
-                SizeToContent = SizeToContent.Manual;
+                if (SizeToContent != SizeToContent.Manual)
+                {
+                    if (Bounds.Width > 0 && Bounds.Height > 0)
+                    {
+                        Width = Bounds.Width;
+                        Height = Bounds.Height;
+                    }
+                    SizeToContent = SizeToContent.Manual;
+                }
             }
         }
 
