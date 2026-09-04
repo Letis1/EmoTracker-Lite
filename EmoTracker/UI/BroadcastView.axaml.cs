@@ -130,15 +130,12 @@ namespace EmoTracker.UI
         }
 
         // Look up this window's NDIExtension instance (the per-window
-        // version under the new IWindowExtension scope). Returns null if
+        // version). Returns null if
         // the host context is unset (legacy ctor path) or no NDIExtension
         // is bound to this window.
         private NDIExtension FindWindowNDIExtension()
         {
-            if (_hostContext == null) return null;
-            foreach (var ext in ExtensionManager.Instance.GetWindowExtensions(_hostContext))
-                if (ext is NDIExtension ndi) return ndi;
-            return null;
+            return _hostContext?.Ndi;
         }
 
         // --- Per-window NDI naming ---------------------------------------

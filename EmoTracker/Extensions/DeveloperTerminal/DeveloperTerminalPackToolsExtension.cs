@@ -279,7 +279,6 @@ namespace EmoTracker.Extensions.DeveloperTerminal
         void CmdExtensions(TrackerState state, string args)
         {
             if (state?.Scripts == null) return;
-            var mgr = ExtensionManager.Instance;
             var win = ApplicationModel.Instance.CurrentlyActiveWindowContext;
 
             void DumpScope(string label, IEnumerable<IExtension> exts)
@@ -302,11 +301,11 @@ namespace EmoTracker.Extensions.DeveloperTerminal
                 ApplicationModel.Instance.TwitchChat,
             });
             state.Scripts.Output("Window (active):");
-            DumpScope("window", mgr.GetWindowExtensions(win));
+            DumpScope("window", win != null ? new IExtension[] { win.Ndi } : null);
             state.Scripts.Output("Tracker (state):");
-            DumpScope("tracker", mgr.ServicesFor(state)?.All);
+            DumpScope("tracker", ApplicationModel.Instance.ServicesFor(state)?.All);
             state.Scripts.Output("Terminal (state):");
-            DumpScope("terminal", mgr.ServicesFor(state)?.TerminalContributors);
+            DumpScope("terminal", ApplicationModel.Instance.ServicesFor(state)?.TerminalContributors);
         }
 
         // ====================================================================

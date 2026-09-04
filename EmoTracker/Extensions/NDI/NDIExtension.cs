@@ -14,10 +14,10 @@ namespace EmoTracker.Extensions.NDI
     /// and off-screen <see cref="HiddenBroadcastWindow"/>) live in
     /// MainWindow.cs's per-window broadcast section and look up the
     /// NDIExtension for their host window via
-    /// <c>ExtensionManager.GetWindowExtensions(window)</c>.
+    /// <c>WindowContext.Ndi</c>.
     /// </para>
     /// </summary>
-    public class NDIExtension : ObservableObject, IWindowExtension
+    public class NDIExtension : ObservableObject, IExtension
     {
         public string Name => "NewTek NDI®";
         public string UID  => "newtek_ndi_support";
@@ -67,7 +67,5 @@ namespace EmoTracker.Extensions.NDI
             mWindow = null;
         }
 
-        public JToken SerializeToJson() => null;
-        public bool DeserializeFromJson(JToken token) => true;
     }
 }

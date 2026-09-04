@@ -83,6 +83,8 @@ namespace EmoTracker.Extensions.Twitch
 
         public int Priority { get { return 0; } }
 
+        string StoragePath => System.IO.Path.Combine(Core.UserDirectory.Path, "extensions", UID);
+
         public object StatusBarControl
         {
             get
@@ -523,7 +525,7 @@ namespace EmoTracker.Extensions.Twitch
                 {
                     mbSuspendSave = true;
 
-                    string path = Path.Combine(ExtensionManager.GetExtensionPath(this), "user_permissions.json");
+                    string path = Path.Combine(StoragePath, "user_permissions.json");
                     if (File.Exists(path))
                     {
                         using (StreamReader reader = new StreamReader(File.OpenRead(path)))
@@ -567,7 +569,7 @@ namespace EmoTracker.Extensions.Twitch
 
         private void CreatePermissionsFile()
         {
-            string path = Path.Combine(ExtensionManager.GetExtensionPath(this), "user_permissions.json");
+            string path = Path.Combine(StoragePath, "user_permissions.json");
             if (!File.Exists(path))
             {
                 SavePermissions();
@@ -583,9 +585,9 @@ namespace EmoTracker.Extensions.Twitch
                     if (mbSuspendSave)
                         return;
 
-                    Directory.CreateDirectory(ExtensionManager.GetExtensionPath(this));
+                    Directory.CreateDirectory(StoragePath);
 
-                    using (StreamWriter writer = new StreamWriter(File.Open(Path.Combine(ExtensionManager.GetExtensionPath(this), "user_permissions.json"), FileMode.Create)))
+                    using (StreamWriter writer = new StreamWriter(File.Open(Path.Combine(StoragePath, "user_permissions.json"), FileMode.Create)))
                     {
                         using (JsonTextWriter jsonWriter = new JsonTextWriter(writer))
                         {

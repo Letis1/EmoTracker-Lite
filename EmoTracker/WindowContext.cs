@@ -44,8 +44,17 @@ namespace EmoTracker
         public void RefreshBroadcastLayout()
             => NotifyPropertyChanged(nameof(BroadcastLayout));
 
-        // Application services first, in Priority order, then the scopes
-        // ExtensionManager still owns.
+        /// <summary>
+        /// This window broadcasts its active tab as its own NDI source, so
+        /// the service is per-window rather than shared.
+        /// </summary>
+        public EmoTracker.Extensions.NDI.NDIExtension Ndi { get; }
+            = new EmoTracker.Extensions.NDI.NDIExtension();
+
+        /// <summary>
+        /// Everything the status bar can show, in display order:
+        /// application services, this window, then the active tab.
+        /// </summary>
         public System.Collections.Generic.IReadOnlyList<EmoTracker.Extensions.IExtension> ActiveExtensions
         {
             get
@@ -56,8 +65,13 @@ namespace EmoTracker
                     app.VoiceControl,
                     app.LuaDebugger,
                     app.TwitchChat,
+                    Ndi,
                 };
-                result.AddRange(EmoTracker.Extensions.ExtensionManager.Instance.GetActiveExtensionsFor(this));
+
+                var services = app.ServicesFor(mActiveState);
+                if (services != null)
+                    result.AddRange(services.All);
+
                 return result;
             }
         }

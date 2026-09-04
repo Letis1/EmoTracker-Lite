@@ -35,7 +35,7 @@ using System.Timers;
 
 namespace EmoTracker;
 
-public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProvider, INotificationService, IApplicationContext
+public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProvider, INotificationService, IApplicationContext, IStateLifecycleObserver
 {
     public AsyncDelegateCommand RefreshCommand { get; private set; }
     public DelegateCommand ResetUserDataCommand { get; private set; }
@@ -121,17 +121,14 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         settings.LastActivePackageVariant = pi.ActiveVariant?.UniqueID;
     }
 
-    // Phase 7.6: register a window's context. Called by the
-    // TrackerWindow during ctor. Triggers per-window extension
-    // attach via ExtensionManager.
+    // Called by TrackerWindow during its ctor.
     internal void RegisterWindow(WindowContext ctx)
     {
         if (ctx == null) return;
         if (!mWindows.Contains(ctx))
         {
             mWindows.Add(ctx);
-            // Allocate this window's IWindowExtension instances.
-            ExtensionManager.Instance.OnWindowRegistered(ctx);
+            ctx.Ndi.OnAttachedToWindow(ctx);
         }
     }
 
@@ -140,7 +137,8 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         if (ctx == null) return;
         // Detach window-scoped extensions before removing the context
         // so OnDetachedFromWindow can still observe its host.
-        ExtensionManager.Instance.OnWindowUnregistered(ctx);
+        try { ctx.Ndi.OnDetachedFromWindow(ctx); }
+        catch (Exception e) { Log.Warn("NDI failed to detach: {0}", e); }
         mWindows.Remove(ctx);
         if (ReferenceEquals(mCurrentlyActiveWindowContext, ctx))
             CurrentlyActiveWindowContext = mWindows.Count > 0 ? mWindows[0] : null;
@@ -392,12 +390,10 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         EmoTracker.Data.AutoTracking.AutoTrackingProviderRegistry.Instance
             .Register(() => new Providers.SNI.SniProvider());
 
-        //  Load and start extensions. Install the ExtensionManager
-        //  as the lifecycle observer FIRST so package- and tracker-
-        //  scoped extensions are attached as PackageInstances /
-        //  TrackerStates are created during pack load.
-        StateLifecycle.Observer = ExtensionManager.Instance;
-        ExtensionManager.CreateInstance();
+        //  Install the state-lifecycle observer FIRST so per-state
+        //  services are attached as TrackerStates are created during
+        //  pack load.
+        StateLifecycle.Observer = this;
 
         LuaDebugger = new Extensions.LuaDebugger.LuaDebuggerExtension();
         TwitchChat = new Extensions.Twitch.TwitchExtension();
@@ -914,6 +910,34 @@ Failed to create the default save directory at ```{0}```. Make sure you have ava
         try { VoiceControl?.Stop(); } catch (Exception e) { Log.Warn("Voice control failed to stop: {0}", e); }
     }
 
+    readonly Dictionary<TrackerState, TrackerServices> mTrackerServices
+        = new Dictionary<TrackerState, TrackerServices>();
+
+    /// <summary>The services attached to <paramref name="state"/>, or null.</summary>
+    public TrackerServices ServicesFor(TrackerState state)
+    {
+        if (state == null) return null;
+        return mTrackerServices.TryGetValue(state, out var services) ? services : null;
+    }
+
+    public void OnStateRegistered(TrackerState state)
+    {
+        if (state == null || mTrackerServices.ContainsKey(state)) return;
+
+        var services = new TrackerServices();
+        mTrackerServices[state] = services;
+        services.Attach(state);
+    }
+
+    public void OnStateUnregistered(TrackerState state)
+    {
+        if (state == null) return;
+        if (!mTrackerServices.TryGetValue(state, out var services)) return;
+
+        services.Detach(state);
+        mTrackerServices.Remove(state);
+    }
+
     public bool SaveProgress(string path)
     {
         if (!CanSave(null))
@@ -932,8 +956,7 @@ Failed to create the default save directory at ```{0}```. Make sure you have ava
 
                 // Written even when there are no notes, so loading this save
                 // clears whatever the session had rather than merging.
-                root["tracker_notes"] =
-                    ExtensionManager.Instance.ServicesFor(target)?.SaveNotes() ?? new JArray();
+                root["tracker_notes"] = ServicesFor(target)?.SaveNotes() ?? new JArray();
             });
 
             if (bResult)
@@ -1159,7 +1182,7 @@ Failed to save workspace to ```{0}```.
                 WindowService.Instance.MainWindowWidth = root.GetValue<double>("main_window_width", WindowService.Instance.MainWindowWidth);
                 WindowService.Instance.MainWindowHeight = root.GetValue<double>("main_window_height", WindowService.Instance.MainWindowHeight);
 
-                ExtensionManager.Instance.ServicesFor(target)?.LoadNotes(root["tracker_notes"]);
+                ServicesFor(target)?.LoadNotes(root["tracker_notes"]);
             }))
         {
             // If LoadProgress swapped to a new PI, transfer the state so
@@ -1493,12 +1516,10 @@ Failed to save workspace to ```{0}```.
     /// </summary>
     void FirePackageLoadedFanout(TrackerState loadedState = null)
     {
-        // App-level OnPackageLoaded fan-out is no longer needed — the
-        // four-scope ExtensionManager already attached per-package and
-        // per-state extensions when the PackageInstance / TrackerState
-        // were created. Extensions that need to react to the load
-        // event itself subscribe to PackageLoader.OnPackageLoadComplete
-        // directly (see VoiceRecognitionExtension.Start, AutoTrackerExtension).
+        // Per-state services are attached when the TrackerState is
+        // created, so there is nothing to fan out here. Services that
+        // need the load event itself subscribe to
+        // PackageLoader.OnPackageLoadComplete directly.
         AcquireLayouts();
 
         OnActivePackageMetadataChanged();

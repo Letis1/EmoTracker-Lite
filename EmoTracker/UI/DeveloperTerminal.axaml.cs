@@ -40,7 +40,7 @@ namespace EmoTracker.UI
         // Per-state history / draft live on each state's
         // DeveloperTerminalCoreExtension instance (already a per-state
         // TrackerServices). The terminal UI just looks the
-        // extension up via ExtensionManager — no parallel dictionary
+        // service up via ApplicationModel — no parallel dictionary
         // needed here, and /history reads from the same source the UI
         // writes to.
 
@@ -156,7 +156,7 @@ namespace EmoTracker.UI
 
         static DeveloperTerminalCoreExtension ResolveCoreExtension(TrackerState state)
         {
-            return ExtensionManager.Instance.ServicesFor(state)?.TerminalCore;
+            return ApplicationModel.Instance.ServicesFor(state)?.TerminalCore;
         }
 
         void UpdateStatePickerLabel()
@@ -406,7 +406,7 @@ namespace EmoTracker.UI
             var seen = new System.Collections.Generic.HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
             mAutoCompleteCandidates.Clear();
             {
-                var cmds = ExtensionManager.Instance.ServicesFor(mBoundState)?.TerminalCommands
+                var cmds = ApplicationModel.Instance.ServicesFor(mBoundState)?.TerminalCommands
                            ?? System.Linq.Enumerable.Empty<TerminalCommand>();
                 foreach (var cmd in cmds)
                 {
@@ -665,7 +665,7 @@ namespace EmoTracker.UI
             // Find the command among those available on the
             // bound state. Match case-insensitively.
             {
-                var cmds = ExtensionManager.Instance.ServicesFor(mBoundState)?.TerminalCommands
+                var cmds = ApplicationModel.Instance.ServicesFor(mBoundState)?.TerminalCommands
                            ?? System.Linq.Enumerable.Empty<TerminalCommand>();
                 foreach (var cmd in cmds)
                 {

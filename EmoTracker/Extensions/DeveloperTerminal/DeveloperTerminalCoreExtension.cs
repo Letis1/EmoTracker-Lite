@@ -58,7 +58,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
                 {
                     if (s?.Scripts == null) return;
                     s.Scripts.Output("Available slash commands:");
-                    var all = (ExtensionManager.Instance.ServicesFor(s)?.TerminalCommands
+                    var all = (ApplicationModel.Instance.ServicesFor(s)?.TerminalCommands
                                ?? System.Linq.Enumerable.Empty<TerminalCommand>())
                         .OrderBy(c => c.Name, System.StringComparer.OrdinalIgnoreCase);
                     foreach (var cmd in all)

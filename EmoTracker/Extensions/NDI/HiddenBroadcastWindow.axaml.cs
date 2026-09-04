@@ -162,18 +162,9 @@ namespace EmoTracker.Extensions.NDI
 
         private void UpdateExtensionStatus(bool active)
         {
-            // Look up this window's NDIExtension instance (per-window
-            // IWindowExtension scope). Falls back to no-op if the host
-            // context is null (legacy ctor path).
+            // No-op when the host context is null (legacy ctor path).
             if (_hostContext == null) return;
-            foreach (var ext in ExtensionManager.Instance.GetWindowExtensions(_hostContext))
-            {
-                if (ext is NDIExtension ndi)
-                {
-                    ndi.Active = active;
-                    return;
-                }
-            }
+            _hostContext.Ndi.Active = active;
         }
 
         // ----------------------------------------------------------------------
