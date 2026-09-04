@@ -1173,15 +1173,6 @@ end
                 if (!ok)
                 {
                     string errorMsg = result.Length > 1 ? result[1]?.ToString() : "Unknown Lua error";
-                    // Phase 7 debug: log the stack trace + scriptmanager identity
-                    // when SafeCall fails to help diagnose stale-LuaFunction issues
-                    // (where func is from a different Lua state than mLua).
-                    try
-                    {
-                        var st = new System.Diagnostics.StackTrace(skipFrames: 1, fNeedFileInfo: false);
-                        System.IO.File.AppendAllText("/tmp/lua_safecall_fail.log",
-                            $"[{System.DateTime.Now:HH:mm:ss.fff}] SafeCall fail: sm={this.GetHashCode()} mLua={mLua?.GetHashCode()} func.Type={func?.GetType().FullName} err={errorMsg.Substring(0, System.Math.Min(120, errorMsg.Length))}\n{st}\n----\n");
-                    } catch {}
                     throw new LuaException(errorMsg);
                 }
 
