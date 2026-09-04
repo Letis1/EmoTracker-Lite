@@ -1,9 +1,10 @@
 using EmoTracker.Core;
 using EmoTracker.Data.Items;
+using EmoTracker.Data.Items.Definitions;
+using EmoTracker.Data.Items.Schema.V1;
 using EmoTracker.Data.JSON;
 using EmoTracker.Data.Locations;
 using EmoTracker.Data.Scripting;
-using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
@@ -168,18 +169,15 @@ namespace EmoTracker.Data
                 {
                     using (new LocationDatabase.SuspendRefreshScope(state?.Locations))
                     {
-                        using (StreamReader reader = new StreamReader(package.Open(path, state?.PackageInstance?.ActiveVariant)))
+                        using (Stream stream = package.Open(path, state?.PackageInstance?.ActiveVariant))
                         {
-                            JArray items = (JArray)JToken.ReadFrom(new JsonTextReader(reader));
-                            foreach (JObject item in items)
+                            IReadOnlyList<ItemDefinition> definitions = V1ItemDefinitionReader.Read(stream);
+                            foreach (ItemDefinition definition in definitions)
                             {
-                                ITrackableItem instance = ItemBase.CreateItem(item, package, state);
-                                if (instance != null)
-                                {
-                                    mItemIndex[instance] = mItems.Count;
-                                    mItems.Add(instance);
-                                    mCodeIndexDirty = true;
-                                }
+                                ITrackableItem instance = ItemMaterializer.Materialize(definition, state);
+                                mItemIndex[instance] = mItems.Count;
+                                mItems.Add(instance);
+                                mCodeIndexDirty = true;
                             }
                         }
 

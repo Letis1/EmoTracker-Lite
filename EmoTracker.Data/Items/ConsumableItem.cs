@@ -206,26 +206,27 @@ namespace EmoTracker.Data.Items
 
         #region Serialization
 
-        protected override void ParseDataInternal(JObject data, IGamePackage package)
+        internal void InitializePack(
+            ImageReference fullIcon,
+            ImageReference emptyIcon,
+            string codes,
+            int maximumQuantity,
+            int minimumQuantity,
+            int initialQuantity,
+            int increment,
+            bool swapActions,
+            bool displayAsFractionOfMaximum)
         {
             mCodeProvider.Clear();
-            mCodeProvider.AddCodes(data.GetValue<string>("codes"));
-
-            var pi = this.OwnerState?.PackageInstance;
-            mFullIcon = ImageReference.FromPackRelativePath(pi, data.GetValue<string>("img"), data.GetValue<string>("img_mods"));
-
-            mEmptyIcon = ImageReference.FromPackRelativePath(pi, data.GetValue<string>("disabled_img"), data.GetValue<string>("disabled_img_mods") ?? DisabledImageFilterSpec);
-            if (mEmptyIcon == null)
-                mEmptyIcon = ImageReference.FromImageReference(mFullIcon, data.GetValue<string>("disabled_img_mods") ?? DisabledImageFilterSpec);
-
-            MaxCount = data.GetValue<int>("max_quantity", int.MaxValue);
-            MinCount = data.GetValue<int>("min_quantity", 0);
-            AcquiredCount = data.GetValue<int>("initial_quantity", 0);
-            CountIncrement = data.GetValue<int>("increment", 1);
-
-            SwapActions = data.GetValue<bool>("swap_actions", false);
-            DisplayAsFractionOfMax = data.GetValue<bool>("display_as_fraction_of_max", false);
-
+            mCodeProvider.AddCodes(codes);
+            mFullIcon = fullIcon;
+            mEmptyIcon = emptyIcon;
+            MaxCount = maximumQuantity;
+            MinCount = minimumQuantity;
+            AcquiredCount = initialQuantity;
+            CountIncrement = increment;
+            SwapActions = swapActions;
+            DisplayAsFractionOfMax = displayAsFractionOfMaximum;
             UpdateBadgeAndIcon();
         }
 

@@ -3,12 +3,13 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using EmoTracker.Data.Items.Schema;
+using EmoTracker.Data.Items.Schema.V1;
 using Xunit;
+using ItemSchema = EmoTracker.Data.Items.Schema.V1.V1ItemSchema;
 
 namespace EmoTracker.Data.Tests.Items;
 
-public class ItemSchemaTests
+public class V1ItemSchemaTests
 {
     [Fact]
     public void Toggle_parses_with_loop_and_codes()
@@ -40,7 +41,7 @@ public class ItemSchemaTests
 
         var dto = Assert.IsType<ProgressiveToggleItemDto>(ItemSchema.ParseItem(json));
         Assert.Equal("Bow", dto.Name);
-        var stages = Assert.IsType<ProgressiveToggleStageDto[]>(dto.Stages);
+        var stages = Assert.IsType<ItemStageDto[]>(dto.Stages);
         Assert.Equal(3, stages.Length);
         Assert.Equal("bow", stages[0].Codes);
         Assert.Equal("silvers", stages[2].SecondaryCodes);
@@ -66,7 +67,7 @@ public class ItemSchemaTests
     public void Consumable_maps_snake_case_quantities()
     {
         const string json = """
-                            { "name": "Rupees", "type": "consumable", "img": "r.png", "codes": "rupees",
+                            { "name": "Rupees", "type": "consumable", "img": "r.png",
                               "max_quantity": 999, "min_quantity": 0, "increment": 5,
                               "display_as_fraction_of_max": true }
                             """;
@@ -90,13 +91,21 @@ public class ItemSchemaTests
     }
 
     [Fact]
+    public void Invalid_optional_boolean_falls_back_to_unspecified()
+    {
+        const string json = """{ "name": "X", "type": "toggle", "capturable": "toggle" }""";
+        var dto = Assert.IsType<ToggleItemDto>(ItemSchema.ParseItem(json));
+        Assert.Null(dto.Capturable);
+    }
+
+    [Fact]
     public void Jsonc_comments_and_trailing_commas_are_tolerated()
     {
         const string json = """
                             [
                                 // a leading comment
-                                { "name": "A", "type": "static", "img": "a.png", "codes": "a" },
-                                { "name": "B", "type": "toggle", "img": "b.png", "codes": "b" }, // trailing comma below
+                                { "name": "A", "type": "static", "img": "a.png" },
+                                { "name": "B", "type": "toggle", "img": "b.png" }, // trailing comma below
                             ]
                             """;
 
@@ -143,43 +152,12 @@ public class ItemSchemaTests
     }
 
     [Fact]
-    public void Missing_type_is_rejected()
+    public void Missing_type_is_preserved_losslessly()
     {
         const string json = """{ "name": "?", "img": "a.png" }""";
-        Assert.Throws<JsonException>(() => ItemSchema.ParseItem(json));
-    }
-
-    [Fact]
-    public void Properties_the_engine_ignores_are_still_captured()
-    {
-        // 235 toggles across the pack library carry allow_disabled, which only
-        // ProgressiveItem reads, and three carry it misspelled.
-        const string json = """
-                            { "name": "Hookshot", "type": "toggle", "img": "h.png", "codes": "hookshot",
-                              "allow_disabled": true, "alow_disabled": false, "max_quantity": 4 }
-                            """;
-
-        var dto = Assert.IsType<ToggleItemDto>(ItemSchema.ParseItem(json));
-
-        Assert.Equal("Hookshot", dto.Name);
-        Assert.NotNull(dto.UnmodelledProperties);
-        Assert.Equal(
-            new[] { "allow_disabled", "alow_disabled", "max_quantity" },
-            dto.UnmodelledProperties!.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray());
-        Assert.Equal(4, dto.UnmodelledProperties["max_quantity"].GetInt32());
-    }
-
-    [Fact]
-    public void Modelled_properties_do_not_leak_into_the_overflow()
-    {
-        const string json = """
-                            { "name": "Bow", "type": "toggle", "img": "b.png", "codes": "bow", "loop": true }
-                            """;
-
-        var dto = Assert.IsType<ToggleItemDto>(ItemSchema.ParseItem(json));
-
-        Assert.True(dto.Loop);
-        Assert.Null(dto.UnmodelledProperties);
+        var dto = Assert.IsType<CustomItemDto>(ItemSchema.ParseItem(json));
+        Assert.Null(dto.Type);
+        Assert.Equal("?", dto.Name);
     }
 
     [Fact]
@@ -197,7 +175,6 @@ public class ItemSchemaTests
 
         int totalItems = 0;
         var unexpectedFailures = new System.Collections.Generic.List<string>();
-        var malformedStillBad = new System.Collections.Generic.HashSet<string>();
         foreach (string file in files)
         {
             string rel = file.Substring(trackers.Length).Replace('\\', '/');
@@ -213,55 +190,15 @@ public class ItemSchemaTests
             }
             catch (Exception e)
             {
-                if (KnownMalformedFiles.ContainsKey(rel) || SchemaViolations.ContainsKey(rel))
-                    malformedStillBad.Add(rel);
-                else
-                    unexpectedFailures.Add($"{rel}: {e.Message}");
+                unexpectedFailures.Add($"{rel}: {e.Message}");
             }
         }
 
         Assert.True(unexpectedFailures.Count == 0,
             $"{unexpectedFailures.Count} unexpected parse failure(s):\n" + string.Join("\n", unexpectedFailures));
 
-        var stale = KnownMalformedFiles.Keys.Concat(SchemaViolations.Keys)
-            .Where(k => !malformedStillBad.Contains(k)).ToArray();
-        Assert.True(stale.Length == 0,
-            "These files are listed as malformed but now parse — remove them from KnownMalformedFiles:\n"
-            + string.Join("\n", stale));
-
         Assert.True(totalItems > 0, "Expected to parse at least one item from real tracker files.");
     }
-
-    // Valid JSON that violates the published schema's required-property matrix.
-    static readonly System.Collections.Generic.IReadOnlyDictionary<string, string> SchemaViolations =
-        new System.Collections.Generic.Dictionary<string, string>
-        {
-            ["/Super-Mario-64-Randomizer-Tracker-ReedemtheD3ad!/items/stars.json"] = "toggle without name",
-            ["/Super-Mario-64-Randomizer-Tracker-ReedemtheD3ad!/items/text.json"] = "progressive without name",
-            ["/alttpr_codetracker_codemann8/items/items.json"] = "toggle without img",
-            ["/eldenring_items_and_map/items/setting_items.json"] = "static without codes",
-            ["/la_mulana_rando/items/setting.json"] = "toggle without img",
-            ["/lemonkong_albwr_tracker/items/items_weather_vanes.json"] = "toggle without name",
-            ["/metroid_prime_randomizer_emotracker_eliasthompson/items/settings.json"] = "consumable without img",
-            ["/mmr_overworldmap_bladefangft_tekky/items/quest.json"] = "progressive without name",
-            ["/mmr_overworldmap_bladefangft_tekky/var_race_mode/items/quest.json"] = "progressive without name",
-            ["/mzmr_tracker_drifteroftime/items/bingo.json"] = "progressive_toggle stage without codes",
-            ["/pughud/doorrando/items/items.json"] = "progressive_toggle stage without codes",
-            ["/pughud/items/items.json"] = "progressive_toggle stage without codes",
-            ["/pughud/keysanity/items/items.json"] = "progressive_toggle stage without codes",
-            ["/pughud/minikey/items/items.json"] = "progressive_toggle stage without codes",
-            ["/pughud/splitprize/items/items.json"] = "progressive_toggle stage without codes",
-            ["/pughud_oot/items/items.json"] = "progressive_toggle stage without codes",
-            ["/sm_maprando_chicdead26/items/fullobjectives.json"] = "progressive_toggle stage without codes",
-            ["/tunic_sapphiresapphic/items/common_pop.json"] = "toggle without img",
-        };
-
-    static readonly System.Collections.Generic.IReadOnlyDictionary<string, string> KnownMalformedFiles =
-        new System.Collections.Generic.Dictionary<string, string>
-        {
-            ["/candycrystal_tmcr_tracker/items/items/fusion.json"] = "capturable is the string \"toggle\" (must be boolean)",
-            ["/StableTmcrTrackerDeoxis/items/items/fusion.json"] = "capturable is the string \"toggle\" (must be boolean)",
-        };
 
     static string? FindTrackersDir()
     {

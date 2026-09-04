@@ -115,28 +115,21 @@ namespace EmoTracker.Data.Items
             mCodeProvider.AddCodes(spec);
         }
 
-        protected override void ParseDataInternal(JObject data, IGamePackage package)
+        internal void InitializePack(
+            ImageReference activeIcon,
+            ImageReference inactiveIcon,
+            string codes,
+            string consumedCode,
+            bool loop,
+            bool initiallyActive)
         {
-            string imgName = data.GetValue<string>("img");
-            var pi = this.OwnerState?.PackageInstance;
-            ActiveIcon = ImageReference.FromPackRelativePath(pi, imgName, data.GetValue<string>("img_mods"));
-
-            string disabledImgMods = data.GetValue<string>("disabled_img_spec", DisabledImageFilterSpec);
-            disabledImgMods = data.GetValue<string>("disabled_img_mods", disabledImgMods);
-
-            mInactiveIcon = ImageReference.FromPackRelativePath(pi, data.GetValue<string>("disabled_img"), disabledImgMods);
-
-            if (mActiveIcon != null && mInactiveIcon == null)
-                mInactiveIcon = ImageReference.FromImageReference(mActiveIcon, disabledImgMods);
-
-            Active = data.GetValue<bool>("initial_active_state", Active);
-
+            ActiveIcon = activeIcon;
+            mInactiveIcon = inactiveIcon;
+            Active = initiallyActive;
             UpdateBaseIcon();
-
-            AddProvidedCodes(data.GetValue<string>("codes"));
-            mConsumedCode = data.GetValue<string>("consume");
-
-            Loop = data.GetValue<bool>("loop", false);
+            AddProvidedCodes(codes);
+            mConsumedCode = consumedCode;
+            Loop = loop;
         }
 
         protected override bool Save(JObject data)

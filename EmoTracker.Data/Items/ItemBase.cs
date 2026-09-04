@@ -1,9 +1,7 @@
 using EmoTracker.Core;
-using EmoTracker.Data.JSON;
 using EmoTracker.Data.Media;
 using Newtonsoft.Json.Linq;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace EmoTracker.Data.Items
 {
@@ -125,36 +123,7 @@ namespace EmoTracker.Data.Items
             itemDb?.ReindexItem(this);
         }
 
-        #region -- Static Methods ---
-
-        public static ITrackableItem CreateItem(JObject data, IGamePackage package, Sessions.TrackerState state)
-        {
-            ItemBase instance = ItemTypeTags.Create(data.GetValue<string>("type"));
-
-            if (instance != null)
-            {
-                instance.OwnerState = state;
-                instance.Name = data.GetValue<string>("name");
-                instance.Capturable = data.GetValue<bool>("capturable", true);
-                instance.MaskInput = data.GetValue<bool>("mask_input", false);
-                instance.IgnoreUserInput = data.GetValue<bool>("ignore_user_input", false);
-                instance.DisabledImageFilterSpec = data.GetValue<string>("disabled_image_filter", null);
-
-                var phonetics = data["phonetic_substitutes"] as Newtonsoft.Json.Linq.JArray;
-                if (phonetics != null)
-                    instance.PhoneticSubstitutes = phonetics.Values<string>().Where(s => !string.IsNullOrWhiteSpace(s)).ToArray();
-
-                instance.ParseDataInternal(data, package);
-            }
-
-            return instance;
-        }
-
-        #endregion
-
         #region --- Serialization ---
-
-        protected abstract void ParseDataInternal(JObject data, IGamePackage package);
 
         protected virtual bool Save(JObject data) => false;
         protected virtual bool Load(JObject data) => true;

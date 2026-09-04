@@ -19,4 +19,5 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyFileVersion("3.0.3.2")]
 
 [assembly: InternalsVisibleTo("EmoTracker.SourceGenerators.Tests")]
+[assembly: InternalsVisibleTo("EmoTracker.Data.Tests")]
 [assembly: InternalsVisibleTo("EmoTracker")]

@@ -292,10 +292,6 @@ namespace EmoTracker.Data.Scripting
             }
         }
 
-        protected override void ParseDataInternal(JObject data, IGamePackage package)
-        {
-        }
-
         protected override bool Save(JObject data)
         {
             try

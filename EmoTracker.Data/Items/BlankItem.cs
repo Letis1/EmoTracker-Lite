@@ -1,5 +1,4 @@
 using EmoTracker.Core;
-using Newtonsoft.Json.Linq;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -36,8 +35,5 @@ namespace EmoTracker.Data.Items
         {
         }
 
-        protected override void ParseDataInternal(JObject data, IGamePackage package)
-        {
-        }
     }
 }

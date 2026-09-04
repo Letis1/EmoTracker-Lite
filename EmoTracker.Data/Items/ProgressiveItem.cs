@@ -26,6 +26,8 @@ namespace EmoTracker.Data.Items
 
         public IEnumerable<Stage> Stages => StagesInternal;
 
+        internal int StageCount => StagesInternal.Count;
+
         private Stage CurrentStageInstance
         {
             get
@@ -54,7 +56,7 @@ namespace EmoTracker.Data.Items
             }
         }
 
-        public void AddStage(Stage stage, bool enableDisabledStage, IGamePackage package)
+        public void AddStage(Stage stage, bool enableDisabledStage)
         {
             if (StagesInternal.Count == 0 && enableDisabledStage)
             {
@@ -187,43 +189,10 @@ namespace EmoTracker.Data.Items
             Downgrade();
         }
 
-        protected override void ParseDataInternal(JObject data, IGamePackage package)
+        internal void InitializePack(bool loop, string disabledImageModifiers)
         {
-            Loop = data.GetValue<bool>("loop", false);
-            bool enableDisabledStage = data.GetValue<bool>("allow_disabled", true);
-            mDisabledImageMods = data.GetValue<string>("disabled_img_mods");
-
-            string codes = "";
-
-            var pi = this.OwnerState?.PackageInstance;
-            JArray stages = (JArray)data.GetValue("stages");
-            foreach (JObject stageData in stages)
-            {
-                var img = ImageReference.FromPackRelativePath(pi, stageData.GetValue<string>("img"), stageData.GetValue<string>("img_mods"));
-
-                bool bInheritCodes = stageData.GetValue<bool>("inherit_codes", true);
-                if (!bInheritCodes)
-                    codes = "";
-
-                if (img != null)
-                {
-                    Data.Items.ProgressiveItem.Stage stage = new Data.Items.ProgressiveItem.Stage();
-                    stage.Icon = img;
-
-                    string stageCodes = stageData.GetValue<string>("codes");
-                    if (!string.IsNullOrWhiteSpace(stageCodes))
-                        codes = string.Format("{0},{1}", codes, stageCodes);
-
-                    if (!string.IsNullOrWhiteSpace(codes))
-                        stage.AddCodes(codes);
-
-                    AddStage(stage, enableDisabledStage, package);
-                }
-            }
-
-            int initialStageIdx = data.GetValue<int>("initial_stage_idx", -1);
-            if (initialStageIdx >= 0 && StagesInternal.Count > 0)
-                CurrentStage = (initialStageIdx + (enableDisabledStage ? 1 : 0)) % StagesInternal.Count;
+            Loop = loop;
+            mDisabledImageMods = disabledImageModifiers;
         }
 
         protected override bool Save(JObject data)

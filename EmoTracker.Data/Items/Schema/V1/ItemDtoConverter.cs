@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace EmoTracker.Data.Items.Schema;
+namespace EmoTracker.Data.Items.Schema.V1;
 
 public sealed class ItemDtoConverter : JsonConverter<ItemDto>
 {
@@ -27,16 +27,13 @@ public sealed class ItemDtoConverter : JsonConverter<ItemDto>
         using JsonDocument doc = JsonDocument.ParseValue(ref reader);
         JsonElement element = doc.RootElement;
 
-        string tag = ReadString(element, ItemDto.TypeProperty)
-            ?? throw new JsonException($"Item is missing the required '{ItemDto.TypeProperty}' property.");
-
-        if (KnownTypes.TryGetValue(tag, out Type? clrType))
+        string? tag = ReadString(element, ItemDto.TypeProperty);
+        if (tag != null && KnownTypes.TryGetValue(tag, out Type? clrType))
             return (ItemDto)element.Deserialize(clrType, options)!;
 
         return new CustomItemDto
         {
-            Name = ReadString(element, ItemDto.NameProperty)
-                ?? throw new JsonException($"Item '{tag}' is missing the required '{ItemDto.NameProperty}' property."),
+            Name = ReadString(element, ItemDto.NameProperty),
             Type = tag,
             RawJson = element.Clone(),
         };

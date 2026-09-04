@@ -1,8 +1,5 @@
 using EmoTracker.Core;
-using EmoTracker.Data.JSON;
 using EmoTracker.Data.Media;
-using EmoTracker.Data.Sessions;
-using Newtonsoft.Json.Linq;
 using System.Collections.Generic;
 using System.ComponentModel;
 
@@ -79,32 +76,19 @@ namespace EmoTracker.Data.Items
             }
         }
 
-        protected override void ParseDataInternal(JObject data, IGamePackage package)
+        internal void InitializePack(
+            string codes,
+            ToggleItem itemA,
+            ToggleItem itemB,
+            IReadOnlyDictionary<KeyValuePair<bool, bool>, ImageReference> icons)
         {
-            Capturable = false;
-
-            mProvidedCodes.AddCodes(data.GetValue<string>("codes"));
-
-            var itemDb = this.OwnerState?.Items;
-            mItemA = itemDb?.FindProvidingItemForCode(data.GetValue<string>("item_left")) as ToggleItem;
-            mItemB = itemDb?.FindProvidingItemForCode(data.GetValue<string>("item_right")) as ToggleItem;
-
+            mProvidedCodes.AddCodes(codes);
+            mItemA = itemA;
+            mItemB = itemB;
             SubscribeSiblingChanges();
 
-            JArray imageMap = (JArray)data.GetValue("images");
-            foreach (JObject imageData in imageMap)
-            {
-                string imgName = imageData.GetValue<string>("img");
-                var img = ImageReference.FromPackRelativePath(this.OwnerState?.PackageInstance, imgName, imageData.GetValue<string>("img_mods"));
-
-                if (img != null)
-                {
-                    bool bLeftState = imageData.GetValue<bool>("left");
-                    bool bRightState = imageData.GetValue<bool>("right");
-
-                    mIcons[new KeyValuePair<bool, bool>(bLeftState, bRightState)] = img;
-                }
-            }
+            foreach (var icon in icons)
+                mIcons[icon.Key] = icon.Value;
 
             UpdateImage();
         }

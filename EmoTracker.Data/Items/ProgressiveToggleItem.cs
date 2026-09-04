@@ -53,7 +53,7 @@ namespace EmoTracker.Data.Items
             return null;
         }
 
-        public void AddStage(IGamePackage package, uint stage, Stage stageDef, ImageReference disabledImage = null)
+        public void AddStage(uint stage, Stage stageDef, ImageReference disabledImage = null)
         {
             StageCount = Math.Max(StageCount, stage + 1);
 
@@ -172,43 +172,6 @@ namespace EmoTracker.Data.Items
             Stage activeStageDef;
             if (mStages.TryGetValue(new KeyValuePair<bool, uint>(true, CurrentStage), out activeStageDef))
                 PotentialIcon = activeStageDef.Icon;
-        }
-
-        protected override void ParseDataInternal(JObject data, IGamePackage package)
-        {
-            SwapActions = data.GetValue<bool>("swap_actions", false);
-
-            uint stageIdx = 0;
-
-            var pi = this.OwnerState?.PackageInstance;
-            JArray stages = (JArray)data.GetValue("stages");
-            foreach (JObject stageData in stages)
-            {
-                var img = ImageReference.FromPackRelativePath(pi, stageData.GetValue<string>("img"), stageData.GetValue<string>("img_mods"));
-                var disabledImg = ImageReference.FromPackRelativePath(pi, stageData.GetValue<string>("disabled_img"), stageData.GetValue<string>("disabled_img_mods") ?? DisabledImageFilterSpec);
-
-                if (img != null)
-                {
-                    Data.Items.ProgressiveToggleItem.Stage stage = new Data.Items.ProgressiveToggleItem.Stage();
-                    stage.Icon = img;
-
-                    string codes = stageData.GetValue<string>("codes");
-                    if (!string.IsNullOrWhiteSpace(codes))
-                        stage.AddCodes(codes);
-
-                    string privateCodes = stageData.GetValue<string>("secondary_codes");
-                    if (!string.IsNullOrWhiteSpace(privateCodes))
-                        stage.PrivateCodes.AddCodes(privateCodes);
-
-                    AddStage(package, stageIdx++, stage, disabledImg);
-                }
-            }
-
-            if (StageCount > 0)
-            {
-                CurrentStage = data.GetValue<uint>("initial_stage_idx", CurrentStage) % StageCount;
-                Active = data.GetValue<bool>("initial_active_state", Active);
-            }
         }
 
         protected override bool Save(JObject data)

@@ -1,9 +1,6 @@
-using System;
 using System.Collections.Generic;
 using EmoTracker.Core;
-using EmoTracker.Data.JSON;
 using EmoTracker.Data.Locations;
-using Newtonsoft.Json.Linq;
 
 namespace EmoTracker.Data.Items
 {
@@ -149,12 +146,12 @@ namespace EmoTracker.Data.Items
             }
         }
 
-        protected override void ParseDataInternal(JObject data, IGamePackage package)
+        internal void InitializePack(string codes, Section section)
         {
-            mCodeProvider.AddCodes(data.GetValue<string>("codes"));
-            var ownerState = this.OwnerState;
-            Section = ownerState?.FindObjectForCode(data.GetValue<string>("section")) as Section;
+            mCodeProvider.AddCodes(codes);
+            Section = section;
             RewireSettingsSubscription();
         }
+
     }
 }

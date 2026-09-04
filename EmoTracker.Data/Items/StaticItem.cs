@@ -1,7 +1,5 @@
 using EmoTracker.Core;
-using EmoTracker.Data.JSON;
 using EmoTracker.Data.Media;
-using Newtonsoft.Json.Linq;
 using System.Collections.Generic;
 
 namespace EmoTracker.Data.Items
@@ -48,11 +46,11 @@ namespace EmoTracker.Data.Items
         {
         }
 
-        protected override void ParseDataInternal(JObject data, IGamePackage package)
+        internal void InitializePack(ImageReference icon, string codes)
         {
-            Icon = ImageReference.FromPackRelativePath(this.OwnerState?.PackageInstance, data.GetValue<string>("img"), data.GetValue<string>("img_mods"));
-            mCodeProvider.AddCodes(data.GetValue<string>("codes"));
-            Capturable = data.GetValue<bool>("capturable", false);
+            Icon = icon;
+            mCodeProvider.AddCodes(codes);
         }
+
     }
 }
