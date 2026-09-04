@@ -16,7 +16,6 @@ using System.Linq;
 
 namespace EmoTracker.Data.Scripting
 {
-    [JsonTypeTags("lua"), DisallowCreationFromTag]
     public class LuaItem : ItemBase
     {
         LuaTable mItemState;

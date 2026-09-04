@@ -6,7 +6,6 @@ using Newtonsoft.Json.Linq;
 
 namespace EmoTracker.Data.Layout
 {
-    [JsonTypeTags("scroll")]
     public class ScrollPanel : Container
     {
         public enum ScrollBarVisibility

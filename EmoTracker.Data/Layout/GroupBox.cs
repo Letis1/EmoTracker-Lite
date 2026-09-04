@@ -6,7 +6,6 @@ using Newtonsoft.Json.Linq;
 
 namespace EmoTracker.Data.Layout
 {
-    [JsonTypeTags("group")]
     public class GroupBox : Container
     {
         private string _header;

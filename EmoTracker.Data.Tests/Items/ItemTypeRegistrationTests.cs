@@ -2,50 +2,34 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using EmoTracker.Core;
 using EmoTracker.Data.Items;
 using EmoTracker.Data.Layout;
+using EmoTracker.Data.Scripting;
 using Xunit;
 
 namespace EmoTracker.Data.Tests.Items;
 
 /// <summary>
 /// Documents the app's ground-truth item-type vocabulary (the tags
-/// <see cref="JsonTypeTagsAttribute.CreateInstanceForTypeTag{T}"/> resolves at
-/// runtime), so the DTO schema can be kept in lockstep and unknown-type
-/// behavior is pinned down rather than assumed.
+/// <see cref="ItemTypeTags.Create"/> resolves at runtime), so the DTO schema
+/// can be kept in lockstep and unknown-type behavior is pinned down rather
+/// than assumed.
 ///
 /// <para>
-/// Production resolves tags from the explicit lists in
-/// <c>JsonTypeRegistrations</c>. These tests reflect over the assembly to
-/// assert those lists are complete, so a new tagged type that nobody
-/// registered fails here rather than silently disappearing from packs.
+/// Production resolves tags from the explicit tables in
+/// <see cref="ItemTypeTags"/> and <see cref="LayoutTypeTags"/>. These tests
+/// reflect over the assembly to assert the tables are complete, so a new
+/// concrete type that nobody listed fails here rather than silently
+/// disappearing from packs.
 /// </para>
 /// </summary>
 public class ItemTypeRegistrationTests
 {
-    static IReadOnlyList<Type> TaggedSubclassesOf<T>()
+    static IReadOnlyList<Type> ConcreteSubclassesOf<T>()
     {
         return typeof(ItemBase).Assembly.GetTypes()
             .Where(t => t.IsSubclassOf(typeof(T)) && !t.IsAbstract && !t.ContainsGenericParameters)
-            .Where(t => t.GetCustomAttributes(typeof(JsonTypeTagsAttribute), false).Length > 0)
             .ToList();
-    }
-
-    static HashSet<string> RegisteredTags()
-    {
-        var tags = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (Type t in TaggedSubclassesOf<ItemBase>())
-            foreach (var a in t.GetCustomAttributes(typeof(JsonTypeTagsAttribute), false).Cast<JsonTypeTagsAttribute>())
-                foreach (var tag in a.TypeTags)
-                    tags.Add(tag);
-        return tags;
-    }
-
-    static IEnumerable<Type> CreatableSubclassesOf<T>()
-    {
-        return TaggedSubclassesOf<T>()
-            .Where(t => t.GetCustomAttributes(typeof(DisallowCreationFromTagAttribute), false).Length == 0);
     }
 
     [Fact]
@@ -56,25 +40,39 @@ public class ItemTypeRegistrationTests
             "toggle", "static", "consumable", "progressive", "progressive_toggle",
             "toggle_badged", "composite_toggle", "sectionchests", "blank", "lua",
         };
-        Assert.Equal(expected.OrderBy(x => x), RegisteredTags().OrderBy(x => x));
+        Assert.Equal(expected.OrderBy(x => x), ItemTypeTags.AllTags.OrderBy(x => x));
     }
 
     [Fact]
-    public void Every_tagged_item_type_is_registered()
+    public void Every_item_type_is_listed()
     {
-        var registered = JsonTypeTagsAttribute.RegisteredTypesFor<ItemBase>().Values.Distinct();
         Assert.Equal(
-            CreatableSubclassesOf<ItemBase>().Select(t => t.Name).OrderBy(x => x),
-            registered.Select(t => t.Name).OrderBy(x => x));
+            ConcreteSubclassesOf<ItemBase>().Select(t => t.Name).OrderBy(x => x),
+            ItemTypeTags.AllTypes.Select(t => t.Name).OrderBy(x => x));
     }
 
     [Fact]
-    public void Every_tagged_layout_type_is_registered()
+    public void Every_layout_type_is_listed()
     {
-        var registered = JsonTypeTagsAttribute.RegisteredTypesFor<LayoutItem>().Values.Distinct();
         Assert.Equal(
-            CreatableSubclassesOf<LayoutItem>().Select(t => t.Name).OrderBy(x => x),
-            registered.Select(t => t.Name).OrderBy(x => x));
+            ConcreteSubclassesOf<LayoutItem>().Select(t => t.Name).OrderBy(x => x),
+            LayoutTypeTags.AllTypes.Select(t => t.Name).OrderBy(x => x));
+    }
+
+    [Fact]
+    public void Lua_items_carry_a_tag_but_cannot_be_created_from_one()
+    {
+        // ScriptManager builds LuaItem. The tag exists only so a save
+        // reference can name the type.
+        Assert.Null(ItemTypeTags.Create("lua"));
+        Assert.Equal("lua", ItemTypeTags.DefaultTagFor(typeof(LuaItem)));
+    }
+
+    [Fact]
+    public void Container_and_recent_pins_keep_their_legacy_aliases()
+    {
+        Assert.IsType<Container>(LayoutTypeTags.Create("grid", null));
+        Assert.IsType<RecentPinnedLocations>(LayoutTypeTags.Create("recent_pins", null));
     }
 
     [Fact]
@@ -86,7 +84,7 @@ public class ItemTypeRegistrationTests
         // tracking on pughud comes from the supported per-dungeon
         // progressive_toggle items, not this one. A faithful migration must
         // reproduce this skip (no regression).
-        Assert.DoesNotContain("progressive_badged", RegisteredTags());
-        Assert.Null(JsonTypeTagsAttribute.CreateInstanceForTypeTag<ItemBase>("progressive_badged"));
+        Assert.DoesNotContain("progressive_badged", ItemTypeTags.AllTags);
+        Assert.Null(ItemTypeTags.Create("progressive_badged"));
     }
 }

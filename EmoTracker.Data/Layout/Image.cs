@@ -7,7 +7,6 @@ using Newtonsoft.Json.Linq;
 
 namespace EmoTracker.Data.Layout
 {
-    [JsonTypeTags("image")]
     public class Image : LayoutItem
     {
         private ImageReference _content;

@@ -9,7 +9,6 @@ using System.Linq;
 
 namespace EmoTracker.Data.Layout
 {
-    [JsonTypeTags("map")]
     public class MapPanel : LayoutItem
     {
         public enum MapOrientation

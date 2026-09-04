@@ -6,7 +6,6 @@ using System.Collections.ObjectModel;
 
 namespace EmoTracker.Data.Layout
 {
-    [JsonTypeTags("canvas")]
     public class CanvasPanel : LayoutItem
     {
         ObservableCollection<LayoutItem> mChildren = new ObservableCollection<LayoutItem>();

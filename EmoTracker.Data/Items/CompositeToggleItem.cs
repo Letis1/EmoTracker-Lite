@@ -9,7 +9,6 @@ using System.ComponentModel;
 
 namespace EmoTracker.Data.Items
 {
-    [JsonTypeTags("composite_toggle")]
     public class CompositeToggleItem : ItemBase
     {
         // Cross-item references represented by identity. Each ModelReference

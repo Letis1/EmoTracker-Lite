@@ -7,7 +7,6 @@ using System.Collections.Generic;
 
 namespace EmoTracker.Data.Items
 {
-    [JsonTypeTags("toggle_badged")]
     public class ToggleBadgedItem : ItemBase
     {
         ImageReference mInactiveIcon;

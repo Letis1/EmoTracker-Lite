@@ -486,7 +486,7 @@ namespace EmoTracker.Data
             if (!mItemIndex.TryGetValue(item, out int idx))
                 throw new InvalidOperationException("Cannot generate persistable reference for item that is not in the ItemDatabase");
 
-            string jsonTypeTag = JsonTypeTagsAttribute.GetDefaultTagForType(item.GetType());
+            string jsonTypeTag = ItemTypeTags.DefaultTagFor(item.GetType());
             if (string.IsNullOrWhiteSpace(jsonTypeTag))
                 throw new InvalidOperationException("Cannot generate persistable reference for item that does not provide at least one json type tag");
 
@@ -524,7 +524,7 @@ namespace EmoTracker.Data
 
             ITrackableItem item = mItems[idx];
 
-            if (!string.Equals(tokens[1], "*") && !JsonTypeTagsAttribute.GetTypeSupportsTag(item.GetType(), Uri.UnescapeDataString(tokens[1])))
+            if (!string.Equals(tokens[1], "*") && !ItemTypeTags.SupportsTag(item.GetType(), Uri.UnescapeDataString(tokens[1])))
                 return null;
 
             if (item != null && tokens.Length >= 3)

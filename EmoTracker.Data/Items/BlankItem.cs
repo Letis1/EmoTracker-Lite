@@ -5,7 +5,6 @@ using System.Linq;
 
 namespace EmoTracker.Data.Items
 {
-    [JsonTypeTags("blank")]
     public class BlankItem : ItemBase
     {
         public BlankItem()

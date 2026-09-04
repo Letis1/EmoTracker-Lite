@@ -8,7 +8,6 @@ using System.Collections.ObjectModel;
 
 namespace EmoTracker.Data.Layout
 {
-    [JsonTypeTags("container", "grid")]
     public class Container : LayoutItem
     {
         protected ObservableCollection<LayoutItem> mItems = new ObservableCollection<LayoutItem>();

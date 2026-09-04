@@ -8,7 +8,6 @@ using System.Collections.ObjectModel;
 
 namespace EmoTracker.Data.Layout
 {
-    [JsonTypeTags("dock")]
     public class DockPanel : LayoutItem
     {
         ObservableCollection<LayoutItem> mChildren = new ObservableCollection<LayoutItem>();

@@ -130,7 +130,7 @@ namespace EmoTracker.Data.Items
 
         public static ITrackableItem CreateItem(JObject data, IGamePackage package, Sessions.TrackerState state)
         {
-            ItemBase instance = JsonTypeTagsAttribute.CreateInstanceForTypeTag<ItemBase>(data.GetValue<string>("type"));
+            ItemBase instance = ItemTypeTags.Create(data.GetValue<string>("type"));
 
             if (instance != null)
             {

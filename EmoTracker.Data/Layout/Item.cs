@@ -6,7 +6,6 @@ using Newtonsoft.Json.Linq;
 
 namespace EmoTracker.Data.Layout
 {
-    [JsonTypeTags("item")]
     public class Item : LayoutItem
     {
         ModelReference<ITrackableItem> mDataRef;

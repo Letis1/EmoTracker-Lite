@@ -8,7 +8,6 @@ using System.Collections.Generic;
 
 namespace EmoTracker.Data.Items
 {
-    [JsonTypeTags("progressive_toggle")]
     public class ProgressiveToggleItem : ItemBase
     {
         public bool SwapActions = false;

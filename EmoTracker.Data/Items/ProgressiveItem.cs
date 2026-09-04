@@ -7,7 +7,6 @@ using System.Collections.Generic;
 
 namespace EmoTracker.Data.Items
 {
-    [JsonTypeTags("progressive")]
     public class ProgressiveItem : ItemBase
     {
         public class Stage : CodeProvider

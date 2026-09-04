@@ -7,7 +7,6 @@ using System.Collections.Generic;
 
 namespace EmoTracker.Data.Items
 {
-    [JsonTypeTags("static")]
     public class StaticItem : ItemBase
     {
         // Definition data: parsed once at pack-load.

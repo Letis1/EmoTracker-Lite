@@ -8,7 +8,6 @@ using EmoTracker.Data.Media;
 
 namespace EmoTracker.Data.Items
 {
-    [JsonTypeTags("consumable")]
     public class ConsumableItem : ItemBase
     {
         ImageReference mEmptyIcon;

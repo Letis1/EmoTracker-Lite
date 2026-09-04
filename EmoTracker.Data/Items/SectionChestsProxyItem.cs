@@ -8,7 +8,6 @@ using Newtonsoft.Json.Linq;
 
 namespace EmoTracker.Data.Items
 {
-    [JsonTypeTags("sectionchests")]
     public class SectionChestsProxyItem : ItemBase
     {
         // Definition data: parsed once at pack-load.

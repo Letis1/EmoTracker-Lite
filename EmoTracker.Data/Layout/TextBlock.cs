@@ -7,7 +7,6 @@ using Newtonsoft.Json.Linq;
 
 namespace EmoTracker.Data.Layout
 {
-    [JsonTypeTags("text")]
     public class TextBlock : LayoutItem
     {
         private string _text;

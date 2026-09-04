@@ -19,7 +19,6 @@ namespace EmoTracker.Data.Layout
         Wrap
     };
 
-    [JsonTypeTags("array")]
     public class ArrayPanel : LayoutItem
     {
         readonly ObservableCollection<LayoutItem> mChildren = [];
