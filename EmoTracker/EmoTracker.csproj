@@ -19,7 +19,6 @@
   <ItemGroup>
     <AvaloniaResource Include="emohead_icon_transparent_7h3_icon.ico" />
     <AvaloniaResource Include="emotracker_icon.ico" />
-    <AvaloniaResource Include="release_notes.txt" />
     <AvaloniaResource Include="Resources\**\*" />
   </ItemGroup>
 
