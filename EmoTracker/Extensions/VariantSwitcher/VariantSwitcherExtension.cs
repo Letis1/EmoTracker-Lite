@@ -11,7 +11,7 @@ namespace EmoTracker.Extensions.VariantSwitcher
     /// <see cref="TrackerState.PackageInstance"/> and operates on that
     /// state when activated.
     /// </summary>
-    public class VariantSwitcherExtension : ObservableObject, ITrackerExtension
+    public class VariantSwitcherExtension : ObservableObject, IExtension
     {
         public string Name => "Variant Switcher";
         public string UID => "emotracker_variant_switcher";
@@ -38,8 +38,5 @@ namespace EmoTracker.Extensions.VariantSwitcher
         {
             mState = null;
         }
-
-        public JToken SerializeToJson() => null;
-        public bool DeserializeFromJson(JToken token) => true;
     }
 }

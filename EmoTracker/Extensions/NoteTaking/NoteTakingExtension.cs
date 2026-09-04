@@ -20,7 +20,7 @@ namespace EmoTracker.Extensions.NoteTaking
     /// per-Location popup, without coupling to any specific Location.
     /// </para>
     /// </summary>
-    public sealed class NoteTakingExtension : ObservableObject, ITrackerExtension
+    public sealed class NoteTakingExtension : ObservableObject, IExtension
     {
         public string Name => "Note Taking";
         public string UID => "emotracker_note_taking";

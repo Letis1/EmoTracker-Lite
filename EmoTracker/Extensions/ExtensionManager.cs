@@ -14,9 +14,9 @@ namespace EmoTracker.Extensions
     ///   <item><b>Window</b> — one per (<see cref="WindowContext"/>,
     ///         <see cref="IWindowExtension"/> type) pair, allocated when a
     ///         window is registered.</item>
-    ///   <item><b>Tracker</b> — one per (<see cref="TrackerState"/>,
-    ///         <see cref="ITrackerExtension"/> type) pair, allocated when a
-    ///         state is registered.</item>
+    ///   <item><b>Tracker</b> — one <see cref="TrackerServices"/> per
+    ///         <see cref="TrackerState"/>, allocated when a state is
+    ///         registered.</item>
     /// </list>
     /// Status-bar UIs bind to <see cref="GetActiveExtensionsFor"/>, which
     /// returns the union of all scopes' instances applicable to the
@@ -46,29 +46,13 @@ namespace EmoTracker.Extensions
         //  Tracker scope
         // ------------------------------------------------------------------
 
-        readonly List<Type> mTrackerExtensionTypes = new List<Type>();
-        readonly Dictionary<TrackerState, List<ITrackerExtension>> mTrackerExtensions
-            = new Dictionary<TrackerState, List<ITrackerExtension>>();
+        readonly Dictionary<TrackerState, TrackerServices> mTrackerServices
+            = new Dictionary<TrackerState, TrackerServices>();
 
-        public IReadOnlyList<ITrackerExtension> GetTrackerExtensions(TrackerState state)
-        {
-            if (state == null) return Array.Empty<ITrackerExtension>();
-            return mTrackerExtensions.TryGetValue(state, out var list)
-                ? (IReadOnlyList<ITrackerExtension>)list
-                : Array.Empty<ITrackerExtension>();
-        }
-
-        /// <summary>
-        /// Look up the tracker-extension instance of type T attached to
-        /// <paramref name="state"/>, or null if no such instance exists.
-        /// </summary>
-        public T GetTrackerExtension<T>(TrackerState state) where T : class, ITrackerExtension
+        public TrackerServices ServicesFor(TrackerState state)
         {
             if (state == null) return null;
-            if (!mTrackerExtensions.TryGetValue(state, out var list)) return null;
-            foreach (var ext in list)
-                if (ext is T typed) return typed;
-            return null;
+            return mTrackerServices.TryGetValue(state, out var services) ? services : null;
         }
 
         // ------------------------------------------------------------------
@@ -108,8 +92,8 @@ namespace EmoTracker.Extensions
 
             // Tracker scope: keyed off the active tab's state.
             var state = window?.ActiveState;
-            if (state != null && mTrackerExtensions.TryGetValue(state, out var trkExts))
-                result.AddRange(trkExts.OrderBy(e => e.Priority).Cast<IExtension>());
+            if (state != null && mTrackerServices.TryGetValue(state, out var services))
+                result.AddRange(services.All);
 
             return result;
         }
@@ -125,13 +109,6 @@ namespace EmoTracker.Extensions
             typeof(NDI.NDIExtension),
         };
 
-        static readonly Type[] sTrackerExtensionTypes =
-        {
-            typeof(AutoTracker.AutoTrackerExtension),
-            typeof(NoteTaking.NoteTakingExtension),
-            typeof(VariantSwitcher.VariantSwitcherExtension),
-        };
-
         static readonly Type[] sTerminalExtensionTypes =
         {
             typeof(DeveloperTerminal.DeveloperTerminalCoreExtension),
@@ -142,7 +119,6 @@ namespace EmoTracker.Extensions
         public ExtensionManager()
         {
             mWindowExtensionTypes.AddRange(sWindowExtensionTypes);
-            mTrackerExtensionTypes.AddRange(sTrackerExtensionTypes);
             mTerminalExtensionTypes.AddRange(sTerminalExtensionTypes);
         }
 
@@ -188,18 +164,22 @@ namespace EmoTracker.Extensions
         public void OnStateRegistered(TrackerState state)
         {
             if (state == null) return;
-            AllocateTrackerExtensionsIfMissing(state);
+            if (!mTrackerServices.ContainsKey(state))
+            {
+                var services = new TrackerServices();
+                mTrackerServices[state] = services;
+                services.Attach(state);
+            }
             AllocateTerminalExtensionsIfMissing(state);
         }
 
         public void OnStateUnregistered(TrackerState state)
         {
             if (state == null) return;
-            if (mTrackerExtensions.TryGetValue(state, out var trkList))
+            if (mTrackerServices.TryGetValue(state, out var services))
             {
-                foreach (var ext in trkList)
-                    try { ext.OnDetachedFromState(state); } catch { }
-                mTrackerExtensions.Remove(state);
+                services.Detach(state);
+                mTrackerServices.Remove(state);
             }
             if (mTerminalExtensions.TryGetValue(state, out var termList))
             {
@@ -207,26 +187,6 @@ namespace EmoTracker.Extensions
                     try { ext.OnDetachedFromState(state); } catch { }
                 mTerminalExtensions.Remove(state);
             }
-        }
-
-        // ---- Tracker scope: allocation ------------------------------------
-
-        void AllocateTrackerExtensionsIfMissing(TrackerState state)
-        {
-            if (mTrackerExtensions.ContainsKey(state)) return;
-
-            var list = new List<ITrackerExtension>();
-            mTrackerExtensions[state] = list;
-
-            foreach (var t in mTrackerExtensionTypes)
-            {
-                if (Construct<ITrackerExtension>(t) is ITrackerExtension inst)
-                {
-                    list.Add(inst);
-                    inst.OnAttachedToState(state);
-                }
-            }
-            list.Sort((a, b) => a.Priority.CompareTo(b.Priority));
         }
 
         // ---- Terminal scope: allocation -----------------------------------

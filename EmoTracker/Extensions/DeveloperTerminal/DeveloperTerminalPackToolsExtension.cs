@@ -304,7 +304,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             state.Scripts.Output("Window (active):");
             DumpScope("window", mgr.GetWindowExtensions(win));
             state.Scripts.Output("Tracker (state):");
-            DumpScope("tracker", mgr.GetTrackerExtensions(state));
+            DumpScope("tracker", mgr.ServicesFor(state)?.All);
             state.Scripts.Output("Terminal (state):");
             DumpScope("terminal", mgr.GetTerminalExtensions(state));
         }

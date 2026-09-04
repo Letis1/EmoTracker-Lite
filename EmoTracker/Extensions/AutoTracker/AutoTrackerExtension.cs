@@ -34,7 +34,7 @@ namespace EmoTracker.Extensions.AutoTracker
     /// </para>
 
     /// </summary>
-    public class AutoTrackerExtension : ObservableObject, ITrackerExtension, IDisposable
+    public class AutoTrackerExtension : ObservableObject, IExtension, IDisposable
     {
         public string Name => "Auto Tracking";
         public string UID => "emotracker_auto_tracking";
@@ -51,7 +51,7 @@ namespace EmoTracker.Extensions.AutoTracker
             SetDeviceCommand = new DelegateCommand(SetDevice);
         }
 
-        // ---------- ITrackerExtension lifecycle ---------------------------
+        // ---------- State lifecycle ---------------------------------------
 
         public void OnAttachedToState(TrackerState state)
         {
@@ -151,9 +151,6 @@ namespace EmoTracker.Extensions.AutoTracker
         // re-fetches and re-evaluates visibility.
         public object StatusBarControl
             => Active ? new AutoTrackerExtensionView { DataContext = this } : null;
-
-        public JToken SerializeToJson() => null;
-        public bool DeserializeFromJson(JToken token) => true;
 
         void OnAnyPackageLoadStarting(object sender, EmoTracker.Data.Sessions.PackageLoader.PackageLoadEventArgs e)
         {

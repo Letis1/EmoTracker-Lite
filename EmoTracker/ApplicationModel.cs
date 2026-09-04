@@ -930,18 +930,10 @@ Failed to create the default save directory at ```{0}```. Make sure you have ava
                 root["main_window_height"] = WindowService.Instance.MainWindowHeight;
 
 
-                // Tracker-scoped state belongs to the state being saved.
-                // Written unconditionally so a save with no notes still
-                // clears whatever the loading session had.
-                JObject trackerExtensionData = new JObject();
-                foreach (var extension in ExtensionManager.Instance.GetTrackerExtensions(target))
-                {
-                    JToken data = extension.SerializeToJson();
-                    if (data != null)
-                        trackerExtensionData[extension.UID] = data;
-                }
-
-                root["tracker_extensions"] = trackerExtensionData;
+                // Written even when there are no notes, so loading this save
+                // clears whatever the session had rather than merging.
+                root["tracker_notes"] =
+                    ExtensionManager.Instance.ServicesFor(target)?.SaveNotes() ?? new JArray();
             });
 
             if (bResult)
@@ -1167,12 +1159,7 @@ Failed to save workspace to ```{0}```.
                 WindowService.Instance.MainWindowWidth = root.GetValue<double>("main_window_width", WindowService.Instance.MainWindowWidth);
                 WindowService.Instance.MainWindowHeight = root.GetValue<double>("main_window_height", WindowService.Instance.MainWindowHeight);
 
-                // Driven by the live extension list, not the saved keys: an
-                // extension missing from the file must be reset, not left
-                // holding the previous session's state.
-                JObject trackerExtensionData = root.GetValue<JObject>("tracker_extensions");
-                foreach (var ext in ExtensionManager.Instance.GetTrackerExtensions(target))
-                    ext.DeserializeFromJson(trackerExtensionData?[ext.UID]);
+                ExtensionManager.Instance.ServicesFor(target)?.LoadNotes(root["tracker_notes"]);
             }))
         {
             // If LoadProgress swapped to a new PI, transfer the state so
