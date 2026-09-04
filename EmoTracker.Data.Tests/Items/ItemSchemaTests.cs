@@ -40,7 +40,7 @@ public class ItemSchemaTests
 
         var dto = Assert.IsType<ProgressiveToggleItemDto>(ItemSchema.ParseItem(json));
         Assert.Equal("Bow", dto.Name);
-        var stages = Assert.IsType<ItemStageDto[]>(dto.Stages);
+        var stages = Assert.IsType<ProgressiveToggleStageDto[]>(dto.Stages);
         Assert.Equal(3, stages.Length);
         Assert.Equal("bow", stages[0].Codes);
         Assert.Equal("silvers", stages[2].SecondaryCodes);
@@ -66,7 +66,7 @@ public class ItemSchemaTests
     public void Consumable_maps_snake_case_quantities()
     {
         const string json = """
-                            { "name": "Rupees", "type": "consumable", "img": "r.png",
+                            { "name": "Rupees", "type": "consumable", "img": "r.png", "codes": "rupees",
                               "max_quantity": 999, "min_quantity": 0, "increment": 5,
                               "display_as_fraction_of_max": true }
                             """;
@@ -95,8 +95,8 @@ public class ItemSchemaTests
         const string json = """
                             [
                                 // a leading comment
-                                { "name": "A", "type": "static", "img": "a.png" },
-                                { "name": "B", "type": "toggle", "img": "b.png" }, // trailing comma below
+                                { "name": "A", "type": "static", "img": "a.png", "codes": "a" },
+                                { "name": "B", "type": "toggle", "img": "b.png", "codes": "b" }, // trailing comma below
                             ]
                             """;
 
@@ -143,12 +143,10 @@ public class ItemSchemaTests
     }
 
     [Fact]
-    public void Missing_type_is_preserved_losslessly()
+    public void Missing_type_is_rejected()
     {
         const string json = """{ "name": "?", "img": "a.png" }""";
-        var dto = Assert.IsType<CustomItemDto>(ItemSchema.ParseItem(json));
-        Assert.Null(dto.Type);
-        Assert.Equal("?", dto.Name);
+        Assert.Throws<JsonException>(() => ItemSchema.ParseItem(json));
     }
 
     [Fact]
@@ -215,7 +213,7 @@ public class ItemSchemaTests
             }
             catch (Exception e)
             {
-                if (KnownMalformedFiles.ContainsKey(rel))
+                if (KnownMalformedFiles.ContainsKey(rel) || SchemaViolations.ContainsKey(rel))
                     malformedStillBad.Add(rel);
                 else
                     unexpectedFailures.Add($"{rel}: {e.Message}");
@@ -225,13 +223,38 @@ public class ItemSchemaTests
         Assert.True(unexpectedFailures.Count == 0,
             $"{unexpectedFailures.Count} unexpected parse failure(s):\n" + string.Join("\n", unexpectedFailures));
 
-        var stale = KnownMalformedFiles.Keys.Where(k => !malformedStillBad.Contains(k)).ToArray();
+        var stale = KnownMalformedFiles.Keys.Concat(SchemaViolations.Keys)
+            .Where(k => !malformedStillBad.Contains(k)).ToArray();
         Assert.True(stale.Length == 0,
             "These files are listed as malformed but now parse — remove them from KnownMalformedFiles:\n"
             + string.Join("\n", stale));
 
         Assert.True(totalItems > 0, "Expected to parse at least one item from real tracker files.");
     }
+
+    // Valid JSON that violates the published schema's required-property matrix.
+    static readonly System.Collections.Generic.IReadOnlyDictionary<string, string> SchemaViolations =
+        new System.Collections.Generic.Dictionary<string, string>
+        {
+            ["/Super-Mario-64-Randomizer-Tracker-ReedemtheD3ad!/items/stars.json"] = "toggle without name",
+            ["/Super-Mario-64-Randomizer-Tracker-ReedemtheD3ad!/items/text.json"] = "progressive without name",
+            ["/alttpr_codetracker_codemann8/items/items.json"] = "toggle without img",
+            ["/eldenring_items_and_map/items/setting_items.json"] = "static without codes",
+            ["/la_mulana_rando/items/setting.json"] = "toggle without img",
+            ["/lemonkong_albwr_tracker/items/items_weather_vanes.json"] = "toggle without name",
+            ["/metroid_prime_randomizer_emotracker_eliasthompson/items/settings.json"] = "consumable without img",
+            ["/mmr_overworldmap_bladefangft_tekky/items/quest.json"] = "progressive without name",
+            ["/mmr_overworldmap_bladefangft_tekky/var_race_mode/items/quest.json"] = "progressive without name",
+            ["/mzmr_tracker_drifteroftime/items/bingo.json"] = "progressive_toggle stage without codes",
+            ["/pughud/doorrando/items/items.json"] = "progressive_toggle stage without codes",
+            ["/pughud/items/items.json"] = "progressive_toggle stage without codes",
+            ["/pughud/keysanity/items/items.json"] = "progressive_toggle stage without codes",
+            ["/pughud/minikey/items/items.json"] = "progressive_toggle stage without codes",
+            ["/pughud/splitprize/items/items.json"] = "progressive_toggle stage without codes",
+            ["/pughud_oot/items/items.json"] = "progressive_toggle stage without codes",
+            ["/sm_maprando_chicdead26/items/fullobjectives.json"] = "progressive_toggle stage without codes",
+            ["/tunic_sapphiresapphic/items/common_pop.json"] = "toggle without img",
+        };
 
     static readonly System.Collections.Generic.IReadOnlyDictionary<string, string> KnownMalformedFiles =
         new System.Collections.Generic.Dictionary<string, string>

@@ -1,5 +1,4 @@
 using EmoTracker.Core;
-using EmoTracker.Data;
 using EmoTracker.Core.Services;
 using EmoTracker.Data;
 using EmoTracker.Data.AutoTracking;

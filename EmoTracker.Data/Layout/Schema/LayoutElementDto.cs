@@ -9,6 +9,7 @@ public abstract record LayoutElementDto
 {
     public const string TypeProperty = "type";
 
+    public required string Type { get; init; }
     public string? Background { get; init; }
     public string? Dock { get; init; }
     [JsonConverter(typeof(FlexibleStringConverter))]
@@ -45,7 +46,7 @@ public sealed record ArrayLayoutDto : LayoutElementDto
 public sealed record ButtonPopupLayoutDto : LayoutElementDto
 {
     public const string Key = "button_popup";
-    public string? Layout { get; init; }
+    public required string Layout { get; init; }
     public string? PopupBackground { get; init; }
     public string? Style { get; init; }
     public string? Image { get; init; }
@@ -87,14 +88,14 @@ public sealed record GroupLayoutDto : LayoutElementDto
 public sealed record ImageLayoutDto : LayoutElementDto
 {
     public const string Key = "image";
-    public string? Image { get; init; }
+    public required string Image { get; init; }
     public string? ImageFilter { get; init; }
 }
 
 public sealed record ItemLayoutDto : LayoutElementDto
 {
     public const string Key = "item";
-    public string? Item { get; init; }
+    public required string Item { get; init; }
 }
 
 public sealed record ItemGridLayoutDto : LayoutElementDto
@@ -113,7 +114,7 @@ public sealed record LayoutReferenceDto : LayoutElementDto
 {
     public const string Key = "layout";
     [JsonPropertyName("key")]
-    public string? LayoutKey { get; init; }
+    public required string LayoutKey { get; init; }
 }
 
 public sealed record MapLayoutDto : LayoutElementDto
@@ -152,14 +153,13 @@ public sealed record TabbedLayoutDto : LayoutElementDto
 public sealed record TextLayoutDto : LayoutElementDto
 {
     public const string Key = "text";
-    public string? Text { get; init; }
+    public required string Text { get; init; }
     public string? Foreground { get; init; }
     public double? FontSize { get; init; }
 }
 
 public sealed record CustomLayoutDto : LayoutElementDto
 {
-    public string? Type { get; init; }
     public required JsonElement RawJson { get; init; }
 }
 
