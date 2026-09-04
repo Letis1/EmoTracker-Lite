@@ -11,22 +11,18 @@ namespace EmoTracker.Data.Items
 {
     public class CompositeToggleItem : ItemBase
     {
-        ModelReference<ToggleItem> mItemA;
-        ModelReference<ToggleItem> mItemB;
+        ToggleItem mItemA;
+        ToggleItem mItemB;
 
         CodeProvider mProvidedCodes = new CodeProvider();
         Dictionary<KeyValuePair<bool, bool>, ImageReference> mIcons = new Dictionary<KeyValuePair<bool, bool>, ImageReference>();
 
         public CompositeToggleItem()
         {
-            mItemA = new ModelReference<ToggleItem>(this);
-            mItemB = new ModelReference<ToggleItem>(this);
         }
 
         public CompositeToggleItem(ITrackerStateContext state)
         {
-            mItemA = new ModelReference<ToggleItem>(this);
-            mItemB = new ModelReference<ToggleItem>(this);
             OwnerState = state;
         }
 
@@ -58,22 +54,22 @@ namespace EmoTracker.Data.Items
 
         public override void OnLeftClick()
         {
-            var itemA = mItemA.Target;
+            var itemA = mItemA;
             if (itemA != null)
                 itemA.Active = !itemA.Active;
         }
 
         public override void OnRightClick()
         {
-            var itemB = mItemB.Target;
+            var itemB = mItemB;
             if (itemB != null)
                 itemB.Active = !itemB.Active;
         }
 
         protected void UpdateImage()
         {
-            var itemA = mItemA.Target;
-            var itemB = mItemB.Target;
+            var itemA = mItemA;
+            var itemB = mItemB;
             bool activeA = itemA != null ? itemA.Active : false;
             bool activeB = itemB != null ? itemB.Active : false;
 
@@ -91,8 +87,8 @@ namespace EmoTracker.Data.Items
             mProvidedCodes.AddCodes(data.GetValue<string>("codes"));
 
             var itemDb = (this.OwnerState as TrackerState)?.Items;
-            mItemA.Set(itemDb?.FindProvidingItemForCode(data.GetValue<string>("item_left")) as ToggleItem);
-            mItemB.Set(itemDb?.FindProvidingItemForCode(data.GetValue<string>("item_right")) as ToggleItem);
+            mItemA = itemDb?.FindProvidingItemForCode(data.GetValue<string>("item_left")) as ToggleItem;
+            mItemB = itemDb?.FindProvidingItemForCode(data.GetValue<string>("item_right")) as ToggleItem;
 
             SubscribeSiblingChanges();
 
@@ -116,8 +112,8 @@ namespace EmoTracker.Data.Items
 
         void SubscribeSiblingChanges()
         {
-            var itemA = mItemA.Target;
-            var itemB = mItemB.Target;
+            var itemA = mItemA;
+            var itemB = mItemB;
             if (itemA != null)
             {
                 itemA.PropertyChanged -= MonitoredItem_PropertyChanged;

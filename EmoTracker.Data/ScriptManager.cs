@@ -1212,7 +1212,6 @@ end
             segment.OwnerState = this.OwnerState;
             segment.Callback = callback;
             mMemorySegments.Add(segment);
-            (this.OwnerState as Sessions.TrackerState)?.RegisterModel(segment);
             NotifyPropertyChanged(nameof(MemorySegments));
             return segment;
         }
@@ -1267,11 +1266,7 @@ end
             if (mLua == null) return null;
             if (target.DefinitionId == Guid.Empty) return null;
 
-            var resolver = (this.OwnerState as IModelResolver)
-                ?? (target.OwnerState as IModelResolver);
-            if (resolver == null) return null;
-
-            var modelRef = new LuaModelRef(resolver, target.DefinitionId);
+            var modelRef = new LuaModelRef(target);
 
             using (var wrapFunc = mLua["__et_wrap_model_ref"] as LuaFunction)
             {

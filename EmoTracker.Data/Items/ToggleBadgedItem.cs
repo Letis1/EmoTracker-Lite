@@ -13,34 +13,31 @@ namespace EmoTracker.Data.Items
         ImageReference mActiveIcon;
         CodeProvider mCodeProvider = new CodeProvider();
 
-        ModelReference<ITrackableItem> mBaseItemRef;
+        ITrackableItem mBaseItem;
         ITrackableItem mSubscribedBaseItem;
 
         public ToggleBadgedItem()
         {
-            mBaseItemRef = new ModelReference<ITrackableItem>(this);
         }
 
         public ToggleBadgedItem(global::EmoTracker.Core.DataModel.ITrackerStateContext state)
         {
-            mBaseItemRef = new ModelReference<ITrackableItem>(this);
             OwnerState = state;
         }
 
         public ITrackableItem BaseItem
         {
-            get { return mBaseItemRef.Target; }
+            get { return mBaseItem; }
             set
             {
-                var current = mBaseItemRef.Target;
-                if (ReferenceEquals(current, value)) return;
+                if (ReferenceEquals(mBaseItem, value)) return;
                 NotifyPropertyChanging();
                 if (mSubscribedBaseItem != null)
                 {
                     mSubscribedBaseItem.PropertyChanged -= BaseItem_PropertyChanged;
                     mSubscribedBaseItem = null;
                 }
-                mBaseItemRef.Set(value);
+                mBaseItem = value;
                 if (value != null)
                 {
                     value.PropertyChanged += BaseItem_PropertyChanged;

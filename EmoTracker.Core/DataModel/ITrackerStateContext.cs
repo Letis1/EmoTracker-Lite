@@ -1,6 +1,6 @@
 namespace EmoTracker.Core.DataModel
 {
-    public interface ITrackerStateContext : IModelResolver
+    public interface ITrackerStateContext
     {
         IScriptManager Scripts { get; }
     }

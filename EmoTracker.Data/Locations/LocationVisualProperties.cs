@@ -6,22 +6,16 @@ namespace EmoTracker.Data.Locations
 {
     public class LocationVisualProperties : ModelTypeBase
     {
-        ModelReference<LocationVisualProperties> mVisualParentRef;
-
-        public LocationVisualProperties()
-        {
-            mVisualParentRef = new ModelReference<LocationVisualProperties>(this);
-        }
+        LocationVisualProperties mVisualParent;
 
         public LocationVisualProperties VisualParent
         {
-            get { return mVisualParentRef.Target; }
+            get { return mVisualParent; }
             protected set
             {
-                var current = mVisualParentRef.Target;
-                if (ReferenceEquals(current, value)) return;
+                if (ReferenceEquals(mVisualParent, value)) return;
                 NotifyPropertyChanging();
-                mVisualParentRef.Set(value);
+                mVisualParent = value;
                 NotifyPropertyChanged();
             }
         }

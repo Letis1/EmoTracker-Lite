@@ -1,49 +1,35 @@
-using EmoTracker.Core.DataModel;
+﻿using EmoTracker.Core.DataModel;
 using System;
 
 namespace EmoTracker.Data.Scripting
 {
     public sealed class LuaModelRef
     {
-        readonly IModelResolver mResolver;
-        readonly Guid mDefinitionId;
+        readonly ModelTypeBase mTarget;
 
-        public LuaModelRef(IModelResolver resolver, Guid definitionId)
+        public LuaModelRef(ModelTypeBase target)
         {
-            mResolver = resolver;
-            mDefinitionId = definitionId;
-        }
-
-        public static LuaModelRef ForTarget(IModelResolver resolver, ModelTypeBase target)
-        {
-            if (target == null) return null;
-            return new LuaModelRef(resolver, target.DefinitionId);
+            mTarget = target;
         }
 
         public Guid DefinitionId
         {
-            get { return mDefinitionId; }
+            get { return mTarget?.DefinitionId ?? Guid.Empty; }
         }
 
         public string DefinitionIdString
         {
-            get { return mDefinitionId.ToString(); }
+            get { return DefinitionId.ToString(); }
         }
 
         public bool IsEmpty
         {
-            get { return mDefinitionId == Guid.Empty; }
+            get { return mTarget == null; }
         }
 
         public ModelTypeBase Resolve()
         {
-            if (IsEmpty || mResolver == null) return null;
-            return mResolver.Resolve<ModelTypeBase>(mDefinitionId);
-        }
-
-        internal IModelResolver Resolver
-        {
-            get { return mResolver; }
+            return mTarget;
         }
     }
 }

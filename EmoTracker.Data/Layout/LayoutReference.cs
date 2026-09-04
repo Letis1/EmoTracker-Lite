@@ -11,22 +11,16 @@ namespace EmoTracker.Data.Layout
         private string _key;
         public string Key => _key;
 
-        ModelReference<Layout> mLayoutRef;
-
-        public LayoutReference()
-        {
-            mLayoutRef = new ModelReference<Layout>(this);
-        }
+        Layout mLayout;
 
         public Layout Layout
         {
-            get { return mLayoutRef.Target; }
+            get { return mLayout; }
             set
             {
-                var current = mLayoutRef.Target;
-                if (ReferenceEquals(current, value)) return;
+                if (ReferenceEquals(mLayout, value)) return;
                 NotifyPropertyChanging();
-                mLayoutRef.Set(value);
+                mLayout = value;
                 NotifyPropertyChanged();
             }
         }
@@ -36,7 +30,7 @@ namespace EmoTracker.Data.Layout
             _key = data.GetValue<string>("key");
             var layouts = (this.OwnerState as Sessions.TrackerState)?.Layouts;
             var resolved = layouts?.FindLayout(_key);
-            mLayoutRef.Set(resolved);
+            mLayout = resolved;
             return true;
         }
     }

@@ -62,7 +62,6 @@ namespace EmoTracker.Data
                                 {
                                     var mapObj = new Map();
                                     mapObj.OwnerState = state;
-                                    state?.RegisterModel(mapObj);
                                     mapObj.Name = map.GetValue<string>("name");
                                     mapObj.LocationSize = map.GetValue<double>("location_size", 70);
                                     mapObj.LocationBorderThickness = map.GetValue<double>("location_border_thickness", 8);

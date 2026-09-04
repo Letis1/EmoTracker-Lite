@@ -392,20 +392,16 @@ namespace EmoTracker.Data.Scripting
 
         public bool Set(string key, object value)
         {
-            object storeValue = value is ModelTypeBase mt
-                ? (object)new ModelReference<ModelTypeBase>(this, mt)
-                : value;
-
-            if (_bag.TryGetValue(key, out object existing) && Equals(existing, storeValue))
+            if (_bag.TryGetValue(key, out object existing) && Equals(existing, value))
                 return false;
 
-            _bag[key] = storeValue;
+            _bag[key] = value;
             NotifyPropertyChanged(key);
 
             try
             {
                 if (PropertyChangedFunc != null)
-                    GetCallbackScriptManager().SafeCall(PropertyChangedFunc, this, key, ResolveStoredValue(storeValue));
+                    GetCallbackScriptManager().SafeCall(PropertyChangedFunc, this, key, value);
             }
             catch (Exception e)
             {
@@ -420,17 +416,7 @@ namespace EmoTracker.Data.Scripting
         public object Get(string key, bool forceReadFromOpenTransaction = false)
         {
             _bag.TryGetValue(key, out var v);
-            return ResolveStoredValue(v);
-        }
-
-        object ResolveStoredValue(object value)
-        {
-            if (value is ModelReference<ModelTypeBase> mref)
-            {
-                if (mref.IsEmpty) return null;
-                return this.GetModelResolver()?.Resolve<ModelTypeBase>(mref.DefinitionId);
-            }
-            return value;
+            return v;
         }
 
         ScriptManager GetCallbackScriptManager()

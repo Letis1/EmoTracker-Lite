@@ -1,6 +1,5 @@
 using EmoTracker.Core;
 using EmoTracker.Core.DataModel;
-using EmoTracker.Data.Core.DataModel;
 using EmoTracker.Data.JSON;
 using Newtonsoft.Json.Linq;
 using System.Collections.Generic;
@@ -15,7 +14,6 @@ namespace EmoTracker.Data.Items
     public class ItemGrid : ObservableObject
     {
         readonly ObservableCollection<ItemList> mRows = new ObservableCollection<ItemList>();
-        readonly List<List<ModelReference<ITrackableItem>>> mRowRefs = new List<List<ModelReference<ITrackableItem>>>();
 
         public IEnumerable<ItemList> Rows => mRows;
 
@@ -60,7 +58,6 @@ namespace EmoTracker.Data.Items
         public void Clear()
         {
             mRows.Clear();
-            mRowRefs.Clear();
             mRowCodes.Clear();
         }
 
@@ -77,7 +74,6 @@ namespace EmoTracker.Data.Items
         void LoadRows(JArray data, ModelTypeBase holder)
         {
             mRowCodes.Clear();
-            mRowRefs.Clear();
             mRows.Clear();
             if (data == null) return;
 
@@ -86,37 +82,17 @@ namespace EmoTracker.Data.Items
             foreach (JArray rowData in data)
             {
                 var rowCodes = new List<string>(rowData.Count);
-                var rowRefs = new List<ModelReference<ITrackableItem>>(rowData.Count);
                 var rowResolved = new ItemList();
 
                 foreach (string code in rowData)
                 {
                     rowCodes.Add(code);
-                    var resolved = itemDb?.FindProvidingItemForCode(code);
-                    var modelRef = resolved != null
-                        ? new ModelReference<ITrackableItem>(holder, resolved)
-                        : new ModelReference<ITrackableItem>(holder);
-                    rowRefs.Add(modelRef);
-                    rowResolved.Add(modelRef.Target);
+                    rowResolved.Add(itemDb?.FindProvidingItemForCode(code));
                 }
 
                 mRowCodes.Add(rowCodes);
-                mRowRefs.Add(rowRefs);
                 mRows.Add(rowResolved);
             }
-        }
-
-        public void ResolveTargets()
-        {
-            mRows.Clear();
-            foreach (var refRow in mRowRefs)
-            {
-                var resolved = new ItemList();
-                foreach (var modelRef in refRow)
-                    resolved.Add(modelRef.Target);
-                mRows.Add(resolved);
-            }
-            NotifyPropertyChanged(nameof(Rows));
         }
     }
 }

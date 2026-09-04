@@ -30,8 +30,8 @@ namespace EmoTracker.Data.Locations
 
         AccessibilityRuleSet mAccessibility = new AccessibilityRuleSet();
 
-        ModelReference<Location> mParentRef;
-        ModelReference<Group> mGroupRef;
+        Location mParent;
+        Group mGroup;
 
         AccessibilityLevel mCachedAccessibility = AccessibilityLevel.None;
         AccessibilityLevel mCachedBaseAccessibility = AccessibilityLevel.None;
@@ -40,8 +40,6 @@ namespace EmoTracker.Data.Locations
 
         public Location()
         {
-            mParentRef = new ModelReference<Location>(this);
-            mGroupRef = new ModelReference<Group>(this);
             mBadges.CollectionChanged += Badges_CollectionChanged;
             mNoteTakingSite = new NoteTakingSite();
             mNoteTakingSite.Owner = this;
@@ -49,8 +47,6 @@ namespace EmoTracker.Data.Locations
 
         public Location(EmoTracker.Core.DataModel.ITrackerStateContext state)
         {
-            mParentRef = new ModelReference<Location>(this);
-            mGroupRef = new ModelReference<Group>(this);
             mBadges.CollectionChanged += Badges_CollectionChanged;
             OwnerState = state;
             mNoteTakingSite = new NoteTakingSite();
@@ -159,13 +155,12 @@ namespace EmoTracker.Data.Locations
 
         public Location Parent
         {
-            get { return mParentRef.Target; }
+            get { return mParent; }
             set
             {
-                var current = mParentRef.Target;
-                if (ReferenceEquals(current, value)) return;
+                if (ReferenceEquals(mParent, value)) return;
                 NotifyPropertyChanging();
-                mParentRef.Set(value);
+                mParent = value;
                 VisualParent = value;
                 NotifyPropertyChanged();
             }
@@ -175,15 +170,14 @@ namespace EmoTracker.Data.Locations
         {
             get
             {
-                var local = mGroupRef.Target;
-                if (local != null) return local;
+                if (mGroup != null) return mGroup;
 
                 var parent = Parent;
                 if (parent != null) return parent.Group;
 
                 return null;
             }
-            set { mGroupRef.Set(value); NotifyPropertyChanged(); }
+            set { mGroup = value; NotifyPropertyChanged(); }
         }
 
         public IEnumerable<Location> Children

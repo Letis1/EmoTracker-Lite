@@ -8,8 +8,6 @@ namespace EmoTracker.Core.DataModel
 
         public ITrackerStateContext OwnerState { get; set; }
 
-        public virtual IModelResolver GetModelResolver() => OwnerState;
-
         public virtual IScriptManager GetScriptManager() => OwnerState?.Scripts;
     }
 }

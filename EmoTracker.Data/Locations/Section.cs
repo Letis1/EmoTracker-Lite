@@ -23,10 +23,10 @@ namespace EmoTracker.Data.Locations
         private AccessibilityRuleSet mAccessibilityRules = new AccessibilityRuleSet();
         private AccessibilityRuleSet mVisibilityRules = new AccessibilityRuleSet();
 
-        private ModelReference<Location> mOwnerRef;
-        private ModelReference<ITrackableItem> mHostedItemRef;
-        private ModelReference<ITrackableItem> mGateItemRef;
-        private ModelReference<ITrackableItem> mCapturedItemRef;
+        private Location mOwner;
+        private ITrackableItem mHostedItem;
+        private ITrackableItem mGateItem;
+        private ITrackableItem mCapturedItem;
 
         private AccessibilityLevel mCachedAccessibility = AccessibilityLevel.None;
         private AccessibilityLevel mCachedGateAccessibility = AccessibilityLevel.None;
@@ -36,21 +36,11 @@ namespace EmoTracker.Data.Locations
 
         public Section()
         {
-            mOwnerRef = new ModelReference<Location>(this);
-            mHostedItemRef = new ModelReference<ITrackableItem>(this);
-            mGateItemRef = new ModelReference<ITrackableItem>(this);
-            mCapturedItemRef = new ModelReference<ITrackableItem>(this);
-
             WireScriptManagerCallbacks();
         }
 
         public Section(EmoTracker.Core.DataModel.ITrackerStateContext state)
         {
-            mOwnerRef = new ModelReference<Location>(this);
-            mHostedItemRef = new ModelReference<ITrackableItem>(this);
-            mGateItemRef = new ModelReference<ITrackableItem>(this);
-            mCapturedItemRef = new ModelReference<ITrackableItem>(this);
-
             WireScriptManagerCallbacks();
             OwnerState = state;
         }
@@ -58,7 +48,7 @@ namespace EmoTracker.Data.Locations
         public Section(Location owner) : this()
         {
             VisualParent = owner;
-            mOwnerRef.Set(owner);
+            mOwner = owner;
         }
 
         void WireScriptManagerCallbacks()
@@ -78,7 +68,7 @@ namespace EmoTracker.Data.Locations
 
         public Location Owner
         {
-            get { return mOwnerRef.Target; }
+            get { return mOwner; }
         }
 
         private string _name;
@@ -187,63 +177,39 @@ namespace EmoTracker.Data.Locations
             set => SetProperty(ref _showGateItem, value);
         }
 
-        private Guid _hostedItemId;
-        private Guid HostedItemId
-        {
-            get => _hostedItemId;
-            set
-            {
-                if (_hostedItemId == value) return;
-                _hostedItemId = value;
-                OnHostedItemIdChanged();
-            }
-        }
-
-        private Guid _gateItemId;
-        private Guid GateItemId
-        {
-            get => _gateItemId;
-            set
-            {
-                if (_gateItemId == value) return;
-                _gateItemId = value;
-                OnGateItemIdChanged();
-            }
-        }
-
-        private Guid _capturedItemIdStored;
-
-        ITrackableItem ResolveTyped(ModelReference<ITrackableItem> cache, Guid currentId)
-        {
-            if (cache.DefinitionId != currentId)
-                cache.Set(currentId);
-            return cache.Target;
-        }
-
         public ITrackableItem HostedItem
         {
-            get { return ResolveTyped(mHostedItemRef, HostedItemId); }
-            private set { HostedItemId = (value as ModelTypeBase)?.DefinitionId ?? Guid.Empty; }
+            get { return mHostedItem; }
+            private set
+            {
+                if (ReferenceEquals(mHostedItem, value)) return;
+                mHostedItem = value;
+                NotifyPropertyChanged(nameof(HostedItem));
+            }
         }
 
         public ITrackableItem GateItem
         {
-            get { return ResolveTyped(mGateItemRef, GateItemId); }
-            private set { GateItemId = (value as ModelTypeBase)?.DefinitionId ?? Guid.Empty; }
+            get { return mGateItem; }
+            private set
+            {
+                if (ReferenceEquals(mGateItem, value)) return;
+                mGateItem = value;
+                NotifyPropertyChanged(nameof(GateItem));
+                var gateLocDb = (this.OwnerState as Sessions.TrackerState)?.Locations;
+                gateLocDb?.RefreshAccessibility();
+            }
         }
 
         public ITrackableItem CapturedItem
         {
-            get { return ResolveTyped(mCapturedItemRef, _capturedItemIdStored); }
+            get { return mCapturedItem; }
             set
             {
-                Guid newId = (value as ModelTypeBase)?.DefinitionId ?? Guid.Empty;
-                if (_capturedItemIdStored == newId) return;
+                if (ReferenceEquals(mCapturedItem, value)) return;
 
                 NotifyPropertyChanging(nameof(CapturedItem));
-                _capturedItemIdStored = newId;
-                if (mCapturedItemRef.DefinitionId != newId)
-                    mCapturedItemRef.Set(newId);
+                mCapturedItem = value;
                 NotifyPropertyChanged(nameof(CapturedItem));
                 var locDb = (this.OwnerState as Sessions.TrackerState)?.Locations;
                 locDb?.RefreshAccessibility();
@@ -274,20 +240,6 @@ namespace EmoTracker.Data.Locations
 
                 Owner?.AutoUnpinIfAppropriate();
             }
-        }
-
-        void OnHostedItemIdChanged()
-        {
-            mHostedItemRef.Set(HostedItemId);
-            NotifyPropertyChanged(nameof(HostedItem));
-        }
-
-        void OnGateItemIdChanged()
-        {
-            mGateItemRef.Set(GateItemId);
-            NotifyPropertyChanged(nameof(GateItem));
-            var locDb = (this.OwnerState as Sessions.TrackerState)?.Locations;
-            locDb?.RefreshAccessibility();
         }
 
         private string _hostedItemCode;
@@ -473,7 +425,7 @@ namespace EmoTracker.Data.Locations
 
         internal void SetOwner(Location newOwner)
         {
-            mOwnerRef.Set(newOwner);
+            mOwner = newOwner;
             VisualParent = newOwner;
         }
     }

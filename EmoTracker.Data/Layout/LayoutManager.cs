@@ -72,7 +72,6 @@ namespace EmoTracker.Data.Layout
 
                                         if (layout.Root != null)
                                             mKeyToLayout[name] = layout;
-                                        this.State?.RegisterModel(layout);
                                     }
                                 }
                             }
@@ -118,7 +117,6 @@ namespace EmoTracker.Data.Layout
 
                                         if (layout.Root != null)
                                             mKeyToLayout[name] = layout;
-                                        this.State?.RegisterModel(layout);
                                     }
                                 }
                             }

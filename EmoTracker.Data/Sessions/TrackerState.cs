@@ -1,6 +1,5 @@
 using EmoTracker.Core;
 using EmoTracker.Core.DataModel;
-using EmoTracker.Data.Core.DataModel;
 using EmoTracker.Data.Items;
 using EmoTracker.Data.Layout;
 using EmoTracker.Data.Locations;
@@ -12,7 +11,6 @@ namespace EmoTracker.Data.Sessions
 {
     public sealed partial class TrackerState : ObservableObject, ITrackerStateContext
     {
-        readonly IndexedModelResolver mResolver = new IndexedModelResolver();
         readonly Guid mId = Guid.NewGuid();
         string mName;
 
@@ -56,14 +54,6 @@ namespace EmoTracker.Data.Sessions
         public void MarkDirty() { IsDirty = true; }
 
         public void MarkClean() { IsDirty = false; }
-
-        internal IndexedModelResolver Resolver => mResolver;
-
-        public void RegisterModel(ModelTypeBase model)
-        {
-            if (model == null) return;
-            mResolver.Register(model);
-        }
 
         public TrackerState(string name = null)
         {
@@ -118,16 +108,10 @@ namespace EmoTracker.Data.Sessions
             Layouts.State = this;
         }
 
-        public T Resolve<T>(Guid definitionId) where T : class
-        {
-            return mResolver.Resolve<T>(definitionId);
-        }
-
         public override void Dispose()
         {
             if (!mAdoptedCollaborators)
                 Scripts?.Dispose();
-            mResolver.Clear();
             base.Dispose();
         }
     }

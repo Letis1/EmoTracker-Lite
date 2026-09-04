@@ -121,7 +121,6 @@ namespace EmoTracker.Data
             mVisibleLocations.Clear();
             mRoot = new Location();
             mRoot.OwnerState = this.State;
-            this.State?.RegisterModel(mRoot);
             mRoot.Color = "#212121";
             mRoot.OpenChestImage = ImageReference.FromExternalURI(new Uri("pack://application:,,,/EmoTracker;component/Resources/chest_open.png"));
             mRoot.ClosedChestImage = ImageReference.FromExternalURI(new Uri("pack://application:,,,/EmoTracker;component/Resources/chest_closed.png"));
@@ -412,7 +411,6 @@ namespace EmoTracker.Data
         {
             Location instance = new Location();
             instance.OwnerState = state;
-            state?.RegisterModel(instance);
             instance.Name = data.GetValue<string>("name");
             instance.ShortName = data.GetValue<string>("short_name");
             instance.Parent = parent;
@@ -447,7 +445,6 @@ namespace EmoTracker.Data
                 {
                     Section section = new Section(instance);
                     section.OwnerState = state;
-                    state?.RegisterModel(section);
                     ParseLocationVisualProperties(sectionData, section, package);
 
                     section.Name = sectionData.GetValue<string>("name");
@@ -548,7 +545,6 @@ namespace EmoTracker.Data
 
                             MapLocation mapLocation = new MapLocation();
                             mapLocation.OwnerState = state;
-                            state?.RegisterModel(mapLocation);
                             mapLocation.X = x;
                             mapLocation.Y = y;
                             mapLocation.Size = size;

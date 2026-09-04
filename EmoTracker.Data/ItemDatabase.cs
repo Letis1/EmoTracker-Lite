@@ -179,10 +179,6 @@ namespace EmoTracker.Data
                                     mItemIndex[instance] = mItems.Count;
                                     mItems.Add(instance);
                                     mCodeIndexDirty = true;
-                                    if (instance is global::EmoTracker.Core.DataModel.ModelTypeBase mtb)
-                                    {
-                                        state?.Resolver.Register(mtb);
-                                    }
                                 }
                             }
                         }

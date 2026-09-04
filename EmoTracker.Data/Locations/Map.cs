@@ -13,7 +13,7 @@ namespace EmoTracker.Data.Locations
         private AccessibilityRuleSet mForceVisibilityRules = new AccessibilityRuleSet();
         private AccessibilityRuleSet mForceInvisibilityRules = new AccessibilityRuleSet();
 
-        ModelReference<Location> mLocationRef;
+        Location mLocation;
         Location mSubscribedLocation;
 
         Thickness mItemMargin = new Thickness(-35, -35, 0, 0);
@@ -23,12 +23,10 @@ namespace EmoTracker.Data.Locations
 
         public MapLocation()
         {
-            mLocationRef = new ModelReference<Location>(this);
         }
 
         public MapLocation(EmoTracker.Core.DataModel.ITrackerStateContext state)
         {
-            mLocationRef = new ModelReference<Location>(this);
             OwnerState = state;
         }
 
@@ -236,18 +234,17 @@ namespace EmoTracker.Data.Locations
 
         public Location Location
         {
-            get { return mLocationRef.Target; }
+            get { return mLocation; }
             set
             {
-                var current = mLocationRef.Target;
-                if (ReferenceEquals(current, value)) return;
+                if (ReferenceEquals(mLocation, value)) return;
                 NotifyPropertyChanging();
                 if (mSubscribedLocation != null)
                 {
                     mSubscribedLocation.PropertyChanged -= MLocation_PropertyChanged;
                     mSubscribedLocation = null;
                 }
-                mLocationRef.Set(value);
+                mLocation = value;
                 if (value != null)
                 {
                     value.PropertyChanged += MLocation_PropertyChanged;
@@ -264,7 +261,7 @@ namespace EmoTracker.Data.Locations
                 mSubscribedLocation.PropertyChanged -= MLocation_PropertyChanged;
                 mSubscribedLocation = null;
             }
-            mLocationRef?.Clear();
+            mLocation = null;
 
             base.Dispose();
         }

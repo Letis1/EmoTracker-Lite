@@ -1238,7 +1238,6 @@ Failed to save workspace to ```{0}```.
                 var primary = PrimaryState;
                 var legacy = new Layout();
                 legacy.OwnerState = primary;
-                primary?.RegisterModel(legacy);
                 var primaryScripts = primary?.Scripts;
                 primaryScripts?.OutputWarning("Loading legacy broadcast layout data");
                 using (new LoggingBlock(primaryScripts))

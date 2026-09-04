@@ -12,12 +12,11 @@ namespace EmoTracker.Data.Items
     {
         CodeProvider mCodeProvider = new CodeProvider();
 
-        ModelReference<Section> mSectionRef;
+        Section mSection;
         Section mSubscribedSection;
 
         public SectionChestsProxyItem()
         {
-            mSectionRef = new ModelReference<Section>(this);
         }
 
         Sessions.SessionSettings mSubscribedSettings;
@@ -44,18 +43,17 @@ namespace EmoTracker.Data.Items
 
         public Section Section
         {
-            get { return mSectionRef.Target; }
+            get { return mSection; }
             protected set
             {
-                var current = mSectionRef.Target;
-                if (ReferenceEquals(current, value)) return;
+                if (ReferenceEquals(mSection, value)) return;
                 NotifyPropertyChanging();
                 if (mSubscribedSection != null)
                 {
                     mSubscribedSection.PropertyChanged -= Section_PropertyChanged;
                     mSubscribedSection = null;
                 }
-                mSectionRef.Set(value);
+                mSection = value;
                 if (value != null)
                 {
                     value.PropertyChanged += Section_PropertyChanged;

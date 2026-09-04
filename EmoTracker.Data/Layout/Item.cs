@@ -8,22 +8,16 @@ namespace EmoTracker.Data.Layout
 {
     public class Item : LayoutItem
     {
-        ModelReference<ITrackableItem> mDataRef;
-
-        public Item()
-        {
-            mDataRef = new ModelReference<ITrackableItem>(this);
-        }
+        ITrackableItem mData;
 
         public ITrackableItem Data
         {
-            get { return mDataRef.Target; }
+            get { return mData; }
             set
             {
-                var current = mDataRef.Target;
-                if (ReferenceEquals(current, value)) return;
+                if (ReferenceEquals(mData, value)) return;
                 NotifyPropertyChanging();
-                mDataRef.Set(value);
+                mData = value;
                 NotifyPropertyChanged();
             }
         }
@@ -32,7 +26,7 @@ namespace EmoTracker.Data.Layout
         {
             var itemDb = (this.OwnerState as Sessions.TrackerState)?.Items;
             var resolved = itemDb?.FindProvidingItemForCode(data.GetValue<string>("item"));
-            mDataRef.Set(resolved);
+            mData = resolved;
             return true;
         }
     }

@@ -25,14 +25,14 @@ namespace EmoTracker.Data.Layout
             set => SetProperty(ref _orientation, value);
         }
 
-        List<ModelReference<Map>> mMapRefs;
+        List<Map> mMaps;
 
         public IEnumerable<Map> Maps
         {
             get
             {
-                if (mMapRefs != null)
-                    return mMapRefs.Select(r => r.Target).Where(m => m != null);
+                if (mMaps != null)
+                    return mMaps;
 
                 var stateMaps = (this.OwnerState as Sessions.TrackerState)?.Maps;
                 return stateMaps?.Maps ?? Enumerable.Empty<Map>();
@@ -53,13 +53,13 @@ namespace EmoTracker.Data.Layout
                 var maps = (this.OwnerState as Sessions.TrackerState)?.Maps;
                 if (maps != null)
                 {
-                    mMapRefs = new List<ModelReference<Map>>();
+                    mMaps = new List<Map>();
                     foreach (string mapName in mapList)
                     {
                         Map instance = maps.FindMap(mapName);
                         if (instance != null)
                         {
-                            mMapRefs.Add(new ModelReference<Map>(this, instance));
+                            mMaps.Add(instance);
                         }
                     }
                 }

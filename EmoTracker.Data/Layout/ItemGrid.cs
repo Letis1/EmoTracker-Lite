@@ -29,11 +29,5 @@ namespace EmoTracker.Data.Layout
 
             return true;
         }
-
-        public void ResolveRowsAgainstOwnerState()
-        {
-            mItemGrid?.ResolveTargets();
-            NotifyPropertyChanged(nameof(Data));
-        }
     }
 }
