@@ -146,7 +146,7 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
     /// <summary>
     /// Phase 6: the active primary <see cref="TrackerState"/> the UI
     /// is bound to. Null before any pack is loaded; otherwise the
-    /// first state in <see cref="ActivePackageInstance"/>.States.
+    /// <see cref="ActivePackageInstance"/>'s state.
     /// (Phase 6 step 7 establishes one primary; multi-primary support
     /// is a later enhancement.)
     ///
@@ -167,11 +167,7 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
             // initial pack-load, before a tab has been selected.
             if (mPrimaryState != null)
                 return mPrimaryState;
-            var pi = mActivePackageInstance;
-            if (pi == null) return null;
-            foreach (var kvp in pi.States)
-                return kvp.Value;
-            return null;
+            return mActivePackageInstance?.State;
         }
         internal set
         {
@@ -279,10 +275,9 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
 
         InitializePackageManagerViews();
 
-        // Phase 7.1.h: no preallocated PrimaryState. The first
-        // ApplicationModel.ActivatePackage call constructs the initial
-        // PackageInstance against the (pack, variant) being activated
-        // and promotes its DefinitionalState to the primary state.
+        // No preallocated PrimaryState. The first ActivatePackage call
+        // constructs the initial PackageInstance against the (pack,
+        // variant) being activated and publishes its state.
 
         // Install the cross-assembly resolver hooks so EmoTracker.Data
         // and EmoTracker.UI code can reach the currently-active primary
@@ -410,15 +405,6 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         NotifyPropertyChanged("MainWindowTitle");
     }
 
-    public TrackerState LoadNewPack(IGamePackage package, IGamePackageVariant variant)
-    {
-        if (package == null) throw new ArgumentNullException(nameof(package));
-
-        var pi = GetOrCreatePackageInstance(package, variant);
-        string name = package.UniqueID + " #" + (pi.States.Count + 1);
-        return pi.PromoteDefinitionalAsPrimary(name);
-    }
-
     void ClosePackageInstance(PackageInstance pi)
     {
         mPackageInstances.Remove(pi);
@@ -430,39 +416,19 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
     }
 
     /// <summary>
-    /// Remove a state from its <see cref="PackageInstance"/> and, if
-    /// that was the PI's last state, also release the PI itself
-    /// (drop from <see cref="PackageInstances"/> + dispose). Use
-    /// this rather than calling <c>pi.RemoveState</c> directly on
-    /// any code path that's user-driven (close-tab, activate-into-
-    /// existing-tab, workspace-restore swap-out) so the app
-    /// doesn't accumulate empty PIs after every interaction.
-    ///
-    /// <para>
-    /// Returns true iff a state was actually removed.
-    /// </para>
+    /// Disposes <paramref name="state"/> along with the
+    /// <see cref="PackageInstance"/> that owns it, if any.
     /// </summary>
-    public bool RemoveStateFromPackage(TrackerState state)
+    public void CloseState(TrackerState state)
     {
-        if (state == null) return false;
+        if (state == null) return;
         var pi = state.PackageInstance;
         if (pi == null)
         {
             state.Dispose();
-            return true;
+            return;
         }
-
-        bool removed = pi.RemoveState(state.Id);
-        // If this was the last state on the PI, the PI no longer
-        // has any user-facing tabs and there's no reason to keep
-        // its catalogs / Lua interpreters / image caches around.
-        // ClosePackageInstance handles the active-instance pointer
-        // shuffle if `pi` happens to be the currently-active one.
-        if (removed && pi.States.Count == 0)
-        {
-            ClosePackageInstance(pi);
-        }
-        return removed;
+        ClosePackageInstance(pi);
     }
 
     /// <summary>
@@ -1123,11 +1089,11 @@ Failed to save workspace to ```{0}```.
 
         var pi = GetOrCreatePackageInstance(package, variant);
         string name = !string.IsNullOrWhiteSpace(stateName) ? stateName : package.UniqueID;
-        var primary = pi.PromoteDefinitionalAsPrimary(name);
+        var primary = pi.Publish(name);
 
         if (!primary.LoadProgressFromJObject(stateData))
         {
-            try { RemoveStateFromPackage(primary); }
+            try { CloseState(primary); }
             catch { /* defensive */ }
             return null;
         }
@@ -1153,19 +1119,18 @@ Failed to save workspace to ```{0}```.
                 ServicesFor(target)?.LoadNotes(root["tracker_notes"]);
             }))
         {
-            // If LoadProgress swapped to a new PI, transfer the state so
-            // the old PI can be cleanly disposed (freeing its image caches,
-            // definitional state, and Lua interpreter — ~600 MB for large packs).
+            // LoadProgress swaps to a new PackageInstance for the save's
+            // pack, releasing the state from the old one. Dispose the old
+            // one so its image caches and Lua interpreter go with it —
+            // ~600 MB for large packs.
             var newPi = target.PackageInstance;
             if (!ReferenceEquals(oldPi, newPi))
             {
-                oldPi?.MigrateStateTo(target, newPi);
                 mPackageInstances.Add(newPi);
                 if (ReferenceEquals(mActivePackageInstance, oldPi))
                     ActivePackageInstance = newPi;
                 mPackageInstances.Remove(oldPi);
-                if (oldPi != null && oldPi.States.Count == 0)
-                    oldPi.Dispose();
+                oldPi?.Dispose();
             }
 
             AcquireLayouts();
@@ -1269,9 +1234,8 @@ Failed to save workspace to ```{0}```.
     /// <paramref name="variant"/>): finds an existing
     /// <see cref="PackageInstance"/> for the (pack, variant) pair or
     /// constructs a fresh one (running <see cref="PackageLoader.LoadInto"/>
-    /// against its <see cref="PackageInstance.DefinitionalState"/>),
-    /// then promotes the definitional state to the primary
-    /// <see cref="TrackerState"/> and adds it to the active window.
+    /// against its state), then publishes that state and makes it
+    /// primary.
     /// </summary>
     public void ActivatePackage(IGamePackage package, IGamePackageVariant variant = null)
     {
@@ -1292,20 +1256,16 @@ Failed to save workspace to ```{0}```.
         ApplicationSettings.Instance.LastActivePackageVariant = variant?.UniqueID;
         PackageManager.Instance.RefreshActiveState();
 
-        string stateName = package.UniqueID + " #" + (pi.States.Count + 1);
-        var primary = pi.PromoteDefinitionalAsPrimary(stateName);
+        var primary = pi.Publish(package.UniqueID);
 
         ActivePackageInstance = pi;
 
         var oldState = mPrimaryState;
         PrimaryState = primary;
-        if (oldState != null)
-        {
-            if (oldState.PackageInstance != null)
-                RemoveStateFromPackage(oldState);
-            else
-                oldState.Dispose();
-        }
+        // Re-activating the pack that is already open hands back the same
+        // state; tearing it down here would dispose the live one.
+        if (oldState != null && !ReferenceEquals(oldState, primary))
+            CloseState(oldState);
 
         NotifyPropertyChanged(nameof(PrimaryState));
 
@@ -1320,7 +1280,7 @@ Failed to save workspace to ```{0}```.
     /// Finds the existing <see cref="PackageInstance"/> matching
     /// <paramref name="package"/> / <paramref name="variant"/>, or
     /// constructs a new one and runs <see cref="PackageLoader.LoadInto"/>
-    /// against its <see cref="PackageInstance.DefinitionalState"/>.
+    /// against its state.
     /// </summary>
     public PackageInstance GetOrCreatePackageInstance(IGamePackage package, IGamePackageVariant variant)
     {
@@ -1333,16 +1293,14 @@ Failed to save workspace to ```{0}```.
 
         var pi = new PackageInstance(package, variant);
 
-        // Phase 7.1.h: register the PI BEFORE the load so the
-        // PackageInstanceForPackageResolver can find it during pack
-        // parse — ImageReference factory methods stamp the PI back-ref
-        // by walking this collection.
+        // Register BEFORE the load so PackageInstanceForPackageResolver
+        // can find it during pack parse — ImageReference factory methods
+        // stamp the back-reference by walking this collection.
         mPackageInstances.Add(pi);
 
-        // Load the pack into the PI's DefinitionalState. This is the
-        // single canonical pack-load per (pack, variant) pair —
-        // subsequent activations promote from here rather than re-loading.
-        PackageLoader.LoadInto(pi.DefinitionalState, package, variant);
+        // The single canonical pack-load per (pack, variant) pair;
+        // subsequent activations publish from here rather than reloading.
+        PackageLoader.LoadInto(pi.State, package, variant);
 
         return pi;
     }
@@ -1444,15 +1402,12 @@ Failed to save workspace to ```{0}```.
     }
     private void OnPackageLoadCompleteHandler(object sender, PackageLoader.PackageLoadEventArgs e)
     {
-        // Phase 7.1.h: when the load target is a PackageInstance's
-        // DefinitionalState, no primary state exists yet — the caller
-        // (ApplicationModel.ActivatePackage) is responsible for promoting
-        // it to a primary state and then driving FirePackageLoadedFanout.
-        // Skip the app-level fan-out here in that case so extensions
-        // (VoiceRecognition / AutoTracker / NoteTaking) and AcquireLayouts
-        // don't see a null PrimaryState.
+        // An unpublished state has no services attached and isn't primary
+        // yet — ActivatePackage publishes it and drives the fan-out itself.
+        // Firing here would let extensions and AcquireLayouts see a null
+        // PrimaryState.
         var target = e.Target;
-        if (target != null && ReferenceEquals(target, target.PackageInstance?.DefinitionalState))
+        if (target?.PackageInstance != null && !target.PackageInstance.IsPublished)
             return;
 
         FirePackageLoadedFanout(target);
@@ -1464,8 +1419,7 @@ Failed to save workspace to ```{0}```.
     /// restore, app-level <see cref="PackageLoadComplete"/> event.
     /// Invoked by <see cref="OnPackageLoadCompleteHandler"/> for
     /// primary-state loads (Reload / LoadProgress) and explicitly by
-    /// <see cref="ActivatePackage"/> after the definitional-state load
-    /// + promotion has produced the new primary.
+    /// <see cref="ActivatePackage"/> once the load has been published.
     ///
     /// <para>
     /// <paramref name="loadedState"/> is the state whose pack was just

@@ -812,12 +812,8 @@ namespace EmoTracker.UI
                     Padding = new Thickness(10, 6, 10, 2),
                 });
 
-                foreach (var kvp in pi.States)
-                {
-                    var state = kvp.Value;
-                    if (state == null) continue;
-                    entries.Add(BuildStatePickerEntry(state, popup));
-                }
+                if (pi.State != null)
+                    entries.Add(BuildStatePickerEntry(pi.State, popup));
             }
             items.ItemsSource = entries;
 

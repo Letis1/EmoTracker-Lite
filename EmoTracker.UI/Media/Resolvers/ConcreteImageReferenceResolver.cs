@@ -27,10 +27,10 @@ namespace EmoTracker.UI.Media.Resolvers
 
             if (concreteRef.URI.Scheme.Equals("gamepackage", StringComparison.OrdinalIgnoreCase))
             {
-                // Phase 7.1.h: pack data is owned by the ImageReference's
+                // Pack data is owned by the ImageReference's
                 // PackageInstance — use it directly instead of asking the
-                // active session, so loads against a PI's DefinitionalState
-                // (before any of its primary states exist) resolve correctly.
+                // active session, so images resolve during pack load,
+                // before the state is published.
                 var pi = concreteRef.PackageInstance;
                 var pkg = pi?.GamePackage;
                 if (pkg == null)

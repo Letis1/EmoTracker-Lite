@@ -3,30 +3,23 @@ namespace EmoTracker.Data.Sessions
     /// <summary>
     /// Install a single observer to receive notifications about
     /// <see cref="PackageInstance"/> + <see cref="TrackerState"/>
-    /// lifecycle events. Used by <c>EmoTracker.Extensions.ExtensionManager</c>
-    /// (in the EmoTracker app project) to register / unregister scoped
-    /// extension instances over the EmoTracker → EmoTracker.Data project
-    /// boundary, since EmoTracker.Data can't reference EmoTracker
-    /// directly.
+    /// lifecycle events. Used by <c>EmoTracker.ApplicationModel</c> to
+    /// attach and detach per-state services over the EmoTracker →
+    /// EmoTracker.Data project boundary, since EmoTracker.Data can't
+    /// reference EmoTracker directly.
     ///
     /// <para>
-    /// The observer is installed once at app startup
-    /// (<c>App.axaml.cs</c>) via <see cref="StateLifecycle.Observer"/>.
-    /// EmoTracker.Data's <see cref="PackageInstance"/> +
+    /// The observer is installed once, as ApplicationModel starts its
+    /// services. EmoTracker.Data's <see cref="PackageInstance"/> +
     /// <see cref="TrackerState"/> consult the slot at lifecycle
-    /// transitions. New extension scopes that are not relevant to a
-    /// particular observer can be left to the no-op default
-    /// implementations.
+    /// transitions.
     /// </para>
     /// </summary>
     public interface IStateLifecycleObserver
     {
         /// <summary>
-        /// Called after <paramref name="state"/> has been added to its
-        /// owning <see cref="PackageInstance.States"/> dictionary.
-        /// Implementations typically allocate per-state
-        /// (<c>ITrackerExtension</c>) instances and call their
-        /// <c>OnAttachedToState</c> hook.
+        /// Called once <paramref name="state"/> has been loaded and
+        /// published by its owning <see cref="PackageInstance"/>.
         /// </summary>
         void OnStateRegistered(TrackerState state);
 

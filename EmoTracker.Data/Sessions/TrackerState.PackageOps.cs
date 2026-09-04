@@ -127,9 +127,9 @@ namespace EmoTracker.Data.Sessions
                 }
 
                 // Swap in a new PackageInstance for the new (pack, variant)
-                // identity. The old PackageInstance is left to its existing
-                // owner (typically ApplicationModel).
-                PackageInstance = new PackageInstance(package, variant);
+                // identity. The old one is left to its existing owner
+                // (typically ApplicationModel) to dispose.
+                PackageInstance.Adopt(this, package, variant);
 
                 PackageManager.Instance.RefreshActiveState();
                 NotifyPropertyChanged(nameof(ActiveVariantUID));
@@ -151,7 +151,7 @@ namespace EmoTracker.Data.Sessions
         /// </summary>
         public void UpdatePackageInfoWithoutReload(IGamePackage package, IGamePackageVariant variant)
         {
-            PackageInstance = new PackageInstance(package, variant);
+            PackageInstance.Adopt(this, package, variant);
             NotifyPropertyChanged(nameof(ActiveVariantUID));
         }
 
@@ -261,10 +261,10 @@ An error occurred while saving. This may be due to anti-virus/malware software p
                         return false;
 
                     // Swap to a fresh PackageInstance for the save's
-                    // (pack, variant), then drive the load. The PI's own
-                    // ActiveVariant carries the per-tab variant identity;
-                    // no global slot needs to be set.
-                    PackageInstance = new PackageInstance(package, packageVariant);
+                    // (pack, variant), then drive the load. The instance's
+                    // own ActiveVariant carries the variant identity; no
+                    // global slot needs to be set.
+                    PackageInstance.Adopt(this, package, packageVariant);
                     PackageLoader.LoadInto(this, package, packageVariant, suspendPackReadyEvent: true);
 
                     if (!Items.Load(root)) return false;

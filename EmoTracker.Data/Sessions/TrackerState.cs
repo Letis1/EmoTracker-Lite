@@ -69,8 +69,7 @@ namespace EmoTracker.Data.Sessions
 
         /// <summary>
         /// The <see cref="Sessions.PackageInstance"/> this state belongs
-        /// to. Stamped by <see cref="PackageInstance.CreateState"/> /
-        /// <see cref="PackageInstance.AdoptAsPrimary"/>. Pack metadata
+        /// to. Stamped by the PackageInstance constructor. Pack metadata
         /// (<see cref="Sessions.PackageInstance.GamePackage"/> /
         /// <see cref="Sessions.PackageInstance.ActiveVariant"/>) is read
         /// through this back-reference rather than mirrored on the state
@@ -290,8 +289,8 @@ namespace EmoTracker.Data.Sessions
 
         /// <summary>
         /// Tear-down: disposes the per-state script manager and clears
-        /// the resolver. Called by <c>PackageInstance.RemoveState</c>
-        /// (step 3) and by application shutdown.
+        /// the resolver. Called by <c>PackageInstance.Dispose</c> and by
+        /// application shutdown.
         ///
         /// <para>
         /// <b>Known gap (step 5 audit):</b> the catalogs (Items, Locations,
