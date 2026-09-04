@@ -35,7 +35,7 @@ namespace EmoTracker.Extensions.Twitch
         Connected
     }
 
-    public class TwitchExtension : ObservableObject, IApplicationExtension
+    public class TwitchExtension : ObservableObject, IExtension
    {
         enum DisconnectReason
         {

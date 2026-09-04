@@ -32,7 +32,7 @@ namespace EmoTracker.Extensions.VoiceRecognition
         public override string ToString() => IsDefault ? $"{Name} (Default)" : Name;
     }
 
-    public class VoiceRecognitionExtension : ObservableObject, IApplicationExtension
+    public class VoiceRecognitionExtension : ObservableObject, IExtension
     {
         // Phase 6 step 11: helpers resolving the active catalogs through
         // the primary state, with singleton fallback for the pre-pack-load
@@ -803,7 +803,7 @@ namespace EmoTracker.Extensions.VoiceRecognition
                     ApplicationSettings.Instance.DisplayAllLocations = enable;
                     break;
                 case "chat hud":
-                    var twitch = ExtensionManager.Instance.FindApplicationExtension<Twitch.TwitchExtension>();
+                    var twitch = ApplicationModel.Instance.TwitchChat;
                     if (twitch != null)
                     {
                         if (enable && twitch.ConnectCommand.CanExecute(null)) twitch.ConnectCommand.Execute(null);

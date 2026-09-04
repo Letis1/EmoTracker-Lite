@@ -398,7 +398,11 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         //  TrackerStates are created during pack load.
         StateLifecycle.Observer = ExtensionManager.Instance;
         ExtensionManager.CreateInstance();
-        ExtensionManager.Instance.Start(this);
+
+        LuaDebugger = new Extensions.LuaDebugger.LuaDebuggerExtension();
+        TwitchChat = new Extensions.Twitch.TwitchExtension();
+        VoiceControl = new Extensions.VoiceRecognition.VoiceRecognitionExtension();
+        StartApplicationServices();
 
         //Open up the last active package if set and installed
         bool success;
@@ -887,6 +891,29 @@ Failed to create the default save directory at ```{0}```. Make sure you have ava
 
     // Phase 7.10: exposed to BundleService for per-state save round-trips.
     // (Pre-Phase-7 was private; visibility widened, signature unchanged.)
+    /// <summary>
+    /// Application-lifetime services. Constructed and started here rather
+    /// than discovered, so startup reads as a list of what the app does.
+    /// </summary>
+    public Extensions.LuaDebugger.LuaDebuggerExtension LuaDebugger { get; private set; }
+    public Extensions.Twitch.TwitchExtension TwitchChat { get; private set; }
+    public Extensions.VoiceRecognition.VoiceRecognitionExtension VoiceControl { get; private set; }
+
+    void StartApplicationServices()
+    {
+        // A service that fails to start must not strand the ones after it.
+        try { VoiceControl.Start(this); } catch (Exception e) { Log.Warn("Voice control failed to start: {0}", e); }
+        try { LuaDebugger.Start(this); } catch (Exception e) { Log.Warn("Lua debugger failed to start: {0}", e); }
+        try { TwitchChat.Start(this); } catch (Exception e) { Log.Warn("Twitch chat failed to start: {0}", e); }
+    }
+
+    public void StopApplicationServices()
+    {
+        try { TwitchChat?.Stop(); } catch (Exception e) { Log.Warn("Twitch chat failed to stop: {0}", e); }
+        try { LuaDebugger?.Stop(); } catch (Exception e) { Log.Warn("Lua debugger failed to stop: {0}", e); }
+        try { VoiceControl?.Stop(); } catch (Exception e) { Log.Warn("Voice control failed to stop: {0}", e); }
+    }
+
     public bool SaveProgress(string path)
     {
         if (!CanSave(null))
@@ -902,25 +929,6 @@ Failed to create the default save directory at ```{0}```. Make sure you have ava
                 root["main_window_width"] = WindowService.Instance.MainWindowWidth;
                 root["main_window_height"] = WindowService.Instance.MainWindowHeight;
 
-                JObject extensionData = new JObject();
-                bool bAddedAny = false;
-
-                // Persist app-wide extension state (the per-window /
-                // per-package / per-tracker scopes have lifecycle tied
-                // to their owners and don't roundtrip through this
-                // primary-state save).
-                foreach (var extension in ExtensionManager.Instance.ApplicationExtensions)
-                {
-                    JToken data = extension.SerializeToJson();
-                    if (data != null)
-                    {
-                        extensionData[extension.UID] = data;
-                        bAddedAny = true;
-                    }
-                }
-
-                if (bAddedAny)
-                    root["extensions"] = extensionData;
 
                 // Tracker-scoped state belongs to the state being saved.
                 // Written unconditionally so a save with no notes still
@@ -1158,17 +1166,6 @@ Failed to save workspace to ```{0}```.
             {
                 WindowService.Instance.MainWindowWidth = root.GetValue<double>("main_window_width", WindowService.Instance.MainWindowWidth);
                 WindowService.Instance.MainWindowHeight = root.GetValue<double>("main_window_height", WindowService.Instance.MainWindowHeight);
-
-                JObject extensionData = root.GetValue<JObject>("extensions");
-                if (extensionData != null)
-                {
-                    foreach (JProperty property in extensionData.Properties())
-                    {
-                        var ext = ExtensionManager.Instance.FindApplicationExtensionByUID(property.Name);
-                        if (ext != null)
-                            ext.DeserializeFromJson(property.Value);
-                    }
-                }
 
                 // Driven by the live extension list, not the saved keys: an
                 // extension missing from the file must be reset, not left

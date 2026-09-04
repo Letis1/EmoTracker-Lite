@@ -58,7 +58,7 @@ namespace EmoTracker
                         UpdateService.Instance.Dispose();
 
                         if (e.ApplicationExitCode == 0)
-                            Extensions.ExtensionManager.Instance.OnApplicationClosing();
+                            ApplicationModel.Instance.StopApplicationServices();
                     }
                     catch { }
                     finally

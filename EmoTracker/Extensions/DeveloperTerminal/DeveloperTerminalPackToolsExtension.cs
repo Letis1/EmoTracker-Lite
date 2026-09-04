@@ -295,7 +295,12 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             }
 
             state.Scripts.Output("Application:");
-            DumpScope("application", mgr.ApplicationExtensions);
+            DumpScope("application", new IExtension[]
+            {
+                ApplicationModel.Instance.VoiceControl,
+                ApplicationModel.Instance.LuaDebugger,
+                ApplicationModel.Instance.TwitchChat,
+            });
             state.Scripts.Output("Window (active):");
             DumpScope("window", mgr.GetWindowExtensions(win));
             state.Scripts.Output("Tracker (state):");

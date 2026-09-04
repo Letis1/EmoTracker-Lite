@@ -6,8 +6,8 @@ namespace EmoTracker.Extensions
 {
     /// <summary>
     /// Thin facade onto <see cref="ApplicationModel"/> exposing the
-    /// surfaces an <see cref="IApplicationExtension"/> needs to operate
-    /// without taking a hard dependency on the concrete app-model type.
+    /// surfaces the application services need to operate without taking
+    /// a hard dependency on the concrete app-model type.
     /// Implements <see cref="INotifyPropertyChanged"/> so extensions can
     /// subscribe to high-level changes (active window, package list,
     /// etc.).

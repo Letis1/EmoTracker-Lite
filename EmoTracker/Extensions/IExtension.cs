@@ -3,8 +3,8 @@ namespace EmoTracker.Extensions
     /// <summary>
     /// Marker base for all extension types. Provides identity + ordering
     /// metadata; lifecycle / status-surface members live on the
-    /// scoped sub-interfaces (<see cref="IApplicationExtension"/>,
-    /// <see cref="IWindowExtension"/>, <see cref="ITrackerExtension"/>).
+    /// scoped sub-interfaces (<see cref="IWindowExtension"/>,
+    /// <see cref="ITrackerExtension"/>).
     ///
     /// <para>
     /// The <see cref="ExtensionManager"/> aggregates instances of all

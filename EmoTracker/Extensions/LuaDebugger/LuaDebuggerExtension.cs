@@ -21,7 +21,7 @@ namespace EmoTracker.Extensions.LuaDebugger
     /// each TrackerState's interpreter.
     /// </para>
     /// </summary>
-    public class LuaDebuggerExtension : ObservableObject, IApplicationExtension
+    public class LuaDebuggerExtension : ObservableObject, IExtension
     {
         const int DefaultPort = 27126;
 

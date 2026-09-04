@@ -11,8 +11,6 @@ namespace EmoTracker.Extensions
     /// <summary>
     /// Owns the extension scopes:
     /// <list type="bullet">
-    ///   <item><b>Application</b> — singletons, one per <see cref="IApplicationExtension"/>
-    ///         type, allocated at construction.</item>
     ///   <item><b>Window</b> — one per (<see cref="WindowContext"/>,
     ///         <see cref="IWindowExtension"/> type) pair, allocated when a
     ///         window is registered.</item>
@@ -28,13 +26,6 @@ namespace EmoTracker.Extensions
     /// </summary>
     public sealed class ExtensionManager : ObservableSingleton<ExtensionManager>, IStateLifecycleObserver
     {
-        // ------------------------------------------------------------------
-        //  Application scope
-        // ------------------------------------------------------------------
-
-        readonly List<IApplicationExtension> mApplicationExtensions = new List<IApplicationExtension>();
-        public IReadOnlyList<IApplicationExtension> ApplicationExtensions => mApplicationExtensions;
-
         // ------------------------------------------------------------------
         //  Window scope
         // ------------------------------------------------------------------
@@ -97,25 +88,6 @@ namespace EmoTracker.Extensions
         }
 
         // ------------------------------------------------------------------
-        //  Application-extension lookups (typed + by-uid)
-        // ------------------------------------------------------------------
-
-        public T FindApplicationExtension<T>() where T : class, IApplicationExtension
-        {
-            foreach (var ext in mApplicationExtensions)
-                if (ext is T typed) return typed;
-            return null;
-        }
-
-        public IApplicationExtension FindApplicationExtensionByUID(string uid)
-        {
-            foreach (var ext in mApplicationExtensions)
-                if (ext.UID.Equals(uid, StringComparison.OrdinalIgnoreCase))
-                    return ext;
-            return null;
-        }
-
-        // ------------------------------------------------------------------
         //  Aggregated active-extensions for status bar
         // ------------------------------------------------------------------
 
@@ -129,10 +101,6 @@ namespace EmoTracker.Extensions
         public IReadOnlyList<IExtension> GetActiveExtensionsFor(WindowContext window)
         {
             var result = new List<IExtension>();
-
-            // App scope: shown in every window.
-            result.AddRange(mApplicationExtensions
-                .OrderBy(e => e.Priority).Cast<IExtension>());
 
             // Window scope: this window's instances.
             if (window != null && mWindowExtensions.TryGetValue(window, out var winExts))
@@ -150,15 +118,8 @@ namespace EmoTracker.Extensions
         //  Registration + construction
         // ==================================================================
 
-        // The full extension set. Each list is ordered arbitrarily; the
-        // scopes sort by Priority once instances exist.
-        static readonly Type[] sApplicationExtensionTypes =
-        {
-            typeof(LuaDebugger.LuaDebuggerExtension),
-            typeof(Twitch.TwitchExtension),
-            typeof(VoiceRecognition.VoiceRecognitionExtension),
-        };
-
+        // The scopes ExtensionManager still owns. Application services are
+        // constructed by ApplicationModel instead.
         static readonly Type[] sWindowExtensionTypes =
         {
             typeof(NDI.NDIExtension),
@@ -180,38 +141,9 @@ namespace EmoTracker.Extensions
 
         public ExtensionManager()
         {
-            // Application scope is the only one instantiated eagerly; the
-            // others allocate per window / per state.
-            foreach (var t in sApplicationExtensionTypes)
-            {
-                if (Construct<IApplicationExtension>(t) is IApplicationExtension inst)
-                    mApplicationExtensions.Add(inst);
-            }
-            mApplicationExtensions.Sort((a, b) => a.Priority.CompareTo(b.Priority));
-
             mWindowExtensionTypes.AddRange(sWindowExtensionTypes);
             mTrackerExtensionTypes.AddRange(sTrackerExtensionTypes);
             mTerminalExtensionTypes.AddRange(sTerminalExtensionTypes);
-        }
-
-        // ==================================================================
-        //  Application-scope lifecycle
-        // ==================================================================
-
-        public void Start(IApplicationContext app)
-        {
-            foreach (var ext in mApplicationExtensions)
-            {
-                try { ext.Start(app); } catch { }
-            }
-        }
-
-        public void OnApplicationClosing()
-        {
-            foreach (var ext in mApplicationExtensions)
-            {
-                try { ext.Stop(); } catch { }
-            }
         }
 
         // ==================================================================

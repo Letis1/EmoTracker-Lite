@@ -44,8 +44,23 @@ namespace EmoTracker
         public void RefreshBroadcastLayout()
             => NotifyPropertyChanged(nameof(BroadcastLayout));
 
+        // Application services first, in Priority order, then the scopes
+        // ExtensionManager still owns.
         public System.Collections.Generic.IReadOnlyList<EmoTracker.Extensions.IExtension> ActiveExtensions
-            => EmoTracker.Extensions.ExtensionManager.Instance.GetActiveExtensionsFor(this);
+        {
+            get
+            {
+                var app = ApplicationModel.Instance;
+                var result = new System.Collections.Generic.List<EmoTracker.Extensions.IExtension>
+                {
+                    app.VoiceControl,
+                    app.LuaDebugger,
+                    app.TwitchChat,
+                };
+                result.AddRange(EmoTracker.Extensions.ExtensionManager.Instance.GetActiveExtensionsFor(this));
+                return result;
+            }
+        }
 
         public PackageInstance ActivePackageInstance
         {
