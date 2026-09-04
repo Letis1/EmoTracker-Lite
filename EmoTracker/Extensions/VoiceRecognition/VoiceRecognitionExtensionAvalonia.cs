@@ -117,15 +117,8 @@ namespace EmoTracker.Extensions.VoiceRecognition
             private set => SetProperty(ref _audioLibrariesAvailable, value);
         }
 
-        // Return a control only when the user has enabled voice control
-        // in settings — otherwise return null so the status-bar slot
-        // collapses entirely (the indicator's own IsVisible binding
-        // would still leave the wrapper ContentControl consuming
-        // WrapPanel width).
         public object StatusBarControl
-            => Data.ApplicationSettings.Instance.EnableVoiceControl
-                ? new VoiceRecognitionStatusIndicator { DataContext = this }
-                : null;
+            => new VoiceRecognitionStatusIndicator { DataContext = this };
 
         public VoiceRecognitionExtension()
         {
@@ -148,21 +141,11 @@ namespace EmoTracker.Extensions.VoiceRecognition
             // map currently snapshots the primary state's items/locations
             // (single-state command routing — see BuildCommandMapAsync).
             EmoTracker.Data.Sessions.PackageLoader.OnPackageLoadComplete += OnAnyPackageLoadComplete;
-            // Settings.EnableVoiceControl gates whether StatusBarControl
-            // returns a control or null — listen so the indicator slot
-            // appears / disappears when the user toggles the setting.
-            Data.ApplicationSettings.Instance.PropertyChanged += OnSettingsPropertyChanged;
         }
         public void Stop()
         {
             EmoTracker.Data.Sessions.PackageLoader.OnPackageLoadComplete -= OnAnyPackageLoadComplete;
-            Data.ApplicationSettings.Instance.PropertyChanged -= OnSettingsPropertyChanged;
             Active = false;
-        }
-        void OnSettingsPropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
-        {
-            if (e.PropertyName == nameof(Data.ApplicationSettings.EnableVoiceControl))
-                NotifyPropertyChanged(nameof(StatusBarControl));
         }
         void OnAnyPackageLoadComplete(object sender, EmoTracker.Data.Sessions.PackageLoader.PackageLoadEventArgs e)
         {

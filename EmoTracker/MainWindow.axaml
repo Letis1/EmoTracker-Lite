@@ -163,17 +163,6 @@
                                 <Separator />
                                 <MenuItem Header="Reload" Command="{Binding RefreshCommand, Source={x:Static local:ApplicationModel.Instance}}" InputGesture="F5" />
                             </MenuItem>
-                            <MenuItem Header="Extensions">
-                                <MenuItem Header="Voice Control"
-                                          ToggleType="CheckBox"
-                                          IsChecked="{Binding EnableVoiceControl, Mode=TwoWay, Source={x:Static data:ApplicationSettings.Instance}}" />
-                                <MenuItem Header="Note Taking"
-                                          ToggleType="CheckBox"
-                                          IsChecked="{Binding EnableNoteTaking, Mode=TwoWay, Source={x:Static data:ApplicationSettings.Instance}}" />
-                                <MenuItem Header="Variant Switcher"
-                                          ToggleType="CheckBox"
-                                          IsChecked="{Binding EnableVariantSwitcher, Mode=TwoWay, Source={x:Static data:ApplicationSettings.Instance}}" />
-                            </MenuItem>
                             <Separator />
                             <MenuItem Header="Assistance">
                                 <MenuItem Header="Package Documentation" Command="{Binding OpenPackageDocumentationCommand, Source={x:Static local:ApplicationModel.Instance}}" InputGesture="F1" />

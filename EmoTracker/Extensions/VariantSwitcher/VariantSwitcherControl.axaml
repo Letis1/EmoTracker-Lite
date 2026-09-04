@@ -3,9 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             xmlns:data="clr-namespace:EmoTracker.Data;assembly=EmoTracker.Data"
-             mc:Ignorable="d"
-             IsVisible="{Binding EnableVariantSwitcher, Source={x:Static data:ApplicationSettings.Instance}}">
+             mc:Ignorable="d">
     <Grid Name="RootGrid"
           ToolTip.Tip="Click to switch variants for the current pack"
           Background="Transparent"
