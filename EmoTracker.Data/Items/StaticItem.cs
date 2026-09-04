@@ -1,5 +1,4 @@
 using EmoTracker.Core;
-using EmoTracker.Core.DataModel;
 using EmoTracker.Data.JSON;
 using EmoTracker.Data.Media;
 using Newtonsoft.Json.Linq;
@@ -16,7 +15,7 @@ namespace EmoTracker.Data.Items
             Capturable = false;
         }
 
-        public StaticItem(EmoTracker.Core.DataModel.ITrackerStateContext state)
+        public StaticItem(EmoTracker.Data.ITrackerStateContext state)
         {
             Capturable = false;
             OwnerState = state;

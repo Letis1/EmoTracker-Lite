@@ -125,7 +125,7 @@ namespace EmoTracker.UI
             public void Execute(object? parameter)
             {
                 ITrackableItem? item = parameter as ITrackableItem;
-                var ownerState = (item as Core.DataModel.ModelTypeBase)?.OwnerState as EmoTracker.Data.Sessions.TrackerState;
+                var ownerState = (item as EmoTracker.Data.ModelTypeBase)?.OwnerState as EmoTracker.Data.Sessions.TrackerState;
                 using (new LocationDatabase.SuspendRefreshScope(ownerState?.Locations))
                 {
                     if (item != null)
@@ -164,7 +164,7 @@ namespace EmoTracker.UI
             public void Execute(object? parameter)
             {
                 ITrackableItem? item = parameter as ITrackableItem;
-                var ownerState = (item as Core.DataModel.ModelTypeBase)?.OwnerState as EmoTracker.Data.Sessions.TrackerState;
+                var ownerState = (item as EmoTracker.Data.ModelTypeBase)?.OwnerState as EmoTracker.Data.Sessions.TrackerState;
                 using (new LocationDatabase.SuspendRefreshScope(ownerState?.Locations))
                 {
                     if (item != null)

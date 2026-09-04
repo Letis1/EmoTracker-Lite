@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using EmoTracker.Core;
-using EmoTracker.Core.DataModel;
 using EmoTracker.Data.JSON;
 using EmoTracker.Data.Locations;
 using Newtonsoft.Json.Linq;

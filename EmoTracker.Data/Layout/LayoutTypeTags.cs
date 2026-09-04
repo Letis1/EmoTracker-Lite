@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using EmoTracker.Core.DataModel;
 
 namespace EmoTracker.Data.Layout
 {

@@ -245,7 +245,7 @@ namespace EmoTracker.UI
 
         void Invoke(ITrackableItem item, bool left)
         {
-            var ownerState = (item as EmoTracker.Core.DataModel.ModelTypeBase)?.OwnerState
+            var ownerState = (item as EmoTracker.Data.ModelTypeBase)?.OwnerState
                              as EmoTracker.Data.Sessions.TrackerState;
             using (new LocationDatabase.SuspendRefreshScope(ownerState?.Locations))
             {

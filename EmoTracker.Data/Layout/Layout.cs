@@ -1,5 +1,4 @@
 using EmoTracker.Core;
-using EmoTracker.Core.DataModel;
 using EmoTracker.Data;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;

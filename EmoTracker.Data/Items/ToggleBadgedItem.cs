@@ -1,5 +1,4 @@
 using EmoTracker.Core;
-using EmoTracker.Core.DataModel;
 using EmoTracker.Data.JSON;
 using EmoTracker.Data.Media;
 using Newtonsoft.Json.Linq;
@@ -20,7 +19,7 @@ namespace EmoTracker.Data.Items
         {
         }
 
-        public ToggleBadgedItem(global::EmoTracker.Core.DataModel.ITrackerStateContext state)
+        public ToggleBadgedItem(global::EmoTracker.Data.ITrackerStateContext state)
         {
             OwnerState = state;
         }

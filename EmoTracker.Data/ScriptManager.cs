@@ -1,5 +1,4 @@
 ﻿using EmoTracker.Core;
-using EmoTracker.Core.DataModel;
 using EmoTracker.Data.Locations;
 using EmoTracker.Data.Media;
 using EmoTracker.Data.Scripting;
@@ -1076,24 +1075,6 @@ end
         }
 
         bool mbInPostLogicUpdate = false;
-
-        public enum StandardCallback
-        {
-            AccessibilityUpdating,
-            AccessibilityUpdated,
-            StartLoadingSaveFile,
-            FinishLoadingSaveFile,
-            PackReady,
-            AutoTrackerStarted,
-            AutoTrackerStopped,
-            LocationUpdating,
-            LocationUpdated
-        }
-
-        void IScriptManager.InvokeStandardCallback(EmoTracker.Core.DataModel.StandardCallback callback, params object[] args)
-        {
-            InvokeStandardCallback((StandardCallback)callback, args);
-        }
 
         int mCoalesceLocationCallbacks;
         object mPendingLocationSection;

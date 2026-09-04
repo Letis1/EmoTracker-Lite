@@ -1,5 +1,5 @@
 using EmoTracker.Core;
-using EmoTracker.Core.DataModel;
+using EmoTracker.Data;
 using EmoTracker.Core.Services;
 using EmoTracker.Data;
 using EmoTracker.Data.AutoTracking;
@@ -336,7 +336,7 @@ namespace EmoTracker.Extensions.AutoTracker
             ActiveProvider = null;
 
             if (bWasActive && mState != null)
-                ((IScriptManager)mState.Scripts).InvokeStandardCallback(StandardCallback.AutoTrackerStopped);
+                mState.Scripts.InvokeStandardCallback(StandardCallback.AutoTrackerStopped);
         }
 
         private bool CanStartAutoTracking(object obj = null)
@@ -360,7 +360,7 @@ namespace EmoTracker.Extensions.AutoTracker
                         await SelectedProvider.ConnectAsync();
                         ActiveProvider = SelectedProvider;
                         if (mState != null)
-                            ((IScriptManager)mState.Scripts).InvokeStandardCallback(StandardCallback.AutoTrackerStarted);
+                            mState.Scripts.InvokeStandardCallback(StandardCallback.AutoTrackerStarted);
                     }
                     catch
                     {

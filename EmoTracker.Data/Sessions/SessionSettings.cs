@@ -1,4 +1,3 @@
-using EmoTracker.Core.DataModel;
 
 namespace EmoTracker.Data.Sessions
 {

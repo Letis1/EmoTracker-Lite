@@ -1,5 +1,4 @@
 using EmoTracker.Core;
-using EmoTracker.Core.DataModel;
 using EmoTracker.Data.Media;
 using System;
 using System.Collections.Generic;
@@ -39,7 +38,7 @@ namespace EmoTracker.Data.Locations
             WireScriptManagerCallbacks();
         }
 
-        public Section(EmoTracker.Core.DataModel.ITrackerStateContext state)
+        public Section(EmoTracker.Data.ITrackerStateContext state)
         {
             WireScriptManagerCallbacks();
             OwnerState = state;

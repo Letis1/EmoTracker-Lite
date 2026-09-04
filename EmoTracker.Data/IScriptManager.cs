@@ -1,4 +1,4 @@
-namespace EmoTracker.Core.DataModel
+namespace EmoTracker.Data
 {
     public enum StandardCallback
     {

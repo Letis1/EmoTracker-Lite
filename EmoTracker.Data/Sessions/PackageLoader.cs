@@ -1,5 +1,4 @@
 using EmoTracker.Core;
-using EmoTracker.Core.DataModel;
 using EmoTracker.Data.JSON;
 using EmoTracker.Data.Layout;
 using EmoTracker.Data.Locations;
@@ -106,7 +105,7 @@ namespace EmoTracker.Data.Sessions
 
                 if (!suspendPackReadyEvent)
                 {
-                    ((IScriptManager)target.Scripts)?.InvokeStandardCallback(StandardCallback.PackReady);
+                    target.Scripts?.InvokeStandardCallback(StandardCallback.PackReady);
 
                     try
                     {

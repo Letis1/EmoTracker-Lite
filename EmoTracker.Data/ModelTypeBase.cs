@@ -1,6 +1,7 @@
 using System;
+using EmoTracker.Core;
 
-namespace EmoTracker.Core.DataModel
+namespace EmoTracker.Data
 {
     public abstract class ModelTypeBase : ObservableObject
     {

@@ -1,4 +1,3 @@
-using EmoTracker.Core.DataModel;
 using EmoTracker.Core.Services;
 using EmoTracker.Data.Scripting;
 using NLua;

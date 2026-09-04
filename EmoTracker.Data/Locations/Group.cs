@@ -1,5 +1,4 @@
 using EmoTracker.Core;
-using EmoTracker.Core.DataModel;
 using System.Collections.Generic;
 
 namespace EmoTracker.Data.Locations

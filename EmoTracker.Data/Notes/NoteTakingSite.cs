@@ -8,7 +8,7 @@ namespace EmoTracker.Data.Notes
 {
     public class NoteTakingSite : ObservableObject, INoteTaking
     {
-        internal EmoTracker.Core.DataModel.ModelTypeBase Owner { get; set; }
+        internal EmoTracker.Data.ModelTypeBase Owner { get; set; }
 
         Sessions.TrackerState mOwnerStateOverride;
 

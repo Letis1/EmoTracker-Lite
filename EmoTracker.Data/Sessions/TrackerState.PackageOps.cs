@@ -1,4 +1,3 @@
-using EmoTracker.Core.DataModel;
 using EmoTracker.Data.JSON;
 using EmoTracker.Data.Locations;
 using EmoTracker.Data.Packages;
@@ -155,7 +154,7 @@ An error occurred while saving. This may be due to anti-virus/malware software p
             try
             {
                 Scripts?.Output("Loading save game \"{0}\"", path);
-                ((global::EmoTracker.Core.DataModel.IScriptManager)Scripts)?.InvokeStandardCallback(StandardCallback.StartLoadingSaveFile);
+                Scripts?.InvokeStandardCallback(StandardCallback.StartLoadingSaveFile);
 
                 using (StreamReader reader = new StreamReader(path))
                 {
@@ -191,8 +190,8 @@ An error occurred while saving. This may be due to anti-virus/malware software p
             }
             finally
             {
-                ((global::EmoTracker.Core.DataModel.IScriptManager)Scripts)?.InvokeStandardCallback(StandardCallback.FinishLoadingSaveFile);
-                ((global::EmoTracker.Core.DataModel.IScriptManager)Scripts)?.InvokeStandardCallback(StandardCallback.PackReady);
+                Scripts?.InvokeStandardCallback(StandardCallback.FinishLoadingSaveFile);
+                Scripts?.InvokeStandardCallback(StandardCallback.PackReady);
 
                 Scripts?.Output("Finished loading save game \"{0}\"", path);
             }

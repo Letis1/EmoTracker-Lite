@@ -1,5 +1,4 @@
 using EmoTracker.Core;
-using EmoTracker.Core.DataModel;
 using EmoTracker.Data;
 using EmoTracker.Data.JSON;
 using Newtonsoft.Json.Linq;
@@ -317,7 +316,7 @@ namespace EmoTracker.Data.Layout
 
         protected abstract bool TryParseInternal(JObject data, IGamePackage package);
 
-        public static LayoutItem CreateLayoutItem(JObject data, IGamePackage package, EmoTracker.Core.DataModel.ITrackerStateContext state)
+        public static LayoutItem CreateLayoutItem(JObject data, IGamePackage package, EmoTracker.Data.ITrackerStateContext state)
         {
             if (data != null)
             {

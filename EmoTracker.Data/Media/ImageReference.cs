@@ -1,5 +1,4 @@
 using EmoTracker.Core;
-using EmoTracker.Core.DataModel;
 using System;
 using System.Collections.Generic;
 using System.IO;

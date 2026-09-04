@@ -1,5 +1,4 @@
 using EmoTracker.Core;
-using EmoTracker.Core.DataModel;
 using EmoTracker.Data.Media;
 using System;
 using System.Collections.Generic;
@@ -25,7 +24,7 @@ namespace EmoTracker.Data.Locations
         {
         }
 
-        public MapLocation(EmoTracker.Core.DataModel.ITrackerStateContext state)
+        public MapLocation(EmoTracker.Data.ITrackerStateContext state)
         {
             OwnerState = state;
         }

@@ -1,5 +1,4 @@
 using EmoTracker.Core;
-using EmoTracker.Core.DataModel;
 using EmoTracker.Data.Media;
 using EmoTracker.Data.Notes;
 using System;
@@ -45,7 +44,7 @@ namespace EmoTracker.Data.Locations
             mNoteTakingSite.Owner = this;
         }
 
-        public Location(EmoTracker.Core.DataModel.ITrackerStateContext state)
+        public Location(EmoTracker.Data.ITrackerStateContext state)
         {
             mBadges.CollectionChanged += Badges_CollectionChanged;
             OwnerState = state;
