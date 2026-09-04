@@ -21,14 +21,6 @@ namespace EmoTracker.Core.DataModel
     /// (the bug Phase 5's holder-aware GetScriptManager hook was
     /// scaffolded for).
     /// </para>
-    ///
-    /// <para>
-    /// The transaction-processor surface stays Data-side
-    /// (<c>TrackerState.Transactions</c>): it references
-    /// <c>IUndoableTransactionProcessor</c> in <c>EmoTracker.Data</c>,
-    /// and TransactableModelTypeBase casts <see cref="ModelTypeBase.OwnerState"/>
-    /// to <c>TrackerState</c> directly to access it.
-    /// </para>
     /// </summary>
     public interface ITrackerStateContext : IModelResolver
     {

@@ -604,8 +604,8 @@ namespace EmoTracker.Data
                     // resolution at parse time can lag behind the location
                     // parse (item code-index isn't built until BuildCodeIndex
                     // runs at the end of PackageLoader.LoadInto), and per-state
-                    // OwnerState routing through transactable HostedItemId
-                    // can leave the cache stale until the first explicit read.
+                    // OwnerState routing for HostedItemId can leave the cache
+                    // stale until the first explicit read.
                     // The intent of the original condition was "skip empty
                     // placeholder sections that have neither chests nor a
                     // hosted item" — using the JSON-supplied code is the

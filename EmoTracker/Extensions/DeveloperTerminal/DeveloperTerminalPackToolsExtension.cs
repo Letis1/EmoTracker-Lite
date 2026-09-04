@@ -115,12 +115,6 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             // ---- State management ---------------------------------------
             mCommands.Add(new TerminalCommand
             {
-                Name = "undo",
-                Description = "Invoke the bound state's transaction processor undo.",
-                Execute = CmdUndo,
-            });
-            mCommands.Add(new TerminalCommand
-            {
                 Name = "save",
                 Description = "Save the bound state's progress. Usage: /save <path>",
                 Execute = CmdSave,
@@ -374,12 +368,6 @@ namespace EmoTracker.Extensions.DeveloperTerminal
         // ====================================================================
         //  State management
         // ====================================================================
-
-        void CmdUndo(TrackerState state, string args)
-        {
-            if (state?.Scripts == null) return;
-            state.Scripts.Output("Undo is not available.");
-        }
 
         void CmdSave(TrackerState state, string args)
         {

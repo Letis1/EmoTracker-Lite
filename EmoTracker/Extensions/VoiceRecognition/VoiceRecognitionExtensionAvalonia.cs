@@ -3,8 +3,6 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
 using EmoTracker.Core;
 using EmoTracker.Data;
-using EmoTracker.Data.Core.Transactions;
-using EmoTracker.Data.Core.Transactions.Processors;
 using EmoTracker.Data.Items;
 using EmoTracker.Data.Locations;
 using Newtonsoft.Json.Linq;

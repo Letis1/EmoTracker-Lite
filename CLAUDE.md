@@ -23,7 +23,6 @@ Dependency flow: `EmoTracker` -> `Core` <- `Data` -> `Core`, `EmoTracker.UI` -> 
 
 - **No DI container.** Uses a custom singleton-based architecture (`ObservableSingleton<T>`) combined with MVVM.
 - **Service Backend Pattern:** Abstractions like `Log` and `Dispatch` declare interfaces; concrete backends are registered at startup in `App.axaml.cs`.
-- **Transaction System:** `TransactableObject` adds undo-able transactions. `TransactionProcessor` is a static setter-based registration; implementation is `LocalTransactionProcessorWithUndo`.
 - **Extension System:** Runtime reflection scans for types implementing `Extension` interface. Built-in extensions: AutoTracker, NDI, Twitch, VoiceRecognition, NoteTaking, VariantSwitcher, McpServer (debug-only).
 - **JSON Polymorphism:** Custom `JsonTypeTagsAttribute` + `TypeRegistry<T>` for polymorphic deserialization (items, layouts).
 

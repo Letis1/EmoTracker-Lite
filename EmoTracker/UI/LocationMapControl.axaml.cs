@@ -5,7 +5,6 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using EmoTracker.Data;
-using EmoTracker.Data.Core.Transactions;
 using EmoTracker.Data.Layout;
 using EmoTracker.Data.Locations;
 using EmoTracker.Data.Media;

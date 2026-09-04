@@ -476,6 +476,8 @@ namespace EmoTracker.Data.Scripting
             return true;
         }
 
+        // The flag is dead since undo was removed, but the pack SDK's
+        // getUpdatedProperty passes it, so the signature has to keep it.
         public object Get(string key, bool forceReadFromOpenTransaction = false)
         {
             _bag.TryGetValue(key, out var v);

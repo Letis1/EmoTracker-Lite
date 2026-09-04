@@ -3,7 +3,6 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Data.Converters;
 using EmoTracker.Data;
-using EmoTracker.Data.Core.Transactions;
 using System;
 using System.Windows.Input;
 

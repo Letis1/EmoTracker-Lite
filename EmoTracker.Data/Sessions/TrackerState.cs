@@ -11,30 +11,10 @@ using System.Collections.Generic;
 namespace EmoTracker.Data.Sessions
 {
     /// <summary>
-    /// Phase 6: a self-contained model graph for one tracking session —
-    /// owns its own indexed model resolver, script manager, and (later
-    /// steps) per-state catalogs / transaction processor / settings. The
-    /// UI binds to a designated <i>primary</i> <see cref="TrackerState"/>;
-    /// switching primary states is a pointer swap on
-    /// <c>ApplicationModel.PrimaryState</c> that re-fires UI bindings
-    /// without forcing a wholesale rebuild.
-    ///
-    /// <para>
-    /// Step 2 (this commit) lands the shell: identity (<see cref="Id"/>,
-    /// <see cref="Name"/>), the per-state <see cref="IndexedModelResolver"/>,
-    /// a per-state <see cref="ScriptManager"/>, and the
-    /// <see cref="ITrackerStateContext"/> implementation. Subsequent
-    /// steps populate per-state catalogs and wire transaction
-    /// routing through <see cref="ModelTypeBase.OwnerState"/>.
-    /// </para>
-    ///
-    /// <para>
-    /// TrackerState is currently NOT used by production code paths;
-    /// existing singletons remain primary until Phase 6 step 7 wires
-    /// <c>ApplicationModel</c> to own a <c>PackageInstance</c> and one
-    /// primary state. This keeps the migration incremental and
-    /// reversible.
-    /// </para>
+    /// A self-contained model graph for one tracking session: its own
+    /// model resolver, script manager, catalogs and settings. The UI
+    /// binds to <c>ApplicationModel.PrimaryState</c>; replacing it is a
+    /// pointer swap that re-fires the bindings rather than rebuilding.
     /// </summary>
     public sealed partial class TrackerState : ObservableObject, ITrackerStateContext
     {
@@ -44,8 +24,6 @@ namespace EmoTracker.Data.Sessions
 
         /// <summary>
         /// Stable identifier for this state — fresh GUID on construction.
-        /// Used by the <c>PackageInstance</c> States dictionary
-        /// (arrives in step 3) to address individual states by id.
         /// </summary>
         public Guid Id => mId;
 

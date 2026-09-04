@@ -296,10 +296,9 @@ namespace EmoTracker.UI
         // Mirrors TrackableItemControl's Left/RightClickCommand.Execute so the
         // custom-drawn grid keeps the behaviour the old per-cell control gave for
         // free: capture-grid IClickHandler interception (checked BEFORE the
-        // IgnoreUserInput guard, so capture mode can intercept read-only items),
-        // an undo transaction around the state change, and location-refresh
-        // batching. Calling item.OnLeftClick() raw (as a first cut did) silently
-        // dropped undo support and capture interception.
+        // IgnoreUserInput guard, so capture mode can intercept read-only items)
+        // and location-refresh batching. Calling item.OnLeftClick() raw (as a
+        // first cut did) silently dropped capture interception.
         void Invoke(ITrackableItem item, bool left)
         {
             var ownerState = (item as EmoTracker.Core.DataModel.ModelTypeBase)?.OwnerState
