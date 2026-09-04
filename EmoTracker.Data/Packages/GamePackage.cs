@@ -206,6 +206,16 @@ namespace EmoTracker.Data.Packages
             return path;
         }
 
+        bool OverrideExistsUsingRoot(string path, string root)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return false;
+            if (string.IsNullOrWhiteSpace(OverridePath) || !Directory.Exists(OverridePath))
+                return false;
+
+            return File.Exists(Path.Combine(root, path));
+        }
+
         Stream OpenOverrideUsingRoot(string path, string root)
         {
             if (!string.IsNullOrWhiteSpace(path))
@@ -249,12 +259,61 @@ namespace EmoTracker.Data.Packages
             return s;
         }
 
+        /// <summary>
+        /// Whether <paramref name="path"/> resolves, checked against the same
+        /// candidates <see cref="Open"/> tries. Deliberately does not open the
+        /// file: a zip entry has to be decompressed whole to be read, and pack
+        /// load asks this of every image it references.
+        /// </summary>
+        /// <summary>
+        /// Opens at most <paramref name="maxBytes"/> from the start of the
+        /// file, checked against the same candidates <see cref="Open"/> tries.
+        /// </summary>
+        public Stream OpenPrefix(string path, IGamePackageVariant variant, int maxBytes)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return null;
+
+            path = NormalizePath(path);
+            var concreteVariant = variant as Variant;
+
+            Stream s = null;
+
+            if (concreteVariant != null)
+                s = OpenOverrideUsingRoot(path, concreteVariant.OverridePath);
+
+            if (s == null && concreteVariant != null)
+                s = mSource.OpenPrefix(NormalizePath(Path.Combine(concreteVariant.BasePath, path)), maxBytes);
+
+            if (s == null)
+                s = OpenOverrideUsingRoot(path, OverridePath);
+
+            if (s == null)
+                s = mSource.OpenPrefix(path, maxBytes);
+
+            return s;
+        }
+
         public bool Exists(string path, IGamePackageVariant variant = null, bool ignoreVariants = false, bool ignoreOverrides = false)
         {
-            using (Stream s = Open(path, variant, ignoreVariants, ignoreOverrides))
-            {
-                return s != null;
-            }
+            if (string.IsNullOrWhiteSpace(path))
+                return false;
+
+            path = NormalizePath(path);
+            var concreteVariant = variant as Variant;
+
+            if (!ignoreOverrides && !ignoreVariants && concreteVariant != null
+                && OverrideExistsUsingRoot(path, concreteVariant.OverridePath))
+                return true;
+
+            if (!ignoreVariants && concreteVariant != null
+                && mSource.Exists(NormalizePath(Path.Combine(concreteVariant.BasePath, path))))
+                return true;
+
+            if (!ignoreOverrides && OverrideExistsUsingRoot(path, OverridePath))
+                return true;
+
+            return mSource.Exists(path);
         }
 
         void LoadManifest()

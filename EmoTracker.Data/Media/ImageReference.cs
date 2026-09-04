@@ -64,6 +64,9 @@ namespace EmoTracker.Data.Media
         /// without fully decoding the image.  Returns (0, 0) if the format
         /// is not recognised or the stream is too short.
         /// </summary>
+        // How far ReadImageDimensions will scan for a recognisable header.
+        const int HeaderScanLimit = 65536;
+
         internal static (int width, int height) ReadImageDimensions(Stream stream)
         {
             if (stream == null || !stream.CanRead)
@@ -205,7 +208,7 @@ namespace EmoTracker.Data.Media
                 }
 
                 // Safety: don't scan forever
-                if (stream.CanSeek && stream.Position > 65536)
+                if (stream.CanSeek && stream.Position > HeaderScanLimit)
                     return (0, 0);
             }
         }
@@ -224,7 +227,10 @@ namespace EmoTracker.Data.Media
                 if (filePath.StartsWith("gamepackage://"))
                     filePath = filePath.Substring("gamepackage://".Length);
 
-                using (Stream s = package.Open(filePath, variant))
+                // ReadImageDimensions gives up past 64 KB, and a zip entry has
+                // to be decompressed to be read, so cap it there rather than
+                // inflating whole images to read a header.
+                using (Stream s = package.OpenPrefix(filePath, variant, HeaderScanLimit))
                 {
                     if (s != null)
                     {

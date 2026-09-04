@@ -48,6 +48,12 @@ namespace EmoTracker.Data
         /// <summary>Like <see cref="Open"/> but only checks existence.</summary>
         bool Exists(string path, IGamePackageVariant variant = null, bool ignoreVariants = false, bool ignoreOverrides = false);
 
+        /// <summary>
+        /// Like <see cref="Open"/> but stops after <paramref name="maxBytes"/>,
+        /// for callers that only need a header.
+        /// </summary>
+        System.IO.Stream OpenPrefix(string path, IGamePackageVariant variant, int maxBytes);
+
         void ExportUserOverride(string filename);
 
         void ResetUserOverrides();

@@ -88,6 +88,47 @@ namespace EmoTracker.Data.Packages
             return null;
         }
 
+        public bool Exists(string path)
+        {
+            if (mArchive == null || string.IsNullOrWhiteSpace(path))
+                return false;
+
+            lock (mArchiveLock)
+            {
+                return mArchive.GetEntry(path) != null;
+            }
+        }
+
+        public Stream OpenPrefix(string path, int maxBytes)
+        {
+            if (mArchive == null || string.IsNullOrWhiteSpace(path) || maxBytes <= 0)
+                return null;
+
+            lock (mArchiveLock)
+            {
+                ZipArchiveEntry entry = mArchive.GetEntry(path);
+                if (entry == null)
+                    return null;
+
+                MemoryStream stream = new MemoryStream(maxBytes);
+                using (Stream src = entry.Open())
+                {
+                    byte[] chunk = new byte[4096];
+                    int remaining = maxBytes;
+                    while (remaining > 0)
+                    {
+                        int read = src.Read(chunk, 0, remaining < chunk.Length ? remaining : chunk.Length);
+                        if (read <= 0)
+                            break;
+                        stream.Write(chunk, 0, read);
+                        remaining -= read;
+                    }
+                }
+                stream.Seek(0, SeekOrigin.Begin);
+                return stream;
+            }
+        }
+
         public void AcquireStorage()
         {
             ReleaseStorage();
