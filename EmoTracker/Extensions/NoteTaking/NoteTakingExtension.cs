@@ -92,6 +92,10 @@ namespace EmoTracker.Extensions.NoteTaking
         {
             if (token is JArray arr)
                 return Site.PopulateWithJsonArray(arr);
+
+            // A save carrying no notes has to clear the ones already on
+            // screen; returning early would leave the old session's site.
+            Site.Clear();
             return true;
         }
 

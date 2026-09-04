@@ -921,6 +921,19 @@ Failed to create the default save directory at ```{0}```. Make sure you have ava
 
                 if (bAddedAny)
                     root["extensions"] = extensionData;
+
+                // Tracker-scoped state belongs to the state being saved.
+                // Written unconditionally so a save with no notes still
+                // clears whatever the loading session had.
+                JObject trackerExtensionData = new JObject();
+                foreach (var extension in ExtensionManager.Instance.GetTrackerExtensions(target))
+                {
+                    JToken data = extension.SerializeToJson();
+                    if (data != null)
+                        trackerExtensionData[extension.UID] = data;
+                }
+
+                root["tracker_extensions"] = trackerExtensionData;
             });
 
             if (bResult)
@@ -1156,6 +1169,13 @@ Failed to save workspace to ```{0}```.
                             ext.DeserializeFromJson(property.Value);
                     }
                 }
+
+                // Driven by the live extension list, not the saved keys: an
+                // extension missing from the file must be reset, not left
+                // holding the previous session's state.
+                JObject trackerExtensionData = root.GetValue<JObject>("tracker_extensions");
+                foreach (var ext in ExtensionManager.Instance.GetTrackerExtensions(target))
+                    ext.DeserializeFromJson(trackerExtensionData?[ext.UID]);
             }))
         {
             // If LoadProgress swapped to a new PI, transfer the state so
