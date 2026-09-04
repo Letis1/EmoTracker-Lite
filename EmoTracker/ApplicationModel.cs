@@ -104,7 +104,7 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         get { return mActivePackageInstance; }
         private set
         {
-            SetProperty(ref mActivePackageInstance, value);
+            if (!SetProperty(ref mActivePackageInstance, value)) return;
             NotifyPropertyChanged(nameof(PrimaryState));
         }
     }
@@ -915,7 +915,6 @@ Failed to save workspace to ```{0}```.
         }
 
         ActivePackageInstance = PrimaryState?.PackageInstance;
-        NotifyPropertyChanged(nameof(PrimaryState));
         FirePackageLoadedFanout();
     }
 
@@ -1082,8 +1081,6 @@ Failed to save workspace to ```{0}```.
         // state; tearing it down here would dispose the live one.
         if (oldState != null && !ReferenceEquals(oldState, primary))
             CloseState(oldState);
-
-        NotifyPropertyChanged(nameof(PrimaryState));
 
         FirePackageLoadedFanout(primary);
     }

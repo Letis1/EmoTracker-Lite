@@ -22,11 +22,11 @@ namespace EmoTracker
             ApplicationModel.Instance.Initialize();
             ApplicationModel.Instance.MainWindow = this;
             DataContext = ApplicationModel.Instance;
-            ApplicationModel.Instance.PropertyChanged += Instance_PropertyChanged;
             ApplicationModel.Instance.PropertyChanged += AllowResizePropertyChanged;
             ApplicationModel.Instance.PropertyChanged += OnPrimaryStateChanged;
 
             EmoTracker.Data.Sessions.PackageLoader.OnPackageLoadComplete += OnAnyPackageLoadComplete;
+            mStateBackingLayoutViews = ApplicationModel.Instance.PrimaryState;
             RebindActiveStateAllowResize();
 
             if (ApplicationSettings.Instance.InitialWidth >= 0.0)
@@ -427,11 +427,6 @@ namespace EmoTracker
             }
         }
 
-        private void Instance_PropertyChanged(object sender, PropertyChangedEventArgs e)
-        {
-            RefreshTrackerLayout();
-        }
-
         private void RefreshTrackerLayout()
         {
             double h = Bounds.Height > 0 ? Bounds.Height : Height;
@@ -548,16 +543,20 @@ namespace EmoTracker
         }
 
         private EmoTracker.Data.Sessions.TrackerState mActiveStateForResize;
+        private EmoTracker.Data.Sessions.TrackerState mStateBackingLayoutViews;
 
         private void OnPrimaryStateChanged(object sender, PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(ApplicationModel.PrimaryState))
-            {
-                ResetLayoutViews();
-                RefreshTrackerLayout();
-                RebindActiveStateAllowResize();
-                UpdateResizeMode();
-            }
+            if (e.PropertyName != nameof(ApplicationModel.PrimaryState)) return;
+
+            var newState = ApplicationModel.Instance.PrimaryState;
+            if (ReferenceEquals(newState, mStateBackingLayoutViews)) return;
+
+            mStateBackingLayoutViews = newState;
+            ResetLayoutViews();
+            RefreshTrackerLayout();
+            RebindActiveStateAllowResize();
+            UpdateResizeMode();
         }
 
         private void RebindActiveStateAllowResize()
