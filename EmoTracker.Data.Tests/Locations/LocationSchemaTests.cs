@@ -175,7 +175,7 @@ public class LocationSchemaTests
             }
             catch (Exception e)
             {
-                if (KnownMalformedFiles.ContainsKey(rel) || SchemaViolations.ContainsKey(rel))
+                if (KnownMalformedFiles.ContainsKey(rel))
                     malformedStillBad.Add(rel);
                 else
                     unexpectedFailures.Add($"{rel}: {e.Message}");
@@ -185,32 +185,13 @@ public class LocationSchemaTests
         Assert.True(unexpectedFailures.Count == 0,
             $"{unexpectedFailures.Count} unexpected parse failure(s):\n" + string.Join("\n", unexpectedFailures));
 
-        var stale = KnownMalformedFiles.Keys.Concat(SchemaViolations.Keys)
-            .Where(k => !malformedStillBad.Contains(k)).ToArray();
+        var stale = KnownMalformedFiles.Keys.Where(k => !malformedStillBad.Contains(k)).ToArray();
         Assert.True(stale.Length == 0,
             "These files are listed as malformed but now parse — remove them from KnownMalformedFiles:\n"
             + string.Join("\n", stale));
 
         Assert.True(total > 0, "Expected to parse at least one location.");
     }
-
-    // Valid JSON that violates the published schema's required-property matrix.
-    static readonly System.Collections.Generic.IReadOnlyDictionary<string, string> SchemaViolations =
-        new System.Collections.Generic.Dictionary<string, string>
-        {
-            ["/dos_rando_johnny/locations/locations.json"] = "location without name",
-            ["/ff5cd_strizer86/locations/locations.json"] = "section without name",
-            ["/ff5cd_strizer86/midtracker/locations/locations.json"] = "section without name",
-            ["/ooe_rando_johnny/locations/locations.json"] = "location without name",
-            ["/oos_items_and_map_herreteman/maps/hard/holodrum.json"] = "location without name",
-            ["/oos_items_and_map_herreteman/maps/normal/holodrum.json"] = "location without name",
-            ["/oos_items_and_map_khaspri/maps/hard/holodrum.json"] = "location without name",
-            ["/oos_items_and_map_khaspri/maps/normal/holodrum.json"] = "location without name",
-            ["/pmr_tracker_phantom5800/locations/WorldMap.json"] = "section without name",
-            ["/por_rando_johnny/locations/locations.json"] = "location without name",
-            ["/tmcr_maptracker_candycrystal/locations/overworld.json"] = "location without name",
-            ["/tunic_sapphiresapphic/locations/locations_pop.json"] = "location without name",
-        };
 
     static readonly System.Collections.Generic.IReadOnlyDictionary<string, string> KnownMalformedFiles =
         new System.Collections.Generic.Dictionary<string, string>

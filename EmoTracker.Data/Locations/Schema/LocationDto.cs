@@ -6,9 +6,9 @@ public sealed record MapLocationDto
 {
     public const string MapProperty = "map";
 
-    public required string Map { get; init; }
-    public required double X { get; init; }
-    public required double Y { get; init; }
+    public string? Map { get; init; }
+    public double? X { get; init; }
+    public double? Y { get; init; }
     public double? Size { get; init; }
     public double? BadgeSize { get; init; }
     public string? BadgeAlignment { get; init; }
@@ -22,7 +22,7 @@ public sealed record MapLocationDto
 
 public sealed record SectionDto
 {
-    public required string Name { get; init; }
+    public string? Name { get; init; }
     public string? ShortName { get; init; }
     public bool? ClearAsGroup { get; init; }
     public bool? CaptureItem { get; init; }
@@ -41,7 +41,7 @@ public sealed record SectionDto
 
 public sealed record LocationDto
 {
-    public required string Name { get; init; }
+    public string? Name { get; init; }
     public string? ShortName { get; init; }
     public string? Parent { get; init; }
     public string? Color { get; init; }
