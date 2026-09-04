@@ -10,30 +10,11 @@ using System.Linq;
 
 namespace EmoTracker.Data.Sessions
 {
-    /// <summary>
-    /// Phase 7.1.g/h: per-state pack-management operations. Pack identity
-    /// (<see cref="Sessions.PackageInstance.GamePackage"/> /
-    /// <see cref="Sessions.PackageInstance.ActiveVariant"/>) lives on the
-    /// back-referenced <see cref="PackageInstance"/>; activating a
-    /// different pack or variant swaps this state's PackageInstance to a
-    /// new one.
-    /// </summary>
     public sealed partial class TrackerState
     {
-        // ---- Pack metadata helpers --------------------------------------
-
-        /// <summary>
-        /// The currently active variant's <c>UniqueID</c>, or the literal
-        /// string <c>"none"</c> when no variant is active. Mirrors
-        /// legacy save-file compatibility semantics.
-        /// </summary>
         public string ActiveVariantUID =>
             PackageInstance?.ActiveVariant != null ? PackageInstance.ActiveVariant.UniqueID : "none";
 
-        /// <summary>
-        /// Returns true iff this state's active package's
-        /// <c>UniqueID</c> matches <paramref name="uniqueId"/>.
-        /// </summary>
         public bool IsActivePackage(string uniqueId)
         {
             var pkg = PackageInstance?.GamePackage;
@@ -41,18 +22,7 @@ namespace EmoTracker.Data.Sessions
             return string.Equals(pkg.UniqueID, uniqueId, StringComparison.Ordinal);
         }
 
-        // ---- Per-state pack-driven settings -----------------------------
-        // These were on Tracker; pack init.lua (and pack settings.json)
-        // mutate them per-load. They're per-state because each state
-        // loaded with a different pack carries its own values.
-
         string mDisabledImageFilterSpec = "grayscale, dim";
-        /// <summary>
-        /// Image filter spec applied to "disabled" / unowned items. Set by
-        /// <c>settings.json</c> / <c>tracker_layout.json</c>'s
-        /// <c>disabled_image_filter</c> key during pack load; falls back
-        /// to <c>"grayscale, dim"</c>.
-        /// </summary>
         public string DisabledImageFilterSpec
         {
             get => mDisabledImageFilterSpec;
@@ -60,26 +30,14 @@ namespace EmoTracker.Data.Sessions
         }
 
         bool mAllowResize = true;
-        /// <summary>
-        /// Whether the host window is allowed to resize. Set by the pack's
-        /// <c>settings.json</c> / <c>tracker_layout.json</c>'s
-        /// <c>allow_resize</c> key during pack load.
-        /// </summary>
         public bool AllowResize
         {
             get => mAllowResize;
             set { SetProperty(ref mAllowResize, value); }
         }
 
-        // ---- Reload / Activate ------------------------------------------
-
         bool mbReloadInProgress;
 
-        /// <summary>
-        /// Re-runs <see cref="PackageLoader.LoadInto"/> against this state
-        /// using its current <see cref="PackageInstance"/>'s pack/variant.
-        /// No-op if a reload is already in progress on this state.
-        /// </summary>
         public void Reload()
         {
             if (mbReloadInProgress) return;
@@ -95,21 +53,12 @@ namespace EmoTracker.Data.Sessions
             }
         }
 
-        /// <summary>
-        /// Switches this state to a new <see cref="PackageInstance"/>
-        /// constructed against the given <paramref name="package"/> and
-        /// <paramref name="variant"/>, then runs
-        /// <see cref="PackageLoader.LoadInto"/>. Pass null
-        /// <paramref name="variant"/> when the pack has no chosen variant.
-        /// </summary>
         public void ActivatePackage(IGamePackage package, IGamePackageVariant variant)
         {
             if (mbReloadInProgress) return;
             mbReloadInProgress = true;
             try
             {
-                // Validate variant belongs to package, falling back to
-                // none if the requested one isn't valid for the pack.
                 if (package != null && variant != null
                     && !package.AvailableVariants.Contains(variant))
                 {
@@ -126,9 +75,6 @@ namespace EmoTracker.Data.Sessions
                     ApplicationSettings.Instance.LastActivePackageVariant = null;
                 }
 
-                // Swap in a new PackageInstance for the new (pack, variant)
-                // identity. The old one is left to its existing owner
-                // (typically ApplicationModel) to dispose.
                 PackageInstance.Adopt(this, package, variant);
 
                 PackageManager.Instance.RefreshActiveState();
@@ -142,29 +88,12 @@ namespace EmoTracker.Data.Sessions
             }
         }
 
-        /// <summary>
-        /// Swaps this state's <see cref="PackageInstance"/> to a fresh one
-        /// for the given (pack, variant) without triggering a reload.
-        /// Used by cross-PackageInstance tab switches that want pack
-        /// metadata to track the active state without re-running the load
-        /// (the destination pack is already loaded elsewhere).
-        /// </summary>
         public void UpdatePackageInfoWithoutReload(IGamePackage package, IGamePackageVariant variant)
         {
             PackageInstance.Adopt(this, package, variant);
             NotifyPropertyChanged(nameof(ActiveVariantUID));
         }
 
-        // ---- Save / Load -----------------------------------------------
-
-        /// <summary>
-        /// Save this state's progress to <paramref name="path"/> as JSON.
-        /// </summary>
-        /// <param name="dataAction">
-        /// Optional callback invoked after items / locations are written;
-        /// lets the caller add additional keys (extension data, window
-        /// metrics) before serialization.
-        /// </param>
         public bool SaveProgress(string path, Action<JObject> dataAction = null)
         {
             var root = SaveProgressToJObject(dataAction);
@@ -196,14 +125,6 @@ An error occurred while saving. This may be due to anti-virus/malware software p
             return false;
         }
 
-        /// <summary>
-        /// In-memory variant of <see cref="SaveProgress"/> — builds and
-        /// returns the JSON envelope for this state's progress without
-        /// writing to disk. Used by the multi-state "Save All" path on
-        /// <see cref="ApplicationModel"/> which collects per-state JObjects
-        /// into a workspace envelope. Returns null when the state has no
-        /// loaded pack (nothing meaningful to serialize).
-        /// </summary>
         public JObject SaveProgressToJObject(Action<JObject> dataAction = null)
         {
             var pi = PackageInstance;
@@ -229,12 +150,6 @@ An error occurred while saving. This may be due to anti-virus/malware software p
             return root;
         }
 
-        /// <summary>
-        /// Load previously-saved progress from <paramref name="path"/> into
-        /// this state. Swaps <see cref="PackageInstance"/> to match the
-        /// save's (pack, variant) and re-runs the pack load before reading
-        /// items / locations.
-        /// </summary>
         public bool LoadProgress(string path, Action<JObject> dataAction = null)
         {
             try
@@ -260,10 +175,6 @@ An error occurred while saving. This may be due to anti-virus/malware software p
                     if (!string.IsNullOrWhiteSpace(packageVariantUID) && packageVariant == null)
                         return false;
 
-                    // Swap to a fresh PackageInstance for the save's
-                    // (pack, variant), then drive the load. The instance's
-                    // own ActiveVariant carries the variant identity; no
-                    // global slot needs to be set.
                     PackageInstance.Adopt(this, package, packageVariant);
                     PackageLoader.LoadInto(this, package, packageVariant, suspendPackReadyEvent: true);
 
@@ -289,17 +200,6 @@ An error occurred while saving. This may be due to anti-virus/malware software p
             return false;
         }
 
-        /// <summary>
-        /// Restores items / locations / settings from <paramref name="root"/>
-        /// into this state, WITHOUT swapping the
-        /// <see cref="PackageInstance"/> or re-running pack-load.
-        ///
-        /// <para>
-        /// Does NOT validate the save's package_uid / package_version
-        /// against this state's pack. Returns false if Items / Locations
-        /// refuse the data.
-        /// </para>
-        /// </summary>
         public bool LoadProgressFromJObject(JObject root)
         {
             if (root == null) return false;
@@ -335,25 +235,12 @@ An error occurred while saving. This may be due to anti-virus/malware software p
             }
         }
 
-        // ---- ICodeProvider helpers (state-local) ------------------------
-
-        /// <summary>
-        /// Resolves <paramref name="code"/> against this state's catalogs.
-        /// Codes prefixed with <c>@</c> resolve through
-        /// <see cref="Locations"/>; <c>$</c> through <see cref="Scripts"/>;
-        /// otherwise <see cref="Items"/>.
-        /// </summary>
         public object FindObjectForCode(string code)
         {
             var provider = ResolveCodeProvider(ref code);
             return provider?.FindObjectForCode(code);
         }
 
-        /// <summary>
-        /// Counts providers for <paramref name="code"/> against this
-        /// state's catalogs, with the maximum accessibility across them
-        /// returned via <paramref name="maxAccessibility"/>.
-        /// </summary>
         public uint ProviderCountForCode(string code, out AccessibilityLevel maxAccessibility)
         {
             var provider = ResolveCodeProvider(ref code);

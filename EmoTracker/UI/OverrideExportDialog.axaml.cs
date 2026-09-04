@@ -15,15 +15,8 @@ using System.Threading.Tasks;
 
 namespace EmoTracker.UI
 {
-    /// <summary>
-    /// Interaction logic for OverrideExportDialog.axaml
-    /// </summary>
     public partial class OverrideExportDialog : Window
     {
-        // ------------------------------------------------------------------
-        // Inner record type
-        // ------------------------------------------------------------------
-
         public class FileRecord : EmoTracker.Core.ObservableObject
         {
             string mPath;
@@ -44,18 +37,12 @@ namespace EmoTracker.UI
                 mPath = path;
             }
 
-            /// <summary>
-            /// Image source for the file preview icon.
-            /// </summary>
             public IImage? PreviewSource
             {
                 get => mPreviewSource;
                 set => SetProperty(ref mPreviewSource, value);
             }
 
-            /// <summary>
-            /// Tooltip string shown next to the path.
-            /// </summary>
             public string? ToolTip
             {
                 get => mToolTip;
@@ -63,32 +50,17 @@ namespace EmoTracker.UI
             }
         }
 
-        // ------------------------------------------------------------------
-        // Converters
-        // ------------------------------------------------------------------
-
-        /// <summary>
-        /// Returns a highlight background when <c>ExportOverride</c> is true.
-        /// </summary>
         public static readonly IValueConverter ExportOverrideToBackgroundConverter =
             new FuncValueConverter<bool, IBrush>(v =>
                 v ? new SolidColorBrush(Color.Parse("#353535")) : Brushes.Transparent);
 
-        /// <summary>
-        /// Returns bright-green foreground when <c>ExportOverride</c> is true.
-        /// </summary>
         public static readonly IValueConverter ExportOverrideToForegroundConverter =
             new FuncValueConverter<bool, IBrush>(v =>
                 v ? new SolidColorBrush(Color.Parse("#00ff00")) : Brushes.WhiteSmoke);
 
-        // ------------------------------------------------------------------
-        // State
-        // ------------------------------------------------------------------
-
         private readonly List<FileRecord> mFileRecords;
         private readonly ObservableCollection<FileRecord> mFilteredRecords;
 
-        // Backing store for FilterText so we can refresh on change.
         private string? mFilterText;
 
         public ObservableCollection<FileRecord> Records => mFilteredRecords;
@@ -102,10 +74,6 @@ namespace EmoTracker.UI
                 RefreshFilter();
             }
         }
-
-        // ------------------------------------------------------------------
-        // Constructor
-        // ------------------------------------------------------------------
 
         public OverrideExportDialog()
         {
@@ -124,7 +92,6 @@ namespace EmoTracker.UI
             InitializeComponent();
             DataContext = this;
 
-            // Load file icons asynchronously so the window opens quickly
             _ = LoadFileIconsAsync();
         }
 
@@ -164,10 +131,6 @@ namespace EmoTracker.UI
             }
         }
 
-        // ------------------------------------------------------------------
-        // Filter logic
-        // ------------------------------------------------------------------
-
         private void RefreshFilter()
         {
             var filtered = string.IsNullOrWhiteSpace(mFilterText)
@@ -180,10 +143,6 @@ namespace EmoTracker.UI
             foreach (var record in filtered)
                 mFilteredRecords.Add(record);
         }
-
-        // ------------------------------------------------------------------
-        // Button handler
-        // ------------------------------------------------------------------
 
         private void ExportOverridesButton_Click(object? sender, RoutedEventArgs e)
         {

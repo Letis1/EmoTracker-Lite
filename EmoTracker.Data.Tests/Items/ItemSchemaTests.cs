@@ -8,11 +8,6 @@ using Xunit;
 
 namespace EmoTracker.Data.Tests.Items;
 
-/// <summary>
-/// Stage A verification for the item-schema re-engineering: the immutable
-/// <see cref="ItemDto"/> records correctly deserialize real tracker JSON
-/// (polymorphism, snake_case, JSONC) before any domain mapping exists.
-/// </summary>
 public class ItemSchemaTests
 {
     [Fact]
@@ -34,8 +29,6 @@ public class ItemSchemaTests
     [Fact]
     public void ProgressiveToggle_parses_stages_in_order()
     {
-        // The discriminator ("type") follows "name" here — exercises the
-        // order-independent custom converter.
         const string json = """
                             { "name": "Bow", "type": "progressive_toggle",
                               "stages": [
@@ -51,7 +44,7 @@ public class ItemSchemaTests
         Assert.Equal(3, stages.Length);
         Assert.Equal("bow", stages[0].Codes);
         Assert.Equal("silvers", stages[2].SecondaryCodes);
-        Assert.Null(stages[0].InheritCodes); // absent stays null; mapper applies the default
+        Assert.Null(stages[0].InheritCodes);
     }
 
     [Fact]
@@ -82,14 +75,12 @@ public class ItemSchemaTests
         Assert.Equal(999, dto.MaxQuantity);
         Assert.Equal(5, dto.Increment);
         Assert.True(dto.DisplayAsFractionOfMax);
-        Assert.Null(dto.InitialQuantity); // absent stays null; mapper applies default
+        Assert.Null(dto.InitialQuantity);
     }
 
     [Fact]
     public void Progressive_absent_fields_stay_null()
     {
-        // The DTO never substitutes defaults — absent optional fields are null,
-        // so the mapper can tell "unset" from an explicit value.
         const string json = """{ "name": "X", "type": "progressive", "stages": [] }""";
         var dto = Assert.IsType<ProgressiveItemDto>(ItemSchema.ParseItem(json));
         Assert.Null(dto.Loop);
@@ -139,9 +130,6 @@ public class ItemSchemaTests
     [Fact]
     public void Unknown_type_is_preserved_losslessly()
     {
-        // A pack-custom type the engine does not implement (here, the real
-        // shape pughud ships) must NOT be dropped or throw — the DTO layer is
-        // lossless. The tag and the verbatim JSON are kept for the mapper.
         const string json = """
                             { "name": "Ganon Crystals", "type": "progressive_badged",
                               "base_item": "Goal", "loop": "true", "stages": [ { "img": "a.png" } ] }
@@ -150,7 +138,6 @@ public class ItemSchemaTests
         var dto = Assert.IsType<CustomItemDto>(ItemSchema.ParseItem(json));
         Assert.Equal("progressive_badged", dto.Type);
         Assert.Equal("Ganon Crystals", dto.Name);
-        // Verbatim JSON is retained in full — nothing is lost.
         Assert.Equal("Goal", dto.RawJson.GetProperty("base_item").GetString());
         Assert.Equal(1, dto.RawJson.GetProperty("stages").GetArrayLength());
     }
@@ -158,31 +145,23 @@ public class ItemSchemaTests
     [Fact]
     public void Missing_type_is_preserved_losslessly()
     {
-        // No discriminator at all is still represented (Type == null), not dropped.
         const string json = """{ "name": "?", "img": "a.png" }""";
         var dto = Assert.IsType<CustomItemDto>(ItemSchema.ParseItem(json));
         Assert.Null(dto.Type);
         Assert.Equal("?", dto.Name);
     }
 
-    /// <summary>
-    /// Parses every real <c>items/*.json</c> under the repo's <c>trackers/</c> dir
-    /// (if present). Proves the schema covers the item types real packs ship.
-    /// Soft-skips when the (untracked) trackers dir isn't checked out.
-    /// </summary>
     [Fact]
     public void All_real_tracker_item_files_parse()
     {
         string? trackers = FindTrackersDir();
         if (trackers == null)
-            return; // trackers/ genuinely not checked out (e.g. CI) — skip
+            return;
 
         string[] files = Directory.GetFiles(trackers, "*.json", SearchOption.AllDirectories)
             .Where(f => f.Replace('\\', '/').Contains("/items/"))
             .ToArray();
 
-        // Guard against a silently-empty scan giving false confidence: if the
-        // dir is present at all it must contain a healthy number of item files.
         Assert.True(files.Length > 20, $"only saw {files.Length} items files under {trackers}");
 
         int totalItems = 0;
@@ -192,7 +171,6 @@ public class ItemSchemaTests
         {
             string rel = file.Substring(trackers.Length).Replace('\\', '/');
             string json = File.ReadAllText(file);
-            // Some items/*.json are label/config maps, not arrays — only assert on arrays.
             if (json.TrimStart().FirstOrDefault() != '[')
                 continue;
 
@@ -211,14 +189,9 @@ public class ItemSchemaTests
             }
         }
 
-        // Any file that isn't a documented-malformed pack must parse. A new
-        // failure here is a real schema regression, not bad pack data.
         Assert.True(unexpectedFailures.Count == 0,
             $"{unexpectedFailures.Count} unexpected parse failure(s):\n" + string.Join("\n", unexpectedFailures));
 
-        // Guard the exclusion list against rot: if a known-malformed pack
-        // starts parsing (e.g. it was fixed upstream, or we made the schema
-        // more lenient), drop it from the list rather than leave it stale.
         var stale = KnownMalformedFiles.Keys.Where(k => !malformedStillBad.Contains(k)).ToArray();
         Assert.True(stale.Length == 0,
             "These files are listed as malformed but now parse — remove them from KnownMalformedFiles:\n"
@@ -227,11 +200,6 @@ public class ItemSchemaTests
         Assert.True(totalItems > 0, "Expected to parse at least one item from real tracker files.");
     }
 
-    // Third-party packs (vendored read-only) that violate the official item
-    // schema, keyed by trackers-relative path → reason. The parser rejecting
-    // them is correct behavior, not a bug. Verified against the published
-    // schema at https://github.com/EmoTracker-Community/EmoTracker-Service
-    // (sdk/schema/items.json): "capturable" is typed boolean.
     static readonly System.Collections.Generic.IReadOnlyDictionary<string, string> KnownMalformedFiles =
         new System.Collections.Generic.Dictionary<string, string>
         {

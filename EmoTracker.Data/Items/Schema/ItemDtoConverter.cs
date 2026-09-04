@@ -6,10 +6,6 @@ using System.Text.Json.Serialization;
 
 namespace EmoTracker.Data.Items.Schema;
 
-// Dispatches the "type" discriminator to the matching record. Native STJ
-// polymorphism is unusable here: it throws on an unrecognized discriminator
-// on the read path, but the schema must be lossless, so an unknown or absent
-// type is captured verbatim as UnknownItemDto instead.
 public sealed class ItemDtoConverter : JsonConverter<ItemDto>
 {
     static readonly IReadOnlyDictionary<string, Type> KnownTypes =

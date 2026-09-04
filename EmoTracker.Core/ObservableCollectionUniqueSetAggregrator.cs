@@ -39,10 +39,8 @@ namespace EmoTracker.Core
         public ObservableCollectionUniqueSetAggregrator(ObservableCollection<DstType> dest, Func<SrcType, DstType> itemConverter, CancellationToken cancellationToken, params ObservableCollection<SrcType>[] sources)
         {
             mCancellationToken = cancellationToken;
-            //  Use the provided dest as our unique set
             mUniqueSet = dest;
 
-            //  Initialize our synchronizer
             mSynchronizer = new ObservableCollectionAggregatorSynchronizer<SrcType, DstType>(mNonUniqueAggregate, itemConverter, cancellationToken, sources) { EnableDispose = this.EnableDispose };
             mNonUniqueAggregate.CollectionChanged += mNonUniqueAggregate_CollectionChanged;
 
@@ -95,9 +93,6 @@ namespace EmoTracker.Core
             base.Dispose();
         }
 
-        /// <summary>
-        /// Cancels the synchronization by unsubscribing from all source change handlers.
-        /// </summary>
         public void Cancel()
         {
             if (mSynchronizer != null)
@@ -130,4 +125,3 @@ namespace EmoTracker.Core
         }
     }
 }
-

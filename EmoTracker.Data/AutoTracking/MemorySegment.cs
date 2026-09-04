@@ -7,52 +7,23 @@ using System;
 
 namespace EmoTracker.Data.AutoTracking
 {
-    /// <summary>
-    /// A live window into a region of game memory monitored by the
-    /// autotracker. Stores a pair of byte buffers (most-recent-known +
-    /// working) and surfaces <see cref="ReadUInt8"/> / <see cref="ReadUInt16"/>
-    /// for pack scripts.
-    ///
-    /// <para>
-    /// Inherits <see cref="ModelTypeBase"/> so each segment has a stable
-    /// <see cref="ModelTypeBase.DefinitionId"/> and can be resolved from
-    /// the owning state's <see cref="IModelResolver"/>. Pack scripts cache
-    /// segment references in Lua tables (e.g. CodeTracker's
-    /// <c>SEGMENTS.ItemData = ScriptHost:AddMemoryWatch(...)</c>).
-    /// </para>
-    ///
-    /// <para>
-    /// The Lua-callback variant lives in <see cref="LuaMemorySegment"/>;
-    /// instances of bare <see cref="MemorySegment"/> are useful for tests
-    /// and for non-Lua subscribers that just want to read fresh memory
-    /// data (override <see cref="OnSegmentDataUpdated"/>).
-    /// </para>
-    /// </summary>
     public abstract class MemorySegment : ModelTypeBase, IMemorySegment, IUpdateWithConnector, IDisposable
     {
         #region -- Global Event Hooks --
 
         public delegate void MemorySegmentUpdatedHandler(MemorySegment segment, IAutoTrackingProvider provider, PackageManager.Game game);
 
-        /// <summary>
-        /// Invoked when a memory segment's contents (in watched memory) have changed
-        /// </summary>
         public static event MemorySegmentUpdatedHandler OnMemorySegmentModified;
 
-        /// <summary>
-        /// Invoked when a memory segment's contents have been read from watched memory
-        /// </summary>
         public static event MemorySegmentUpdatedHandler OnMemorySegmentUpdated;
 
         #endregion
 
-        // Identity (immutable).
         string mName;
         ulong mStartAddress;
         ulong mLength;
         int mPeriod = 500;
 
-        // Per-state runtime state.
         DateTime mLastUpdate;
         bool mbDirty;
         bool mbFrozen;
@@ -250,22 +221,14 @@ namespace EmoTracker.Data.AutoTracking
                         {
                             Buffer.BlockCopy(WriteBuffer, 0, ReadBuffer, 0, (int)Length);
 
-                            //  Invoke the segment modified handler
                             OnMemorySegmentModified?.Invoke(this, provider, game);
 
-                            // Hand off the per-segment-update reaction to
-                            // a virtual hook. Subclasses (notably
-                            // LuaMemorySegment) override to dispatch into
-                            // pack scripts on the UI thread.
                             OnSegmentDataUpdated();
                         }
                     }
 
-                    //  Invoke the segment updated handler
                     OnMemorySegmentUpdated?.Invoke(this, provider, game);
 
-                    // Stamp the throttling timer so ShouldUpdate skips
-                    // re-reading until at least mPeriod ms have elapsed.
                     mLastUpdate = DateTime.Now;
 
                     return MemoryUpdateResult.Success;
@@ -278,13 +241,6 @@ namespace EmoTracker.Data.AutoTracking
             return MemoryUpdateResult.Error;
         }
 
-        /// <summary>
-        /// Hook invoked (under the segment's lock) whenever a fresh read
-        /// from the connector produced different data than the previous
-        /// snapshot. Default: no-op. <see cref="LuaMemorySegment"/>
-        /// overrides to dispatch onto the UI thread and SafeCall the
-        /// pack-supplied LuaFunction callback.
-        /// </summary>
         protected abstract void OnSegmentDataUpdated();
 
         public override void Dispose()

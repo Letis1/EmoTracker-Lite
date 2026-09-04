@@ -4,8 +4,8 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Rendering.Composition;
 using Avalonia.Threading;
-using NewTek;      // NDIlib + nested types
-using NewTek.NDI;  // UTF
+using NewTek;
+using NewTek.NDI;
 using Serilog;
 using System;
 using System.Collections.Concurrent;
@@ -16,31 +16,8 @@ using System.Threading.Tasks;
 
 namespace EmoTracker.Extensions.NDI
 {
-    /// <summary>
-    /// Avalonia ContentControl that broadcasts its rendered content as an NDI source.
-    /// Equivalent to NewTek.NDI.WPF.NdiSendContainer for the cross-platform Avalonia build.
-    ///
-    /// Requires the NDI Tools runtime to be installed on the host machine.
-    /// On Windows, NdiLibrary.EnsureRuntimeOnPath() is called automatically to locate
-    /// the native DLL via the NDI_RUNTIME_DIR_Vx environment variable.
-    ///
-    /// Capture path: uses <see cref="Compositor.CreateCompositionVisualSnapshot"/>
-    /// rather than <see cref="RenderTargetBitmap"/>.  RTB routes through
-    /// ImmediateRenderer, which walks the visual tree applying RenderTransform,
-    /// Opacity, Clip, and OpacityMask — but deliberately ignores <see cref="IEffect"/>
-    /// (DropShadowDirectionEffect etc.).  Effects in Avalonia 11 are a
-    /// composition-layer concept: only the composition render path calls
-    /// <c>canvas.PushEffect(Effect)</c>, so drop shadows applied to layout panels
-    /// via BoolToDropShadowEffectConverter only appear in the compositor output.
-    /// CreateCompositionVisualSnapshot runs the same server-side render pipeline
-    /// the live compositor uses, so the resulting bitmap includes all effects.
-    /// </summary>
     public class NdiSendContainer : ContentControl, INotifyPropertyChanged, IDisposable
     {
-        // -------------------------------------------------------------------------
-        // Avalonia properties
-        // -------------------------------------------------------------------------
-
         public static readonly StyledProperty<string> NdiNameProperty =
             AvaloniaProperty.Register<NdiSendContainer, string>(nameof(NdiName), "Unnamed - Fix Me.");
 
@@ -95,17 +72,6 @@ namespace EmoTracker.Extensions.NDI
             set => SetValue(NdiClockToVideoProperty, value);
         }
 
-        /// <summary>
-        /// Gates all NDI initialisation.  When <c>false</c>, attaching this control
-        /// to the visual tree does NOT create an NDI sender, start the capture timer,
-        /// or spin up the send thread — the control becomes a plain ContentControl.
-        /// Used by the visible <see cref="UI.BroadcastView"/> to yield NDI responsibility
-        /// to the hidden background window when that path is active, avoiding the
-        /// double-source conflict that would otherwise occur.
-        ///
-        /// Must be set before the control is attached to the visual tree — runtime
-        /// changes are not honoured for an already-attached container.
-        /// </summary>
         public static readonly StyledProperty<bool> NdiEnabledProperty =
             AvaloniaProperty.Register<NdiSendContainer, bool>(nameof(NdiEnabled), true);
 
@@ -115,21 +81,6 @@ namespace EmoTracker.Extensions.NDI
             set => SetValue(NdiEnabledProperty, value);
         }
 
-        /// <summary>
-        /// When <c>true</c>, the container does NOT start its own DispatcherTimer-based
-        /// capture loop on attach.  An external driver is responsible for calling
-        /// <see cref="TriggerCaptureAsync"/> whenever a new frame should be captured.
-        ///
-        /// This exists for the <see cref="HiddenBroadcastWindow"/> case: an off-screen
-        /// window doesn't participate in Avalonia's render loop, so its own
-        /// DispatcherTimer ticks can't produce valid composition snapshots (no render
-        /// pulse has ever updated the visual tree).  The hidden window instead hooks
-        /// into the visible main window's <c>RequestAnimationFrame</c>, which fires
-        /// whenever the compositor is actively rendering it (i.e. whenever tracker
-        /// state changes).
-        ///
-        /// Must be set before the control is attached to the visual tree.
-        /// </summary>
         public static readonly StyledProperty<bool> UseExternalCaptureDriverProperty =
             AvaloniaProperty.Register<NdiSendContainer, bool>(nameof(UseExternalCaptureDriver), false);
 
@@ -139,7 +90,6 @@ namespace EmoTracker.Extensions.NDI
             set => SetValue(UseExternalCaptureDriverProperty, value);
         }
 
-        // Re-create the NDI sender when name or clock mode changes.
         protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
         {
             base.OnPropertyChanged(change);
@@ -147,8 +97,6 @@ namespace EmoTracker.Extensions.NDI
                 InitializeNdi();
         }
 
-        // IsSendPaused is driven by live connection-count polling and exposed
-        // so BroadcastView can update the NDI status indicator.
         private bool _isSendPaused = true;
         public bool IsSendPaused
         {
@@ -163,10 +111,6 @@ namespace EmoTracker.Extensions.NDI
 
         public new event PropertyChangedEventHandler PropertyChanged;
 
-        // -------------------------------------------------------------------------
-        // Private state
-        // -------------------------------------------------------------------------
-
         private readonly object _sendInstanceLock = new();
         private IntPtr _sendInstancePtr = IntPtr.Zero;
 
@@ -176,22 +120,10 @@ namespace EmoTracker.Extensions.NDI
         private bool _attached;
         private bool _disposed;
 
-        // True only when this instance successfully called NDIlib.initialize().
-        // Must be checked in Dispose to avoid calling NDIlib.destroy() unbalanced
-        // — the NDI library is reference-counted, and extra destroy calls from
-        // dormant containers (NdiEnabled=false) would tear down the shared library
-        // state while another container is still using it.
         private bool _ndiInitialized;
 
-        // Prevents re-entry if a snapshot takes longer than the capture interval.
-        // CreateCompositionVisualSnapshot is async; without this guard, slow frames
-        // would stack up and eventually exhaust memory.
         private bool _captureInProgress;
 
-        // Reusable intermediate for pixel extraction.  The Bitmap returned by
-        // CreateCompositionVisualSnapshot is immutable and its base-class CopyPixels
-        // throws NotSupportedException.  We draw the snapshot onto this RTB (which
-        // is writable and supports CopyPixels) to get at the pixels.
         private RenderTargetBitmap _rtb;
 
         private readonly BlockingCollection<PendingFrame> _pendingFrames = new();
@@ -206,15 +138,6 @@ namespace EmoTracker.Extensions.NDI
             public NDIlib.FourCC_type_e FourCC;
         }
 
-        // Cache of the most recent successfully sent frame, used to keep the NDI
-        // feed alive when the capture pipeline is idle.  Receivers like OBS will
-        // declare an NDI source dead if no frames arrive for several seconds; the
-        // hidden background broadcast window's capture loop is driven by the main
-        // window's RequestAnimationFrame, which stops firing during long periods
-        // of user inactivity (see issue #92).  When the send thread times out
-        // waiting for a new frame, it re-transmits this cached frame so the feed
-        // never goes silent.  Only the send thread reads/writes these fields, so
-        // no synchronization is needed.
         private byte[] _lastSentPixels;
         private int _lastSentWidth;
         private int _lastSentHeight;
@@ -223,10 +146,6 @@ namespace EmoTracker.Extensions.NDI
         private int _lastSentFrameRateDen;
         private float _lastSentAspect;
         private NDIlib.FourCC_type_e _lastSentFourCC;
-
-        // -------------------------------------------------------------------------
-        // Visual tree attachment — start / stop NDI with the window lifetime
-        // -------------------------------------------------------------------------
 
         protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
         {
@@ -237,9 +156,6 @@ namespace EmoTracker.Extensions.NDI
                 "[NDI] NdiSendContainer attached (Enabled={Enabled}, ExternalDriver={External}, Name={Name})",
                 NdiEnabled, UseExternalCaptureDriver, NdiName);
 
-            // Opt-out gate: another component (the hidden background window) is
-            // handling NDI for this app, so this container stays dormant to avoid
-            // advertising a duplicate source.
             if (!NdiEnabled)
             {
                 Log.Debug("[NDI] Container dormant (NdiEnabled=false); skipping init.");
@@ -271,14 +187,6 @@ namespace EmoTracker.Extensions.NDI
                 _sendThread = new Thread(SendThreadProc) { IsBackground = true, Name = "AvaloniaNdiSendThread" };
                 _sendThread.Start();
 
-                // Always start a DispatcherTimer, but at different rates depending
-                // on whether an external driver is also feeding us captures:
-                //   - Internal driver only: timer fires at the configured NDI frame
-                //     rate (primary capture source).
-                //   - External driver + slow poll: timer fires at a slow interval
-                //     (~250ms) purely to poll receiver count and catch transitions
-                //     when the external driver is idle (e.g. main window not
-                //     rendering because user isn't interacting).
                 StartCaptureTimer();
             }
             catch (Exception ex)
@@ -293,10 +201,6 @@ namespace EmoTracker.Extensions.NDI
             _attached = false;
             Dispose();
         }
-
-        // -------------------------------------------------------------------------
-        // NDI sender (re-)initialisation
-        // -------------------------------------------------------------------------
 
         private void InitializeNdi()
         {
@@ -327,18 +231,8 @@ namespace EmoTracker.Extensions.NDI
             }
         }
 
-        // -------------------------------------------------------------------------
-        // Capture timer — fires on the UI thread at the target NDI frame rate
-        // -------------------------------------------------------------------------
-
-        // Slow-poll interval used when an external driver is the primary capture
-        // source.  This exists solely to detect receiver-count transitions while
-        // the external driver is idle — too fast wastes CPU, too slow adds
-        // perceptible latency to the "OBS just connected" state change.
         private const double ExternalDriverPollIntervalMs = 250.0;
 
-        // Throttle for "_sendInstancePtr was zero when TriggerCaptureAsync ran"
-        // warnings so a persistent bug doesn't flood the log at 4 Hz.
         private DateTime _lastMissingSenderLogUtc = DateTime.MinValue;
         private void LogSenderMissingWarning()
         {
@@ -351,8 +245,6 @@ namespace EmoTracker.Extensions.NDI
                 _attached, NdiEnabled, _ndiInitialized, NdiName);
         }
 
-        // Log unsupported pixel format once per application run so the user sees
-        // it exactly once without flooding the log on every capture tick.
         private bool _formatWarningLogged = false;
         private void LogUnsupportedFormatWarning(Avalonia.Platform.PixelFormat? format)
         {
@@ -361,8 +253,6 @@ namespace EmoTracker.Extensions.NDI
             Log.Warning("[NDI] Unsupported snapshot pixel format {Format}; defaulting to platform default.", format);
         }
 
-        // Throttled debug heartbeat showing that captures are being produced.
-        // One line every ~5s keeps the log readable while still confirming flow.
         private DateTime _lastCaptureHeartbeatUtc = DateTime.MinValue;
         private int _capturesSinceLastHeartbeat;
         private void LogCaptureHeartbeat(int width, int height)
@@ -402,17 +292,6 @@ namespace EmoTracker.Extensions.NDI
             await TriggerCaptureAsync();
         }
 
-        /// <summary>
-        /// Captures one frame from the control's visual tree and queues it for NDI
-        /// transmission.  Safe to call from the UI thread; reentry is guarded so
-        /// overlapping calls collapse to a single capture.
-        ///
-        /// For the internally-timer-driven case this is called automatically by the
-        /// DispatcherTimer.  For the <see cref="UseExternalCaptureDriver"/> case
-        /// (HiddenBroadcastWindow), an external driver calls this from the main
-        /// window's RequestAnimationFrame so captures align with the compositor's
-        /// actual render cycle rather than a dead off-screen tree.
-        /// </summary>
         public async Task TriggerCaptureAsync()
         {
             if (_captureInProgress || _disposed)
@@ -420,26 +299,16 @@ namespace EmoTracker.Extensions.NDI
 
             if (_sendInstancePtr == IntPtr.Zero)
             {
-                // Warn once per ~5s so we don't flood the log if this is a
-                // persistent bug; ticks fire at 250ms in the external-driver
-                // path, which would be 20 log entries per second otherwise.
                 LogSenderMissingWarning();
                 return;
             }
 
-            // Update send-paused state based on live receiver count.
             bool hasReceivers = NDIlib.send_get_no_connections(_sendInstancePtr, 0) > 0;
             IsSendPaused = !hasReceivers;
 
             if (!hasReceivers)
                 return;
 
-            // Force a synchronous layout pass on this subtree so Bounds reflect the
-            // current content.  An off-screen window's layout system may not run on
-            // its own (the compositor skips rendering it), which would leave Bounds
-            // at 0x0 and the snapshot empty.  Measuring with Infinity gives the
-            // control the same unconstrained sizing it would get from the window's
-            // SizeToContent pass.
             if (!IsMeasureValid)
                 Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             if (!IsArrangeValid)
@@ -448,23 +317,15 @@ namespace EmoTracker.Extensions.NDI
             if (Bounds.Width < 8 || Bounds.Height < 8)
                 return;
 
-            // Get the composition visual backing this control.  The control must be
-            // attached to a live visual tree (ensured by _attached / OnAttachedToVisualTree)
-            // and connected to a compositor target.
             CompositionVisual compositionVisual = ElementComposition.GetElementVisual(this);
             if (compositionVisual == null)
                 return;
 
-            // Use the display's physical pixel density so text is captured at the
-            // same sharpness it appears on screen.  RenderScaling is read every tick
-            // so window-moves to a different-DPI monitor are handled automatically.
             double renderScale = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1.0;
 
             _captureInProgress = true;
             try
             {
-                // Runs the full composition render pipeline, including IEffect
-                // (DropShadowDirectionEffect) that ImmediateRenderer would skip.
                 using Bitmap snapshot = await compositionVisual.Compositor
                     .CreateCompositionVisualSnapshot(compositionVisual, renderScale);
 
@@ -476,9 +337,6 @@ namespace EmoTracker.Extensions.NDI
                 int stride     = width * 4;
                 int bufferSize = height * stride;
 
-                // Draw the (immutable) snapshot into a writable RTB so we can read
-                // back its pixels; the base Bitmap.CopyPixels throws for the type
-                // the compositor returns.
                 if (_rtb == null ||
                     _rtb.PixelSize.Width  != width ||
                     _rtb.PixelSize.Height != height)
@@ -491,23 +349,9 @@ namespace EmoTracker.Extensions.NDI
 
                 using (var ctx = _rtb.CreateDrawingContext())
                 {
-                    // DrawImage destination is in logical coordinates, but width/height
-                    // are physical pixels from the snapshot.  Divide by renderScale so the
-                    // snapshot fills the RTB at 1:1 physical pixels rather than being
-                    // stretched (which would zoom in and cut off content on Retina/HiDPI).
                     ctx.DrawImage(snapshot, new Rect(0, 0, width / renderScale, height / renderScale));
                 }
 
-                // Derive the NDI pixel format from the RTB's actual format —
-                // NOT from snapshot.Format. The compositor-produced snapshot's
-                // Format property is unreliable (it's a GPU-resident bitmap
-                // whose Avalonia-public PixelFormat may be reported as null),
-                // and even if it weren't, the bytes we hand to NDI come from
-                // _rtb.CopyPixels — so the RTB's format is what defines the
-                // byte order in our buffer. RTB defaults to Bgra8888 on every
-                // platform Avalonia supports today; we still query rather
-                // than hard-code so a future backend that picks Rgba8888 is
-                // handled transparently.
                 NDIlib.FourCC_type_e platformDefault = RuntimeInformation.IsOSPlatform(OSPlatform.OSX)
                     ? NDIlib.FourCC_type_e.FourCC_type_RGBA
                     : NDIlib.FourCC_type_e.FourCC_type_BGRA;
@@ -526,10 +370,6 @@ namespace EmoTracker.Extensions.NDI
 
                 byte[] pixels = new byte[bufferSize];
 
-                // Pin the managed array so its address is stable during the native copy.
-                // RTB.CopyPixels in Avalonia 11 returns premultiplied pixels — the
-                // ProcessOneFrame path un-premultiplies before sending so the
-                // straight-alpha BGRA / RGBA contract NDI requires is honoured.
                 GCHandle gch = GCHandle.Alloc(pixels, GCHandleType.Pinned);
                 try
                 {
@@ -561,8 +401,6 @@ namespace EmoTracker.Extensions.NDI
             }
             catch (Exception ex)
             {
-                // Snapshot/draw/copy can throw if the visual tree is torn down
-                // mid-capture.  Skip the frame rather than crashing the UI thread.
                 Log.Warning(ex, "[NDI] Capture failed: {Msg}", ex.Message);
             }
             finally
@@ -570,10 +408,6 @@ namespace EmoTracker.Extensions.NDI
                 _captureInProgress = false;
             }
         }
-
-        // -------------------------------------------------------------------------
-        // Send thread — drains the frame queue and calls NDI
-        // -------------------------------------------------------------------------
 
         private void SendThreadProc()
         {
@@ -588,15 +422,10 @@ namespace EmoTracker.Extensions.NDI
                     }
                     catch (OperationCanceledException)
                     {
-                        // BlockingCollection completed (normal shutdown).
                         break;
                     }
                     catch (Exception ex)
                     {
-                        // Per-frame failures must NOT kill the send thread —
-                        // a single bad frame (e.g. bogus dimensions) should
-                        // log and move on.  Throttled so a persistent failure
-                        // can't flood the log.
                         LogSendFailure(ex);
                     }
                 }
@@ -611,21 +440,13 @@ namespace EmoTracker.Extensions.NDI
         {
             if (!_pendingFrames.TryTake(out PendingFrame frame, 250))
             {
-                // No new frame arrived during the wait window.  Re-transmit the
-                // last good frame so NDI receivers don't declare the source dead
-                // while the capture pipeline is idle (see issue #92).
                 SendCachedHeartbeatFrame();
                 return;
             }
 
-            // Drop stale frames to prevent lag accumulation.
             while (_pendingFrames.Count > 1)
                 _pendingFrames.TryTake(out _);
 
-            // Avalonia's RenderTargetBitmap outputs premultiplied BGRA.
-            // Convert to straight alpha before shadow compositing and NDI send;
-            // NDI's FourCC_type_BGRA and the drop-shadow algorithm both expect
-            // straight (un-premultiplied) values.
             NdiImageProcessing.UnPremultiply(frame.Pixels);
 
             byte[] pixels = frame.DropShadow
@@ -642,10 +463,6 @@ namespace EmoTracker.Extensions.NDI
             if (SendVideoFrame(pixels, scaledWidth, scaledHeight, stride,
                                frame.FourCC, frame.FrameRateNum, frame.FrameRateDen, aspect))
             {
-                // Cache the post-processed pixels (un-premultiplied, drop-shadow
-                // composited, and scaled) so the heartbeat path can resend them
-                // verbatim without redoing the work.  The byte[] reference keeps
-                // the buffer alive until the next successful send replaces it.
                 _lastSentPixels       = pixels;
                 _lastSentWidth        = scaledWidth;
                 _lastSentHeight       = scaledHeight;
@@ -685,9 +502,6 @@ namespace EmoTracker.Extensions.NDI
                 {
                     xres                 = width,
                     yres                 = height,
-                    // FourCC is derived from the snapshot's reported pixel format at
-                    // capture time — see TriggerCaptureAsync — so it matches whatever
-                    // the compositor backend actually produced.
                     FourCC               = fourCC,
                     frame_rate_N         = frameRateNum,
                     frame_rate_D         = frameRateDen,
@@ -726,7 +540,6 @@ namespace EmoTracker.Extensions.NDI
             return sent;
         }
 
-        // Throttled heartbeat showing that frames are actually being sent.
         private DateTime _lastSendHeartbeatUtc = DateTime.MinValue;
         private int _sendsSinceLastHeartbeat;
         private void LogSendHeartbeat()
@@ -739,7 +552,6 @@ namespace EmoTracker.Extensions.NDI
             _sendsSinceLastHeartbeat = 0;
         }
 
-        // Throttled send-failure logging so a persistent exception doesn't flood.
         private DateTime _lastSendFailureLogUtc = DateTime.MinValue;
         private void LogSendFailure(Exception ex)
         {
@@ -748,10 +560,6 @@ namespace EmoTracker.Extensions.NDI
             _lastSendFailureLogUtc = now;
             Log.Error(ex, "[NDI] Send thread frame processing failed: {Msg}", ex.Message);
         }
-
-        // -------------------------------------------------------------------------
-        // Dispose
-        // -------------------------------------------------------------------------
 
         public void Dispose()
         {
@@ -792,11 +600,6 @@ namespace EmoTracker.Extensions.NDI
                     }
                 }
 
-                // Only balance NDIlib.destroy() against our own successful initialize().
-                // A dormant container (NdiEnabled=false) never called initialize, so it
-                // must not call destroy — otherwise it would tear down the shared NDI
-                // library state while another container (e.g. HiddenBroadcastWindow) is
-                // still actively using it.
                 if (_ndiInitialized)
                 {
                     NDIlib.destroy();

@@ -10,7 +10,6 @@ using Avalonia.Media.Imaging;
 using SkiaSharp;
 using System.Collections.Generic;
 
-// Phase 6 step 11: pure logging usage of ScriptManager.Instance.
 #pragma warning disable CS0618
 
 namespace EmoTracker.UI.Media.Utility
@@ -45,34 +44,16 @@ namespace EmoTracker.UI.Media.Utility
             return args;
         }
 
-        // ── Avalonia / SkiaSharp image pipeline ──────────────────────────────────
-
-        // Alpha masks keyed by IImage: bool[] of length (width * height), true = opaque.
-        // ConditionalWeakTable so entries are freed automatically when the IImage key
-        // becomes unreachable (e.g. after a pack reload clears PackageInstance.ImageCache).
-        // All public CWT members are thread-safe.
         private sealed class AlphaMaskEntry { public bool[] Pixels; public int Width, Height; }
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IImage, AlphaMaskEntry> sAlphaMasks = new();
 
-        // Cached Skia-encoded PNG bytes for each IImage produced by SkToAvalonia.
-        // Used by ToSkBitmap to bypass Avalonia's Bitmap.Save(Stream), which may strip the
-        // alpha channel on some platforms — causing overlay compositing to treat every pixel
-        // as fully opaque and completely hide the base layer.
-        // ConditionalWeakTable so entries are freed automatically when the IImage key
-        // becomes unreachable, preventing static accumulation across pack reloads.
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IImage, byte[]> sPngCache = new();
 
-        // HTTP/HTTPS image download cache. null value means "download in progress".
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, IImage?> sHttpCache = new();
         private static readonly System.Net.Http.HttpClient sHttpClient = new();
 
-        /// <summary>
-        /// Raised on the UI thread after an HTTP image finishes downloading.
-        /// Subscribers (e.g. ApplicationModel) can use this to refresh bindings.
-        /// </summary>
         public static event EventHandler? HttpImageLoaded;
 
-        /// <summary>Returns the precomputed alpha mask for an image, or null if not available.</summary>
         public static (bool[] mask, int w, int h)? GetAlphaMask(IImage image)
         {
             if (image != null && sAlphaMasks.TryGetValue(image, out var entry))
@@ -80,14 +61,6 @@ namespace EmoTracker.UI.Media.Utility
             return null;
         }
 
-        // ── SKBitmap decode / promote ───────────────────────────────────────────
-
-        /// <summary>
-        /// Decode a stream to an SKBitmap, promote to Bgra8888/Premul, and apply
-        /// the magenta colour-key.  This is the internal entry point for the
-        /// SKBitmap filter pipeline — callers get an SKBitmap they can pass through
-        /// <see cref="ApplyFilterSpecToSKBitmap"/> without any PNG round-trips.
-        /// </summary>
         internal static SKBitmap DecodeSKBitmap(Stream stream)
         {
             if (stream == null)
@@ -97,7 +70,6 @@ namespace EmoTracker.UI.Media.Utility
                 SKBitmap decoded = SKBitmap.Decode(stream);
                 if (decoded == null) return null;
 
-                // Promote to Bgra8888/Premul.
                 SKBitmap bmp;
                 if (decoded.ColorType != SKColorType.Bgra8888 || decoded.AlphaType == SKAlphaType.Opaque)
                 {
@@ -115,8 +87,6 @@ namespace EmoTracker.UI.Media.Utility
                     bmp = decoded;
                 }
 
-                // Apply color key: magenta (R=255, G=0, B=255) → transparent.
-                // Uses direct pixel buffer access for ~10-50× speedup over GetPixel/SetPixel.
                 ApplyColorKey(bmp);
 
                 return bmp;
@@ -124,10 +94,6 @@ namespace EmoTracker.UI.Media.Utility
             catch { return null; }
         }
 
-        /// <summary>
-        /// Replace magenta (255, 0, 255) pixels with transparent using direct pixel
-        /// buffer access.  The bitmap must be Bgra8888.
-        /// </summary>
         private static unsafe void ApplyColorKey(SKBitmap bmp)
         {
             int pixelCount = bmp.Width * bmp.Height;
@@ -136,20 +102,15 @@ namespace EmoTracker.UI.Media.Utility
             for (int i = 0; i < pixelCount; i++)
             {
                 uint c = pixels[i];
-                // BGRA8888 little-endian: B=byte0, G=byte1, R=byte2, A=byte3
-                // As uint32: 0xAARRGGBB
                 byte blue  = (byte)(c);
                 byte green = (byte)(c >> 8);
                 byte red   = (byte)(c >> 16);
 
                 if (red == 255 && green == 0 && blue == 255)
-                    pixels[i] = 0; // fully transparent
+                    pixels[i] = 0;
             }
         }
 
-        /// <summary>
-        /// Compute the alpha mask from an SKBitmap using direct pixel buffer access.
-        /// </summary>
         private static unsafe bool[] ComputeAlphaMask(SKBitmap bmp)
         {
             int pixelCount = bmp.Width * bmp.Height;
@@ -165,20 +126,8 @@ namespace EmoTracker.UI.Media.Utility
             return mask;
         }
 
-        // ── IImage ↔ SKBitmap conversion ────────────────────────────────────────
-
-        /// <summary>
-        /// Convert an Avalonia IImage to an SKBitmap for use in the filter pipeline.
-        /// Returns null if conversion fails.  The caller owns the returned bitmap.
-        /// </summary>
         internal static SKBitmap ToSkBitmapForFilter(IImage image) => ToSkBitmap(image);
 
-        /// <summary>Convert an Avalonia IImage back to an SKBitmap for pixel processing.</summary>
-        /// <remarks>
-        /// Uses the Skia-encoded PNG bytes cached by <see cref="SkToAvalonia"/> when available,
-        /// avoiding <c>Bitmap.Save(Stream)</c> which may drop the alpha channel on some platforms.
-        /// Always returns a <c>Bgra8888</c> bitmap.
-        /// </remarks>
         private static SKBitmap ToSkBitmap(IImage image)
         {
             if (image is not Avalonia.Media.Imaging.Bitmap avBitmap)
@@ -221,11 +170,6 @@ namespace EmoTracker.UI.Media.Utility
             catch { return null; }
         }
 
-        /// <summary>
-        /// Convert an SKBitmap to an Avalonia IImage, computing and caching its
-        /// alpha mask for InputMaskingImage hit-testing.  Disposes the input bitmap.
-        /// This is the single conversion point at the END of the SKBitmap pipeline.
-        /// </summary>
         internal static IImage FinalizeToAvalonia(SKBitmap bmp)
         {
             if (bmp == null) return null;
@@ -244,7 +188,6 @@ namespace EmoTracker.UI.Media.Utility
             }
         }
 
-        /// <summary>Convert an SKBitmap to an Avalonia IImage, optionally caching its alpha mask.</summary>
         private static IImage SkToAvalonia(SKBitmap bmp, bool storeMask = false)
         {
             var avBitmap = SkToAvaloniaCore(bmp);
@@ -258,10 +201,6 @@ namespace EmoTracker.UI.Media.Utility
             return avBitmap;
         }
 
-        /// <summary>
-        /// Core SKBitmap → Avalonia Bitmap conversion.  Encodes as PNG and caches
-        /// the PNG bytes so ToSkBitmap can round-trip without Bitmap.Save.
-        /// </summary>
         private static Avalonia.Media.Imaging.Bitmap SkToAvaloniaCore(SKBitmap bmp)
         {
             using var skImg = SKImage.FromBitmap(bmp);
@@ -274,17 +213,6 @@ namespace EmoTracker.UI.Media.Utility
             return avBitmap;
         }
 
-        // ── SKBitmap-based filter operations ────────────────────────────────────
-        //
-        // These operate entirely in SKBitmap space.  Skia's colour-matrix filter
-        // runs natively (potentially SIMD-optimised) and is orders of magnitude
-        // faster than per-pixel GetPixel/SetPixel loops.
-        //
-        // The caller is responsible for disposing the INPUT bitmap if it differs
-        // from the returned bitmap (the ApplyFilterSpecToSKBitmap method does this
-        // automatically for chained filters).
-
-        /// <summary>Apply a 4×5 colour matrix to an SKBitmap via Skia's native path.</summary>
         private static SKBitmap ApplyColorMatrix(SKBitmap src, float[] matrix)
         {
             var result = new SKBitmap(src.Info);
@@ -294,27 +222,18 @@ namespace EmoTracker.UI.Media.Utility
             using var paint = new SKPaint
             {
                 ColorFilter = filter,
-                BlendMode = SKBlendMode.Src   // overwrite destination, don't composite
+                BlendMode = SKBlendMode.Src
             };
             canvas.DrawBitmap(src, 0, 0, paint);
             return result;
         }
 
-        /// <summary>
-        /// Build the 4×5 colour matrix for a grayscale+saturation operation.
-        /// When <paramref name="saturation"/> is 0 the result is fully desaturated;
-        /// when 1 the image is unchanged.
-        /// </summary>
         private static float[] ComputeGrayscaleMatrix(LuminanceMode mode, float saturation)
         {
-            // Luminance weights per mode — determines how RGB channels
-            // contribute to the grayscale value.
             float wr, wg, wb;
             switch (mode)
             {
                 case LuminanceMode.Max:
-                    // Max-luminance can't be expressed as a linear matrix.
-                    // Fall back to equal weights as a reasonable approximation.
                     wr = wg = wb = 1f / 3f;
                     break;
                 case LuminanceMode.Blue:
@@ -327,22 +246,16 @@ namespace EmoTracker.UI.Media.Utility
                     wr = 1; wg = 0; wb = 0;
                     break;
                 case LuminanceMode.BT709:
-                    // The original code uses (2R+3G+B)/6 which is closer to BT.601
                     wr = 2f / 6f; wg = 3f / 6f; wb = 1f / 6f;
                     break;
                 case LuminanceMode.BT601:
-                    // Original uses (2R+3G+B)>>3 — divides by 8, not 6.
-                    // Weights intentionally sum to 0.75, producing a dimmer result.
                     wr = 2f / 8f; wg = 3f / 8f; wb = 1f / 8f;
                     break;
-                default: // Average, Avg
+                default:
                     wr = wg = wb = 1f / 3f;
                     break;
             }
 
-            // Saturation matrix: lerp between grayscale and identity.
-            //   out_r = r * (wr*(1-s) + s) + g * wg*(1-s) + b * wb*(1-s)
-            //   (and analogously for g, b)
             float s = saturation;
             float inv = 1f - s;
 
@@ -362,7 +275,6 @@ namespace EmoTracker.UI.Media.Utility
 
         internal static SKBitmap MakeDimSK(SKBitmap src, int divisor = 2)
         {
-            // Original: r = r - r/divisor  →  factor = 1 - 1/divisor
             float factor = 1.0f - 1.0f / divisor;
             float[] matrix =
             {
@@ -386,11 +298,6 @@ namespace EmoTracker.UI.Media.Utility
             return ApplyColorMatrix(src, matrix);
         }
 
-        /// <summary>
-        /// Composite an overlay bitmap on top of a base bitmap using Skia's
-        /// built-in SrcOver blend mode.  Disposes the overlay; returns a new bitmap.
-        /// The base bitmap is NOT disposed (caller manages it).
-        /// </summary>
         internal static SKBitmap ApplyOverlaySK(SKBitmap baseBmp, SKBitmap overlay)
         {
             if (overlay == null) return baseBmp;
@@ -403,7 +310,6 @@ namespace EmoTracker.UI.Media.Utility
                 return baseBmp;
             }
 
-            // Clone base and draw overlay on top with SrcOver blend
             var result = baseBmp.Copy();
             using var canvas = new SKCanvas(result);
             using var paint = new SKPaint { BlendMode = SKBlendMode.SrcOver };
@@ -412,12 +318,6 @@ namespace EmoTracker.UI.Media.Utility
             return result;
         }
 
-        /// <summary>
-        /// Apply the full filter specification, staying in SKBitmap space for the
-        /// entire chain.  Each filter step produces a new SKBitmap; intermediates
-        /// are disposed automatically.  The INPUT bitmap is consumed (may be
-        /// disposed or returned).
-        /// </summary>
         internal static SKBitmap ApplyFilterSpecToSKBitmap(IGamePackage package, IGamePackageVariant variant, SKBitmap bmp, string filterSpec)
         {
             if (bmp == null)
@@ -479,7 +379,6 @@ namespace EmoTracker.UI.Media.Utility
                         else if (mod.StartsWith("@disabled", StringComparison.OrdinalIgnoreCase))
                             bmp = ApplyFilterSpecToSKBitmap(package, variant, bmp, EmoTracker.Data.Sessions.ActiveSession.Primary?.DisabledImageFilterSpec ?? "grayscale, dim");
 
-                        // Dispose the intermediate bitmap if a new one was produced
                         if (bmp != prev)
                             prev.Dispose();
                     }
@@ -489,13 +388,6 @@ namespace EmoTracker.UI.Media.Utility
             return bmp;
         }
 
-        // ── Legacy IImage-based API (backward compat) ───────────────────────────
-
-        /// <summary>
-        /// Translates a WPF pack://application:,,,/AssemblyName;component/path URI
-        /// to the Avalonia equivalent avares://AssemblyName/path.
-        /// Returns the original URI unchanged for all other schemes.
-        /// </summary>
         private static Uri TranslatePackUri(Uri uri)
         {
             const string packPrefix = "pack://application:,,,/";
@@ -506,7 +398,7 @@ namespace EmoTracker.UI.Media.Utility
             int compIdx = rest.IndexOf(";component/", StringComparison.OrdinalIgnoreCase);
             if (compIdx < 0) return uri;
             string assembly = rest.Substring(0, compIdx);
-            string path = rest.Substring(compIdx + ";component".Length); // includes leading /
+            string path = rest.Substring(compIdx + ";component".Length);
             return new Uri($"avares://{assembly}{path}");
         }
 
@@ -533,7 +425,7 @@ namespace EmoTracker.UI.Media.Utility
         {
             string key = uri.AbsoluteUri;
             if (sHttpCache.TryGetValue(key, out IImage? cached))
-                return cached; // null if still loading, non-null if loaded
+                return cached;
 
             sHttpCache[key] = null;
 
@@ -576,11 +468,6 @@ namespace EmoTracker.UI.Media.Utility
             catch { return null; }
         }
 
-        /// <summary>
-        /// Decode a stream to an Avalonia IImage with colour-key and alpha mask.
-        /// Kept for backward compatibility; new resolver code should prefer
-        /// <see cref="DecodeSKBitmap"/> + <see cref="FinalizeToAvalonia"/>.
-        /// </summary>
         public static IImage GetImage(Stream stream)
         {
             SKBitmap bmp = DecodeSKBitmap(stream);
@@ -590,10 +477,6 @@ namespace EmoTracker.UI.Media.Utility
             bmp.Dispose();
             return result;
         }
-
-        // ── Legacy IImage filter wrappers ───────────────────────────────────────
-        // These are kept for any call sites that still pass IImage.  They convert
-        // to SKBitmap, apply the fast SKBitmap filter, convert back.
 
         public static IImage ApplyOverlayImage(IGamePackage package, IGamePackageVariant variant, IImage image, params string[] args)
         {
@@ -625,7 +508,6 @@ namespace EmoTracker.UI.Media.Utility
 
                 var result = ApplyOverlaySK(baseBmp, overlayBmp);
 
-                // overlayBmp disposed by ApplyOverlaySK; baseBmp is not
                 if (result != baseBmp)
                     baseBmp.Dispose();
 
@@ -697,10 +579,6 @@ namespace EmoTracker.UI.Media.Utility
             return avResult;
         }
 
-        /// <summary>
-        /// Legacy IImage-based filter chain.  Kept for backward compatibility.
-        /// Resolvers should prefer the SKBitmap pipeline.
-        /// </summary>
         public static IImage ApplyFilterSpecToImage(IGamePackage package, IGamePackageVariant variant, IImage image, string filterSpec)
         {
             if (image == null)

@@ -12,10 +12,6 @@ using Avalonia.Media;
 
 namespace EmoTracker.UI.Converters
 {
-    /// <summary>
-    /// Converts a colour name or hex string (e.g. "#ff3030", "DarkOrange") to an <see cref="IBrush"/>.
-    /// Returns <c>null</c> on failure so that FallbackValue can kick in.
-    /// </summary>
     public class StringToBrushConverter : Singleton<StringToBrushConverter>, IValueConverter
     {
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
@@ -35,10 +31,6 @@ namespace EmoTracker.UI.Converters
             => throw new NotSupportedException();
     }
 
-    /// <summary>
-    /// Converts an <see cref="AccessibilityLevel"/> to the matching <see cref="IBrush"/> colour
-    /// taken from <see cref="ApplicationColors.Instance"/>.
-    /// </summary>
     public class AccessibilityLevelToBrushConverter : Singleton<AccessibilityLevelToBrushConverter>, IValueConverter
     {
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
@@ -75,12 +67,6 @@ namespace EmoTracker.UI.Converters
             => throw new NotSupportedException();
     }
 
-    /// <summary>
-    /// Converts a <c>bool</c> to an Avalonia <see cref="DropShadowDirectionEffect"/>
-    /// when <c>true</c>, or <c>null</c> when <c>false</c>.
-    /// Mirrors the WPF DropShadowEffect (BlurRadius=15, ShadowDepth=0, Opacity=0.8) which produces
-    /// a centred glow with no directional offset.
-    /// </summary>
     public class BoolToDropShadowEffectConverter : Singleton<BoolToDropShadowEffectConverter>, IValueConverter
     {
         private static readonly DropShadowDirectionEffect s_effect =
@@ -99,11 +85,6 @@ namespace EmoTracker.UI.Converters
             => throw new NotSupportedException();
     }
 
-    /// <summary>
-    /// Converts a <see cref="NotificationType"/> to its matching accent <see cref="IBrush"/>
-    /// for the notification left-border stripe. Colors are resolved live from
-    /// <see cref="ApplicationColors.Instance"/> so user configuration is respected.
-    /// </summary>
     public class NotificationTypeToBrushConverter : Singleton<NotificationTypeToBrushConverter>, IValueConverter
     {
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
@@ -125,13 +106,6 @@ namespace EmoTracker.UI.Converters
             => throw new NotSupportedException();
     }
 
-    /// <summary>
-    /// Multi-value converter for the Package Manager button foreground color.
-    /// Replicates WPF DataTrigger priority: !AnyPackagesInstalled → Active,
-    /// CurrentPackageHasUpdateAvailable → Warning, UpdatesAvailable → Active, else default gray.
-    /// <para>values[0] = UpdatesAvailable (bool), values[1] = CurrentPackageHasUpdateAvailable (bool),
-    /// values[2] = AnyPackagesInstalled (bool).</para>
-    /// </summary>
     public class PackageManagerForegroundConverter : Singleton<PackageManagerForegroundConverter>, IMultiValueConverter
     {
         private static readonly IBrush DefaultBrush = new SolidColorBrush(Color.Parse("#717171"));
@@ -142,8 +116,6 @@ namespace EmoTracker.UI.Converters
             bool currentHasUpdate = values.Count > 1 && values[1] is true;
             bool anyInstalled     = values.Count > 2 && values[2] is true;
 
-            // WPF trigger priority: last matching trigger wins.
-            // Order: UpdatesAvailable, CurrentPackageHasUpdateAvailable, !AnyPackagesInstalled
             if (!anyInstalled)
                 return new SolidColorBrush(Color.Parse(
                     ApplicationColors.Instance.Status_Generic_Active));

@@ -72,10 +72,6 @@ namespace EmoTracker.Core
         }
     }
 
-    /// <summary>
-    /// A command that wraps async handlers with reentry protection.
-    /// The handler receives a TaskCompletionSource so it can signal completion.
-    /// </summary>
     public class AsyncDelegateCommand : DelegateCommandBase
     {
         private readonly Action<object, TaskCompletionSource<object>> m_action;

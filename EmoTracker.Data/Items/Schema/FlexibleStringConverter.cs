@@ -5,8 +5,6 @@ using System.Text.Json.Serialization;
 
 namespace EmoTracker.Data.Items.Schema;
 
-// Reads a string from either a JSON string or a JSON number.
-// Real tracker packs write margin as 0 (integer) instead of "0".
 public sealed class FlexibleStringConverter : JsonConverter<string>
 {
     public override string? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)

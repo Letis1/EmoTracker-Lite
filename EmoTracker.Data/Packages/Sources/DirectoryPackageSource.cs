@@ -37,8 +37,6 @@ namespace EmoTracker.Data.Packages
             return File.Exists(Path.Combine(mPath, path));
         }
 
-        // A FileStream is already read-on-demand, so the whole file is
-        // never materialised and the cap costs nothing to honour.
         public Stream OpenPrefix(string path, int maxBytes) => Open(path);
 
         public void AcquireStorage()

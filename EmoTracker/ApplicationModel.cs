@@ -60,25 +60,12 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
 
     public DelegateCommand UninstallPackageCommand { get; private set; }
 
-    // BroadcastLayout is lazy-initialized in AcquireLayouts so its
-    // OwnerState can be stamped to the live primary state at the time
-    // of construction — rather than constructed null-state at field-
-    // initializer time before any state exists.
     Layout mTrackerLayout;
 
-    /// <summary>The application window, set while it is constructed.</summary>
     internal MainWindow MainWindow { get; set; }
 
-    /// <summary>
-    /// NDI broadcasts whatever the active tab renders, so the service
-    /// sits next to the state it follows.
-    /// </summary>
     public Extensions.NDI.NDIExtension Ndi { get; } = new Extensions.NDI.NDIExtension();
 
-    /// <summary>
-    /// Everything the status bar can show, in display order: the
-    /// application services first, then the active tab's.
-    /// </summary>
     public IReadOnlyList<Extensions.IExtension> ActiveExtensions
     {
         get
@@ -112,16 +99,6 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
 
     private PackageInstance mActivePackageInstance;
 
-    /// <summary>
-    /// The loaded pack and its state. Replaced when a different pack
-    /// activates; null before any pack has been loaded.
-    ///
-    /// <para>
-    /// Lifetime is owned by ApplicationModel, not by PackageManager,
-    /// which handles pack discovery / install / resolution. They
-    /// communicate only via events.
-    /// </para>
-    /// </summary>
     public PackageInstance ActivePackageInstance
     {
         get { return mActivePackageInstance; }
@@ -132,17 +109,6 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         }
     }
 
-    /// <summary>
-    /// The state the UI is bound to. Null before any pack is loaded;
-    /// otherwise the <see cref="ActivePackageInstance"/>'s state.
-    ///
-    /// <para>
-    /// Today, <c>PrimaryState.Items</c> / <c>PrimaryState.Locations</c>
-    /// / etc. are the same instances as <c>ApplicationModel.Instance?.PrimaryState?.Items</c> /
-    /// <c>ApplicationModel.Instance?.PrimaryState?.Locations</c> / etc. (the primary state
-    /// "adopts" the singletons populated by pack-load).
-    /// </para>
-    /// </summary>
     TrackerState mPrimaryState;
 
     public TrackerState PrimaryState
@@ -184,7 +150,6 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
             else if (ActiveGamePackage != null)
             {
                 title = string.Format("{0}  ::  {1}", title, ActiveGamePackage.DisplayName);
-
             }
 
             return title;
@@ -193,19 +158,9 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
 
     Layout mLegacyBroadcastLayout;
 
-    /// <summary>
-    /// The active tab's broadcast layout, or the legacy
-    /// broadcast_layout.json fallback for packs that ship no
-    /// "tracker_broadcast" layout.
-    /// </summary>
     public Layout BroadcastLayout
         => PrimaryState?.Layouts?.FindLayout("tracker_broadcast") ?? mLegacyBroadcastLayout;
 
-    /// <summary>
-    /// Re-reads <see cref="BroadcastLayout"/>. A reload replaces the
-    /// layout instance without changing the active state, so nothing
-    /// else tells the broadcast windows to rebind.
-    /// </summary>
     public void RefreshBroadcastLayout() => NotifyPropertyChanged(nameof(BroadcastLayout));
 
     public Layout TrackerLayout
@@ -255,32 +210,17 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
     {
         InitializeNotifications();
 
-        //  Force initialize core managers
         PackageManager.CreateInstance();
         PackageManager.Instance.Initialize();
 
         InitializePackageManagerViews();
 
-        // No preallocated PrimaryState. The first ActivatePackage call
-        // constructs the initial PackageInstance against the (pack,
-        // variant) being activated and publishes its state.
-
-        // Install the cross-assembly resolver hooks so EmoTracker.Data
-        // and EmoTracker.UI code can reach the currently-active primary
-        // state without consulting an ambient slot. Each resolver
-        // evaluates the relevant state on call rather than caching one.
         ActiveSession.PrimaryStateResolver = () => PrimaryState;
         ApplicationSettings.ActiveSessionSettingsResolver = () => PrimaryState?.Settings;
         LayoutReferenceConverter.ActiveLayoutsResolver = () => PrimaryState?.Layouts;
 
-        // Notification service install — now that the primary state's
-        // ScriptManager exists, give it the back-reference for
-        // pack-script-driven notifications.
         PrimaryState?.Scripts?.SetNotificationService(this);
 
-        // Subscribe to PackageLoader's static events so the app-wide
-        // side effects (image cache clear, layout refresh, extension
-        // notifications) fire on every pack-load against any state.
         PackageLoader.OnPackageLoadStarting += OnPackageLoadStartingHandler;
         PackageLoader.OnPackageLoadComplete += OnPackageLoadCompleteHandler;
 
@@ -304,10 +244,6 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         InstallPackageCommand = new DelegateCommand(InstallPackage);
         UninstallPackageCommand = new DelegateCommand(UninstallPackage, CanUninstallPackage);
 
-        // When HTTP game images finish downloading, refresh the package list once.
-        // Multiple images often load near-simultaneously, so we coalesce the refreshes:
-        // the first completion schedules a single Background-priority update; subsequent
-        // completions that arrive before it runs are folded into that one refresh.
         IconUtility.HttpImageLoaded += OnHttpImageLoaded;
     }
 
@@ -315,18 +251,12 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
 
     void OnHttpImageLoaded(object? sender, EventArgs e)
     {
-        // Coalesce multiple near-simultaneous completions into one Background-priority refresh.
         if (_httpRefreshScheduled) return;
         _httpRefreshScheduled = true;
         Dispatcher.UIThread.Post(() =>
         {
             _httpRefreshScheduled = false;
 
-            // Resolve game banner images into ResolvedImage so that
-            // bindings ({Binding Game.Image.ResolvedImage}) update.
-            // HTTP images bypass the ImageReferenceService pipeline
-            // (they download asynchronously into IconUtility.sHttpCache),
-            // so we bridge the two systems here.
             foreach (var game in PackageManager.Instance.AvailableGames)
             {
                 if (game.Image != null && game.Image.ResolvedImage == null)
@@ -342,27 +272,17 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
     bool mInitialized;
     public void Initialize()
     {
-        // Phase 7.6: Initialize is idempotent — additional MainWindow
-        // instances (spawned by tear-off in Phase 7.9) call Initialize
-        // in their ctor; we run the heavy setup once.
         if (mInitialized) return;
         mInitialized = true;
 
-        //  Start the image resolution service.  When --no-async-images is
-        //  set, resolution falls back to synchronous on-demand behaviour.
         ImageReferenceService.Instance.SyncMode = ApplicationSettings.Instance.NoAsyncImages;
         ImageReferenceService.Instance.Start();
 
-        //  The providers live in this project; EmoTracker.Data holds the
-        //  registry but cannot reference them.
         EmoTracker.Data.AutoTracking.AutoTrackingProviderRegistry.Instance
             .Register(() => new Providers.NWA.NwaProvider());
         EmoTracker.Data.AutoTracking.AutoTrackingProviderRegistry.Instance
             .Register(() => new Providers.SNI.SniProvider());
 
-        //  Install the state-lifecycle observer FIRST so per-state
-        //  services are attached as TrackerStates are created during
-        //  pack load.
         StateLifecycle.Observer = this;
 
         LuaDebugger = new Extensions.LuaDebugger.LuaDebuggerExtension();
@@ -370,7 +290,6 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         VoiceControl = new Extensions.VoiceRecognition.VoiceRecognitionExtension();
         StartApplicationServices();
 
-        //Open up the last active package if set and installed
         bool success;
         string msg;
 
@@ -380,11 +299,6 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         {
             PushMarkdownNotification(NotificationType.Error, msg);
         }
-
-        // Phase 6 step 7's RebindActivePackageInstanceFromSingletons
-        // fires from Tracker_OnPackageLoadComplete (which runs as a
-        // side effect of LoadDefaultPackage above). No explicit call
-        // needed here.
 
         NotifyPropertyChanged("MainWindowTitle");
     }
@@ -397,10 +311,6 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         pi.Dispose();
     }
 
-    /// <summary>
-    /// Disposes <paramref name="state"/> along with the
-    /// <see cref="PackageInstance"/> that owns it, if any.
-    /// </summary>
     public void CloseState(TrackerState state)
     {
         if (state == null) return;
@@ -413,13 +323,6 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         ClosePackageInstance(pi);
     }
 
-    /// <summary>
-    /// Notifies UI bindings that pack metadata on the active state may
-    /// have changed. Pack identity now lives on the state's
-    /// <see cref="TrackerState.PackageInstance"/> back-reference; this
-    /// method just fans out a <c>NotifyPropertyChanged(PrimaryState)</c>
-    /// for any binding that reads through the active-pack getters.
-    /// </summary>
     void OnActivePackageMetadataChanged()
     {
         NotifyPropertyChanged(nameof(PrimaryState));
@@ -427,7 +330,6 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
 
     private void ShowBroadcastView(object obj) => MainWindow?.ShowBroadcastView();
 
-    /// <summary>The broadcast window if the user has opened it, else null.</summary>
     public BroadcastView BroadcastView => MainWindow?.BroadcastView;
 
     private void ShowDeveloperTerminal(object obj)
@@ -475,7 +377,6 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
                         }
                         break;
                 }
-
             }
         }
 
@@ -676,11 +577,6 @@ Make sure you have available disk space and permissions for the selected locatio
         string filename = await DialogService.Instance.OpenFileAsync("EmoTracker Save File (*.json)|*.json", defaultSaveDataPath);
         if (filename != null)
         {
-            // Sniff the JSON envelope: a multi-window workspace file
-            // declares `type = "emotracker_workspace"`. Anything else
-            // (including legacy save files which don't have a `type`
-            // key at all) is treated as a single-pack save and loaded
-            // into the current tab.
             bool isWorkspace = TrySniffWorkspaceFile(filename);
             if (isWorkspace)
             {
@@ -724,10 +620,6 @@ Successfully restored workspace from ```{0}```",
         tcs?.TrySetResult(null);
     }
 
-    // Quick sniff: read just enough of the JSON to determine whether
-    // the file is a workspace envelope. Returns false on any IO /
-    // parse error; the caller falls through to the single-pack path
-    // and surfaces an error there if the file is genuinely broken.
     static bool TrySniffWorkspaceFile(string path)
     {
         try
@@ -743,17 +635,13 @@ Successfully restored workspace from ```{0}```",
                             return (string)jr.Value == WorkspaceTypeMarker;
                         return false;
                     }
-                    // Don't recurse into nested objects/arrays — the
-                    // workspace marker is at the top level. Skip past
-                    // any nested values we encounter on the way to the
-                    // next top-level property.
                     if (jr.TokenType == JsonToken.StartObject && jr.Depth > 1) jr.Skip();
                     else if (jr.TokenType == JsonToken.StartArray && jr.Depth > 0) jr.Skip();
                 }
             }
         }
         catch
-        { /* not parseable as JSON, or IO error — caller handles */
+        {
         }
         return false;
     }
@@ -780,7 +668,6 @@ Successfully restored workspace from ```{0}```",
     {
         string defaultSaveDataPath = Path.Combine(UserDirectory.Path, "saves");
 
-        //  Ensure the default save directory exists
         try
         {
             if (!Directory.Exists(defaultSaveDataPath))
@@ -805,19 +692,12 @@ Failed to create the default save directory at ```{0}```. Make sure you have ava
         tcs?.TrySetResult(null);
     }
 
-    // Phase 7.10: exposed to BundleService for per-state save round-trips.
-    // (Pre-Phase-7 was private; visibility widened, signature unchanged.)
-    /// <summary>
-    /// Application-lifetime services. Constructed and started here rather
-    /// than discovered, so startup reads as a list of what the app does.
-    /// </summary>
     public Extensions.LuaDebugger.LuaDebuggerExtension LuaDebugger { get; private set; }
     public Extensions.Twitch.TwitchExtension TwitchChat { get; private set; }
     public Extensions.VoiceRecognition.VoiceRecognitionExtension VoiceControl { get; private set; }
 
     void StartApplicationServices()
     {
-        // A service that fails to start must not strand the ones after it.
         try { VoiceControl.Start(); } catch (Exception e) { Log.Warn("Voice control failed to start: {0}", e); }
         try { LuaDebugger.Start(); } catch (Exception e) { Log.Warn("Lua debugger failed to start: {0}", e); }
         try { TwitchChat.Start(); } catch (Exception e) { Log.Warn("Twitch chat failed to start: {0}", e); }
@@ -833,7 +713,6 @@ Failed to create the default save directory at ```{0}```. Make sure you have ava
     readonly Dictionary<TrackerState, TrackerServices> mTrackerServices
         = new Dictionary<TrackerState, TrackerServices>();
 
-    /// <summary>The services attached to <paramref name="state"/>, or null.</summary>
     public TrackerServices ServicesFor(TrackerState state)
     {
         if (state == null) return null;
@@ -873,17 +752,12 @@ Failed to create the default save directory at ```{0}```. Make sure you have ava
                 root["main_window_width"] = WindowService.Instance.MainWindowWidth;
                 root["main_window_height"] = WindowService.Instance.MainWindowHeight;
 
-
-                // Written even when there are no notes, so loading this save
-                // clears whatever the session had rather than merging.
                 root["tracker_notes"] = ServicesFor(target)?.SaveNotes() ?? new JArray();
             });
 
             if (bResult)
             {
                 mCurrentSavePath = path;
-                // Phase 7.11 polish: clear the modified marker on the
-                // active state once the save succeeds.
                 PrimaryState?.MarkClean();
 
                 PushMarkdownNotification(NotificationType.Message, string.Format(
@@ -899,7 +773,6 @@ Successfully saved progress to ```{0}```",
         {
         }
 
-
         PushMarkdownNotification(NotificationType.Error, string.Format(
             @"### Failed to Save Progress
 Failed to save progress to ```{0}```. Make sure you have available disk space and permissions for the selected location.",
@@ -908,11 +781,6 @@ Failed to save progress to ```{0}```. Make sure you have available disk space an
         return false;
     }
 
-    // ----- Workspace (multi-state, multi-window) save/load -----------
-
-    // Workspace JSON envelope identifier — versioned so future format
-    // changes can be detected and migrated. Bumped only when the
-    // envelope shape itself changes incompatibly.
     const string WorkspaceTypeMarker = "emotracker_workspace";
     const int WorkspaceFormatVersion = 1;
 
@@ -930,7 +798,7 @@ Failed to save progress to ```{0}```. Make sure you have available disk space an
                 Directory.CreateDirectory(defaultSaveDataPath);
         }
         catch
-        { /* defensive */
+        {
         }
 
         string filename = await DialogService.Instance.SaveFileAsync(
@@ -988,7 +856,7 @@ Failed to save workspace to ```{0}```.
                 root["height"] = double.IsFinite(w.Height) ? w.Height : 0.0;
                 root["maximized"] = w.WindowState == WindowState.Maximized;
             }
-            catch { /* defensive */ }
+            catch { }
         }
 
         var state = PrimaryState;
@@ -1004,17 +872,15 @@ Failed to save workspace to ```{0}```.
 
     void RestoreWorkspaceFromJObject(JObject root)
     {
-        // 1. Clear the current state and its pack.
         PrimaryState = null;
         var current = mActivePackageInstance;
         ActivePackageInstance = null;
         try { current?.Dispose(); }
-        catch { /* defensive */ }
+        catch { }
 
         var targetWindow = MainWindow;
         if (targetWindow == null) return;
 
-        // 2. Restore window geometry.
         try
         {
             bool maximized = root.GetValue<bool>("maximized", false);
@@ -1035,9 +901,8 @@ Failed to save workspace to ```{0}```.
                 targetWindow.WindowState = WindowState.Maximized;
             }
         }
-        catch { /* defensive */ }
+        catch { }
 
-        // 3. Restore state.
         var stateData = root.GetValue<JObject>("state");
         if (stateData != null)
         {
@@ -1049,7 +914,6 @@ Failed to save workspace to ```{0}```.
             }
         }
 
-        // 4. Refresh app-wide state.
         ActivePackageInstance = PrimaryState?.PackageInstance;
         NotifyPropertyChanged(nameof(PrimaryState));
         FirePackageLoadedFanout();
@@ -1074,7 +938,7 @@ Failed to save workspace to ```{0}```.
         if (!primary.LoadProgressFromJObject(stateData))
         {
             try { CloseState(primary); }
-            catch { /* defensive */ }
+            catch { }
             return null;
         }
 
@@ -1086,9 +950,6 @@ Failed to save workspace to ```{0}```.
         var target = PrimaryState;
         if (target == null) return false;
 
-        // TrackerState.LoadProgress re-homes the state onto a new
-        // PackageInstance for the save's (pack, variant); snapshot the
-        // current one so it can be disposed once the load succeeds.
         var oldPi = target.PackageInstance;
 
         if (target.LoadProgress(path, (JObject root) =>
@@ -1099,10 +960,6 @@ Failed to save workspace to ```{0}```.
                 ServicesFor(target)?.LoadNotes(root["tracker_notes"]);
             }))
         {
-            // LoadProgress swaps to a new PackageInstance for the save's
-            // pack, releasing the state from the old one. Dispose the old
-            // one so its image caches and Lua interpreter go with it —
-            // ~600 MB for large packs.
             var newPi = target.PackageInstance;
             if (!ReferenceEquals(oldPi, newPi))
             {
@@ -1111,8 +968,6 @@ Failed to save workspace to ```{0}```.
             }
 
             AcquireLayouts();
-            // Phase 7.11 polish: a freshly-loaded state isn't dirty
-            // — clear the modified marker for the active state.
             PrimaryState?.MarkClean();
             return true;
         }
@@ -1152,9 +1007,6 @@ Failed to save workspace to ```{0}```.
 
     private void GetFilteredCodeAndProvider(ref string code, out ICodeProvider provider)
     {
-        // Phase 6 step 11: route through PrimaryState for the per-state
-        // code lookup. Falls back to singletons for the pre-pack-load
-        // window where PrimaryState is null.
         var ps = PrimaryState;
 #pragma warning disable CS0618 // legacy fallback before pack-load
         provider = (ICodeProvider)ps?.Items;
@@ -1202,23 +1054,10 @@ Failed to save workspace to ```{0}```.
         PrimaryState?.Reload();
     }
 
-    // ---- Phase 7.1.g: app-wide pack-load orchestration ----------------
-    // Tracker singleton is gone; ApplicationModel is the entry point for
-    // pack activation against the primary state.
-
-    /// <summary>
-    /// Activates <paramref name="package"/> (with optional
-    /// <paramref name="variant"/>): finds an existing
-    /// <see cref="PackageInstance"/> for the (pack, variant) pair or
-    /// constructs a fresh one (running <see cref="PackageLoader.LoadInto"/>
-    /// against its state), then publishes that state and makes it
-    /// primary.
-    /// </summary>
     public void ActivatePackage(IGamePackage package, IGamePackageVariant variant = null)
     {
         if (package == null) return;
 
-        // Validate variant; fall back to first available.
         if (variant != null && package.AvailableVariants != null
             && !package.AvailableVariants.Contains(variant))
         {
@@ -1246,24 +1085,9 @@ Failed to save workspace to ```{0}```.
 
         NotifyPropertyChanged(nameof(PrimaryState));
 
-        // Now that PrimaryState is non-null, run the deferred app-level
-        // package-loaded side effects (extensions, layouts, etc.).
-        // Pass the freshly-promoted primary so its dirty flag is the
-        // only one that gets cleared.
         FirePackageLoadedFanout(primary);
     }
 
-    /// <summary>
-    /// Returns <see cref="ActivePackageInstance"/> if it already holds
-    /// <paramref name="package"/> / <paramref name="variant"/>, else a
-    /// fresh instance with the pack loaded into its state.
-    ///
-    /// <para>
-    /// A fresh instance is not made active here. The caller swaps it in
-    /// once the load has succeeded, so a failed load leaves the current
-    /// pack untouched.
-    /// </para>
-    /// </summary>
     public PackageInstance GetOrCreatePackageInstance(IGamePackage package, IGamePackageVariant variant)
     {
         if (package == null) throw new ArgumentNullException(nameof(package));
@@ -1281,40 +1105,20 @@ Failed to save workspace to ```{0}```.
         return pi;
     }
 
-    /// <summary>True iff the primary state's active pack has the given UID.</summary>
     public bool IsActivePackage(string uniqueId) => PrimaryState?.IsActivePackage(uniqueId) ?? false;
 
-    /// <summary>The active pack on the primary state.</summary>
     public IGamePackage ActiveGamePackage => PrimaryState?.PackageInstance?.GamePackage;
 
-    /// <summary>The active variant on the primary state.</summary>
     public IGamePackageVariant ActiveGamePackageVariant => PrimaryState?.PackageInstance?.ActiveVariant;
 
-    /// <summary>The pack's <c>DisabledImageFilterSpec</c> on the primary state.</summary>
     public string DisabledImageFilterSpec => PrimaryState?.DisabledImageFilterSpec ?? "grayscale, dim";
 
-    /// <summary>The pack's <c>AllowResize</c> on the primary state.</summary>
     public bool AllowResize => PrimaryState?.AllowResize ?? true;
 
-    /// <summary>
-    /// App-wide event fired before any pack-load (against any state).
-    /// Subscribers do NOT need to filter by target state — the legacy
-    /// behaviour was app-wide.
-    /// </summary>
     public event EventHandler PackageLoadStarting;
 
-    /// <summary>
-    /// App-wide event fired after any pack-load (against any state)
-    /// completes.
-    /// </summary>
     public event EventHandler PackageLoadComplete;
 
-    /// <summary>
-    /// Loads the user's last-used pack (or command-line override),
-    /// falling back to defaults when the requested variant doesn't
-    /// exist. Returns success + an optional warning message about
-    /// fallback behaviour.
-    /// </summary>
     public (bool, string) LoadDefaultPackage()
     {
         string loadpack = string.IsNullOrEmpty(ApplicationSettings.Instance.CommandLinePackage)
@@ -1361,15 +1165,9 @@ Failed to save workspace to ```{0}```.
 
     private void OnPackageLoadStartingHandler(object sender, PackageLoader.PackageLoadEventArgs e)
     {
-        //  Reset the current save path
         mCurrentSavePath = null;
 
         NotifyPropertyChanged("MainWindowTitle");
-        // Phase 7.1.h: image caches are owned by PackageInstance now;
-        // a pack-load starting on one PI doesn't disturb others, and
-        // each PI's cache is freed by its Dispose. The service-level
-        // ClearImageCache is no longer called here — only when an
-        // entire PI tears down.
         mPreviousNotifications.Clear();
 
         OpenPackageDocumentationCommand.RaiseCanExecuteChanged();
@@ -1378,10 +1176,6 @@ Failed to save workspace to ```{0}```.
     }
     private void OnPackageLoadCompleteHandler(object sender, PackageLoader.PackageLoadEventArgs e)
     {
-        // An unpublished state has no services attached and isn't primary
-        // yet — ActivatePackage publishes it and drives the fan-out itself.
-        // Firing here would let extensions and AcquireLayouts see a null
-        // PrimaryState.
         var target = e.Target;
         if (target?.PackageInstance != null && !target.PackageInstance.IsPublished)
             return;
@@ -1389,40 +1183,12 @@ Failed to save workspace to ```{0}```.
         FirePackageLoadedFanout(target);
     }
 
-    /// <summary>
-    /// Phase 7.1.h: app-level package-loaded side effects — extension
-    /// notification, layout acquisition, dirty-marker reset, focus
-    /// restore, app-level <see cref="PackageLoadComplete"/> event.
-    /// Invoked by <see cref="OnPackageLoadCompleteHandler"/> for
-    /// primary-state loads (Reload / LoadProgress) and explicitly by
-    /// <see cref="ActivatePackage"/> once the load has been published.
-    ///
-    /// <para>
-    /// <paramref name="loadedState"/> is the state whose pack was just
-    /// loaded (or null when the fan-out fires for a workspace
-    /// restore covering many states; in that case the workspace
-    /// restore path has already cleared the dirty flag on the
-    /// states it touched). Only this state's dirty marker is
-    /// cleared; other tabs' modified flags are left intact, so
-    /// loading the same pack into a fresh tab doesn't surprise the
-    /// user by clearing modifications on existing tabs.
-    /// </para>
-    /// </summary>
     void FirePackageLoadedFanout(TrackerState loadedState = null)
     {
-        // Per-state services are attached when the TrackerState is
-        // created, so there is nothing to fan out here. Services that
-        // need the load event itself subscribe to
-        // PackageLoader.OnPackageLoadComplete directly.
         AcquireLayouts();
 
         OnActivePackageMetadataChanged();
 
-        // A freshly-loaded pack isn't dirty — but only clear the
-        // marker on the specific state that was loaded. Loading the
-        // same pack into a new tab must NOT clobber sibling tabs'
-        // dirty flags (their state hasn't changed; only this tab's
-        // catalogs were just rebuilt).
         loadedState?.MarkClean();
 
         OpenPackageDocumentationCommand.RaiseCanExecuteChanged();
@@ -1433,9 +1199,6 @@ Failed to save workspace to ```{0}```.
     }
     public void AcquireLayouts()
     {
-        // Phase 6 step 11: layouts come through the primary state, with
-        // a singleton fallback for the pre-pack-load AcquireLayouts
-        // path.
         LayoutManager layouts = PrimaryState?.Layouts;
 #pragma warning disable CS0618 // legacy fallback if AcquireLayouts is called pre-RebindActivePackageInstanceFromSingletons
         layouts ??= Instance?.PrimaryState?.Layouts;
@@ -1454,7 +1217,6 @@ Failed to save workspace to ```{0}```.
 
         try
         {
-            //Added checking for ActiveGamePacakge not being null here. Not sure what this is trying to do maybe be unused at this point
             if ((TrackerLayout == null && TrackerHorizontalLayout == null && TrackerVerticalLayout == null))
             {
                 layouts?.LegacyLoad(ActiveGamePackage);
@@ -1539,12 +1301,6 @@ Failed to save workspace to ```{0}```.
         }
     }
 
-    /// <summary>
-    /// Groups available packages by game name for display in the Avalonia package manager.
-    /// Each entry has a <c>Name</c> (game name) and <c>Items</c> (packages in that group).
-    /// Uses the same sorting logic as WPF's RepoEntryGameNameSort and resolves
-    /// game display names via PackageManager.FindGame.
-    /// </summary>
     public IEnumerable<PackageGroup> AvailablePackagesGroupedView
     {
         get
@@ -1553,7 +1309,6 @@ Failed to save workspace to ```{0}```.
                 .Where(e => PackageFilter(e))
                 .ToList();
 
-            // Sort using the same logic as WPF's RepoEntryGameNameSort
             entries.Sort((a, b) =>
             {
                 var x = PackageManager.Instance.FindGame(a.Game);
@@ -1591,8 +1346,6 @@ Failed to save workspace to ```{0}```.
                 return CompareStringOrdinal(a.Author, b.Author);
             });
 
-            // Group by resolved game display name (matches WPF's GroupDescription
-            // which uses GameNameToActualGameNameConverter)
             return entries
                 .GroupBy(e =>
                 {
@@ -1624,9 +1377,6 @@ Failed to save workspace to ```{0}```.
     public IEnumerable<IGamePackage> InstalledPackagesView =>
         PackageManager.Instance.InstalledPackages ?? Enumerable.Empty<IGamePackage>();
 
-    /// <summary>
-    /// Groups installed packages by game name for display in the Avalonia settings menu.
-    /// </summary>
     public IEnumerable<InstalledPackageGroup> InstalledPackagesGroupedView
     {
         get
@@ -1698,8 +1448,6 @@ Failed to save workspace to ```{0}```.
 
         PackageManager.Instance.OnGameListDownloaded += PackageManager_OnGameListDownloaded;
 
-
-        //  Configure auto-refresh for the package manager
         Timer timer = new Timer(TimeSpan.FromMinutes(30).TotalMilliseconds);
         timer.Elapsed += (s, e) => OnRefreshPackageRepositoriesTimer(s, e);
         timer.AutoReset = true;
@@ -1963,7 +1711,6 @@ Failed to save workspace to ```{0}```.
 
     Timer mNotificationUpdateTimer;
 
-
     void InitializeNotifications()
     {
         mNotificationUpdateTimer = new Timer(500);
@@ -1971,13 +1718,6 @@ Failed to save workspace to ```{0}```.
         mNotificationUpdateTimer.AutoReset = true;
         mNotificationUpdateTimer.Start();
         mNotifications.CollectionChanged += Notifications_CollectionChanged;
-
-        // Phase 7.1: notification-service install moved out of
-        // InitializeNotifications. PreallocatePrimaryState (called
-        // shortly after this from the ctor) is what allocates the
-        // primary state's ScriptManager — at this point in the ctor
-        // it doesn't exist yet. The actual install moves to the
-        // bottom of the ctor (after PreallocatePrimaryState runs).
     }
 
     void ExpireAllNotifications()
@@ -1995,7 +1735,6 @@ Failed to save workspace to ```{0}```.
 
         foreach (Notification n in mNotifications)
         {
-
             if (n.ExpirationTime <= now || n.Expired)
             {
                 n.Expired = true;
@@ -2031,8 +1770,6 @@ Failed to save workspace to ```{0}```.
     {
         if (!string.IsNullOrWhiteSpace(markdown))
         {
-            //  Use the dispatcher here to make sure we're not eating up expiry time during long blocking operations
-            //  this call may be nested within.
             Dispatch.BeginInvoke(() =>
             {
                 MarkdownNotification notification = new MarkdownNotification(timeout)

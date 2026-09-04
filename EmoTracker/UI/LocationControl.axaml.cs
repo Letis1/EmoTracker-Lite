@@ -11,12 +11,8 @@ using DataLocation = EmoTracker.Data.Locations.Location;
 
 namespace EmoTracker.UI
 {
-    /// <summary>
-    /// Interaction logic for LocationControl.axaml
-    /// </summary>
     public partial class LocationControl : ObservableUserControl
     {
-        // Static panel templates reused across all LocationControl instances.
         private static readonly ITemplate<Panel?> sCompactSectionsPanel =
             new FuncTemplate<Panel?>(() => new WrapPanel { Orientation = Orientation.Horizontal });
         private static readonly ITemplate<Panel?> sFullSectionsPanel =
@@ -27,7 +23,6 @@ namespace EmoTracker.UI
             InitializeComponent();
         }
 
-        // ---- Compact ----
         public static readonly StyledProperty<bool> CompactProperty =
             AvaloniaProperty.Register<LocationControl, bool>(nameof(Compact), defaultValue: false);
 
@@ -37,7 +32,6 @@ namespace EmoTracker.UI
             set => SetValue(CompactProperty, value);
         }
 
-        // ---- PreserveDimension ----
         public static readonly StyledProperty<PreserveDimension> PreserveDimensionProperty =
             AvaloniaProperty.Register<LocationControl, PreserveDimension>(
                 nameof(PreserveDimension), defaultValue: PreserveDimension.None);
@@ -47,8 +41,6 @@ namespace EmoTracker.UI
             get => GetValue(PreserveDimensionProperty);
             set => SetValue(PreserveDimensionProperty, value);
         }
-
-        // ---- Compact-dependent layout helpers (used by AXAML bindings) ----
 
         public ITemplate<Panel?> SectionsItemsPanel =>
             Compact ? sCompactSectionsPanel : sFullSectionsPanel;
@@ -63,11 +55,6 @@ namespace EmoTracker.UI
             Compact
                 ? (DataContext as DataLocation)?.ShortName
                 : (DataContext as DataLocation)?.Name;
-
-        // ---- PreserveDimension-dependent constraints ----
-        // WPF used MultiDataTriggers to set MaxWidth=120 when PreserveDimension=Width (not compact)
-        // and MaxHeight=90 when PreserveDimension=Height (not compact).
-        // In Avalonia we expose these as computed properties bound from AXAML.
 
         public double ComputedMaxWidth =>
             !Compact && PreserveDimension == PreserveDimension.Width ? 120 : double.PositiveInfinity;

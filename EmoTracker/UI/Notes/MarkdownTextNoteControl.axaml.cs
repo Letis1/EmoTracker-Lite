@@ -9,9 +9,6 @@ using System.ComponentModel;
 
 namespace EmoTracker.UI.Notes
 {
-    /// <summary>
-    /// Interaction logic for MarkdownTextNoteControl.axaml
-    /// </summary>
     public partial class MarkdownTextNoteControl : ObservableUserControl
     {
         public MarkdownTextNoteControl()
@@ -21,21 +18,11 @@ namespace EmoTracker.UI.Notes
             MarkdownSourceEditor.KeyDown += MarkdownSourceEditor_KeyDown;
             MarkdownSourceEditor.LostFocus += MarkdownSourceEditor_LostFocus;
 
-            // Show/hide the edit button based on edit mode and whether the source is empty.
-            // The edit button is visible when:
-            //   - The control is enabled, AND
-            //   - We are NOT in edit mode, AND
-            //   - (the mouse is over EditorContainer OR MarkdownSourceEmpty is true)
-            // This is managed in code-behind since Avalonia does not support MultiDataTrigger in XAML.
             UpdateEditButtonVisibility();
         }
 
         bool mbIsEditModeEnabled = false;
 
-        /// <summary>
-        /// Gets or sets whether the markdown source editor is active.
-        /// Switching from edit mode back to view mode commits the binding.
-        /// </summary>
         public bool IsEditModeEnabled
         {
             get => mbIsEditModeEnabled;
@@ -44,9 +31,6 @@ namespace EmoTracker.UI.Notes
                 if (mbIsEditModeEnabled == value) return;
                 mbIsEditModeEnabled = value;
 
-                // Manage visibility directly — RelativeSource bindings on this control
-                // cannot observe property changes because ObservableUserControl shadows
-                // Avalonia's INotifyPropertyChanged event.
                 MarkdownSourceEditor.IsVisible = value;
                 MarkdownViewerControl.IsVisible = !value;
 
@@ -57,17 +41,8 @@ namespace EmoTracker.UI.Notes
             }
         }
 
-        // ------------------------------------------------------------------
-        // Edit-button visibility helper
-        // ------------------------------------------------------------------
-
         private bool mbMarkdownSourceEmpty = true;
 
-        /// <summary>
-        /// True when the bound MarkdownSource is null or empty.
-        /// The XAML DataContext should raise PropertyChanged for this property,
-        /// or the edit button visibility can be refreshed explicitly.
-        /// </summary>
         public bool MarkdownSourceEmpty
         {
             get => mbMarkdownSourceEmpty;
@@ -122,7 +97,6 @@ namespace EmoTracker.UI.Notes
             if (_dataContextObservable != null)
                 _dataContextObservable.PropertyChanged += DataContext_PropertyChanged;
 
-            // Sync initial state from the new DataContext.
             SyncMarkdownSourceEmpty();
         }
 
@@ -134,7 +108,6 @@ namespace EmoTracker.UI.Notes
 
         private void SyncMarkdownSourceEmpty()
         {
-            // Read MarkdownSourceEmpty via reflection-free duck-typing on the data model.
             bool empty = true;
             if (DataContext is Data.Notes.MarkdownTextNote note)
                 empty = note.MarkdownSourceEmpty;
@@ -153,13 +126,8 @@ namespace EmoTracker.UI.Notes
             UpdateEditButtonVisibility();
         }
 
-        // ------------------------------------------------------------------
-        // Event handlers
-        // ------------------------------------------------------------------
-
         private void MarkdownSourceEditor_LostFocus(object? sender, RoutedEventArgs e)
         {
-            // The binding (UpdateSourceTrigger=LostFocus) has already committed the value.
             IsEditModeEnabled = false;
         }
 
@@ -175,7 +143,6 @@ namespace EmoTracker.UI.Notes
         private void EditButton_Click(object? sender, RoutedEventArgs e)
         {
             IsEditModeEnabled = true;
-            // Defer focus until the layout pass has made the TextBox visible.
             Avalonia.Threading.Dispatcher.UIThread.Post(
                 () => MarkdownSourceEditor.Focus(),
                 Avalonia.Threading.DispatcherPriority.Loaded);

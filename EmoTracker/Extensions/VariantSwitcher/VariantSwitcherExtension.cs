@@ -4,13 +4,6 @@ using Newtonsoft.Json.Linq;
 
 namespace EmoTracker.Extensions.VariantSwitcher
 {
-    /// <summary>
-    /// Per-state variant switcher: lets the user swap variants on the
-    /// active tab's pack. One instance per <see cref="TrackerState"/>;
-    /// the control reads variants from the owning state's
-    /// <see cref="TrackerState.PackageInstance"/> and operates on that
-    /// state when activated.
-    /// </summary>
     public class VariantSwitcherExtension : ObservableObject, IExtension
     {
         public string Name => "Variant Switcher";
@@ -20,11 +13,6 @@ namespace EmoTracker.Extensions.VariantSwitcher
         TrackerState mState;
         public TrackerState State => mState;
 
-        // Avalonia visuals are single-parent: each MainWindow that binds
-        // the status bar needs its own control instance. Return fresh per
-        // getter call — the DataContext binds back to this per-state
-        // extension instance so the control resolves the active tab via
-        // mState when invoked.
         public object StatusBarControl => new VariantSwitcherControl() { DataContext = this };
 
         public VariantSwitcherExtension() { }

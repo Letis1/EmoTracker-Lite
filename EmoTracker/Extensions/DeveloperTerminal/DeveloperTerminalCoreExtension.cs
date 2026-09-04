@@ -4,23 +4,6 @@ using System.Linq;
 
 namespace EmoTracker.Extensions.DeveloperTerminal
 {
-    /// <summary>
-    /// Built-in terminal extension shipping the universal terminal UX
-    /// commands every developer terminal needs: <c>/clear</c>,
-    /// <c>/help</c>, <c>/echo</c>, <c>/history</c>. Pack-development
-    /// commands (<c>/find</c>, <c>/inspect</c>, <c>/reload</c>, etc.)
-    /// live on a sibling extension
-    /// (<see cref="DeveloperTerminalPackToolsExtension"/>) so this
-    /// surface stays focused on terminal mechanics.
-    ///
-    /// <para>
-    /// Also owns the per-state input history + current draft text so
-    /// <c>/history</c> has somewhere to read from. The
-    /// <see cref="UI.DeveloperTerminal"/> UI delegates its history /
-    /// draft storage here rather than maintaining its own dictionary,
-    /// which keeps the per-state state in one place.
-    /// </para>
-    /// </summary>
     public sealed class DeveloperTerminalCoreExtension : IExtension
     {
         public string Name => "Terminal Core";
@@ -32,10 +15,8 @@ namespace EmoTracker.Extensions.DeveloperTerminal
 
         public IReadOnlyList<TerminalCommand> Commands => mCommands;
 
-        // Per-state input history + draft text. Owned here (not on the
-        // UI window) so /history can read from it.
         public List<string> InputHistory { get; } = new();
-        public int HistoryIndex { get; set; } = -1;   // -1 = past-the-end (current draft)
+        public int HistoryIndex { get; set; } = -1;
         public string Draft { get; set; } = "";
 
         public void OnAttachedToState(TrackerState state)
@@ -107,6 +88,5 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             HistoryIndex = -1;
             Draft = "";
         }
-
     }
 }

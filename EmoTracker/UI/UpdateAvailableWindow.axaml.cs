@@ -11,14 +11,12 @@ namespace EmoTracker.UI
 {
     public partial class UpdateAvailableWindow : Window, IUpdateAvailable, IReleaseNotesDisplayer
     {
-        // ── IUpdateAvailable ───────────────────────────────────────────────────
         public event UserRespondedToUpdate UserResponded;
 
         public UpdateAvailableResult Result { get; private set; } = UpdateAvailableResult.None;
 
         public AppCastItem CurrentItem { get; set; }
 
-        // ── Construction ───────────────────────────────────────────────────────
         public UpdateAvailableWindow()
         {
             InitializeComponent();
@@ -35,20 +33,13 @@ namespace EmoTracker.UI
             TitleText.Text    = $"A new version of {appName} is available.";
             SubtitleText.Text = $"{appName} {newVersion} is now available — you have {currentVersion}. Would you like to download it now?";
 
-            // Populate release notes from the appcast Description field.
-            // GitHubAppCastDataDownloader converts markdown → HTML via Markdig;
-            // we wrap it in a CSS stylesheet and hand it to HtmlLabel.
             string html = CurrentItem.Description ?? string.Empty;
             if (!string.IsNullOrWhiteSpace(html))
                 ReleaseNotesLabel.Text = WrapWithCss(html);
         }
 
-        // ── IReleaseNotesDisplayer ─────────────────────────────────────────────
-        // NetSparkle calls this if it manages to go through its own ReleaseNotesGrabber
-        // pipeline; we ignore it since we populate notes directly in the constructor.
         public void ShowReleaseNotes(string html) { }
 
-        // ── IUpdateAvailable ───────────────────────────────────────────────────
         public new void Show()
         {
             base.Show(Services.Updates.UpdateUIFactory.MainWindow);
@@ -97,7 +88,6 @@ namespace EmoTracker.UI
             base.Close();
         }
 
-        // ── Button handlers ────────────────────────────────────────────────────
         private void SkipButton_Click(object sender, RoutedEventArgs e)
             => Respond(UpdateAvailableResult.SkipUpdate);
 

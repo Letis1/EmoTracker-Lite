@@ -17,7 +17,6 @@ using TwitchLib.Communication.Events;
 
 namespace EmoTracker.Extensions.Twitch
 {
-
     [Flags]
     public enum DefaultPermissions
     {
@@ -52,9 +51,6 @@ namespace EmoTracker.Extensions.Twitch
         DefaultPermissions mDefaultPermissions = DefaultPermissions.Moderator;
         ConnectionState mConnectionState = ConnectionState.Disconnected;
         DisconnectReason mDisconnectReason = DisconnectReason.Unknown;
-        // Note: no longer cached. Avalonia visuals are single-parent, so
-        // each MainWindow that binds StatusBarControl needs its own
-        // instance — see the getter.
         TwitchClient mClient;
         bool mbActive = false;
 
@@ -121,7 +117,6 @@ namespace EmoTracker.Extensions.Twitch
         {
             ConnectCommand = new DelegateCommand(ConnectExecute, ConnectCanExecute);
             DisconnectCommand = new DelegateCommand(DisconnectExecute, DisconnectCanExecute);
-
         }
 
         private bool DisconnectCanExecute(object obj)
@@ -162,7 +157,6 @@ namespace EmoTracker.Extensions.Twitch
                 else
                     mClient = new TwitchClient();
 #endif
-                //  For now, force all connections to TCP
                 mClient = new TwitchClient(protocol: TwitchLib.Client.Enums.ClientProtocol.TCP);
 
                 mClient.OnConnected += OnConnected; ;
@@ -321,7 +315,6 @@ namespace EmoTracker.Extensions.Twitch
                         {
                             Dispatch.BeginInvoke(() =>
                             {
-                                // Phase 6 step 11: route through PrimaryState's ItemDatabase.
                                 var itemsDb = ApplicationModel.Instance?.PrimaryState?.Items;
                                 ITrackableItem[] items = itemsDb.FindProvidingItemsForCode(args[0]);
                                 foreach (ITrackableItem item in items)
@@ -411,7 +404,6 @@ namespace EmoTracker.Extensions.Twitch
                                     }
 
                                     mLastVFXCommandTime = System.DateTime.Now;
-
                                 });
                                 return;
                             }
@@ -427,7 +419,6 @@ namespace EmoTracker.Extensions.Twitch
                                     }
 
                                     mLastVFXCommandTime = System.DateTime.Now;
-
                                 });
                                 return;
                             }

@@ -4,16 +4,6 @@ using Avalonia.Media;
 
 namespace EmoTracker.UI.Controls
 {
-    /// <summary>
-    /// Applies a layout-affecting uniform scale, and costs nothing when the scale
-    /// is 1.
-    ///
-    /// Replaces <see cref="LayoutTransformControl"/> in the layout DataTemplates.
-    /// Every layout node was getting an LTC whether or not it scaled: a pack that
-    /// declares 33 scales in total produced 113 of them in the live tree, each
-    /// adding a visual plus a transformed measure pass, nested up to 17 deep.
-    /// At scale 1 this measures and arranges the child directly.
-    /// </summary>
     public class ScaleDecorator : Decorator
     {
         public static readonly StyledProperty<double> ScaleProperty =
@@ -31,8 +21,6 @@ namespace EmoTracker.UI.Controls
             ScaleProperty.Changed.AddClassHandler<ScaleDecorator>((x, _) => x.ApplyTransform());
         }
 
-        // NaN/0/negative come from packs and from unset bindings; treat them as "no scale"
-        // rather than collapsing the subtree to nothing.
         bool IsIdentity
         {
             get

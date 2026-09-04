@@ -53,7 +53,6 @@ namespace EmoTracker.Providers.NWA
 
         public override event EventHandler<bool> ConnectionStatusChanged;
 
-
         public override async Task ConnectAsync()
         {
             if (mConnected)
@@ -69,18 +68,14 @@ namespace EmoTracker.Providers.NWA
                 await mClient.ConnectAsync(mHost, mPort).ConfigureAwait(false);
                 mStream = mClient.GetStream();
 
-                // Identify ourselves
                 string clientName = $"EmoTracker {Core.ApplicationVersion.Current}";
                 var nameReply = await SendCommandAsync($"MY_NAME_IS {clientName}").ConfigureAwait(false);
                 Log.Debug("[NWA] Identified as: {Name}", nameReply.GetValueOrDefault("name", clientName));
 
-                // Record current core/game/platform for change detection
                 await RefreshCoreInfoAsync().ConfigureAwait(false);
 
-                // Refresh memory regions
                 await RefreshMemoryRegionsAsync().ConfigureAwait(false);
 
-                // Initialize address map — prefer System Bus, fall back to platform-specific map
                 await InitializeAddressMapAsync().ConfigureAwait(false);
 
                 mConnected = true;
@@ -97,7 +92,6 @@ namespace EmoTracker.Providers.NWA
 
         async Task InitializeAddressMapAsync()
         {
-            // Prefer "System Bus" domain — allows bus addresses directly, no translation needed.
             if (mMemoryRegions != null && mMemoryRegions.ContainsKey("System Bus"))
             {
                 mAddressMap = new DefaultAddressMap("System Bus");
@@ -105,7 +99,6 @@ namespace EmoTracker.Providers.NWA
                 return;
             }
 
-            // System Bus not available — try a platform-specific address map.
             var domainNames = mMemoryRegions != null
                 ? string.Join(", ", mMemoryRegions.Keys)
                 : "(none)";
@@ -184,10 +177,6 @@ namespace EmoTracker.Providers.NWA
             }
         }
 
-        /// <summary>
-        /// Read raw bytes from a named NWA memory domain, bypassing address mapping.
-        /// Used by address maps during initialization (e.g., reading ROM headers).
-        /// </summary>
         async Task<byte[]> ReadRawDomainAsync(string domain, ulong offset, int length)
         {
             string command = $"CORE_READ {domain};${offset:X};${length:X}";
@@ -230,7 +219,6 @@ namespace EmoTracker.Providers.NWA
             try
             {
                 var reply = await SendCommandAsync("CORE_MEMORIES").ConfigureAwait(false);
-                // CORE_MEMORIES returns repeated name/access/size groups
                 var names = reply.GetValues("name");
                 var accesses = reply.GetValues("access");
                 var sizes = reply.GetValues("size");
@@ -252,8 +240,6 @@ namespace EmoTracker.Providers.NWA
                 Log.Warning("[NWA] Failed to enumerate memory regions: {Message}", ex.Message);
             }
         }
-
-        // --- NWA Protocol I/O ---
 
         async Task<NwaReply> SendCommandAsync(string command)
         {
@@ -292,7 +278,6 @@ namespace EmoTracker.Providers.NWA
                 await mStream.WriteAsync(commandBytes, 0, commandBytes.Length).ConfigureAwait(false);
                 await mStream.FlushAsync().ConfigureAwait(false);
 
-                // Response can be binary (starts with 0x00) or ASCII error (starts with \n)
                 int firstByte = await ReadByteAsync().ConfigureAwait(false);
                 if (firstByte == 0x00)
                 {
@@ -300,7 +285,6 @@ namespace EmoTracker.Providers.NWA
                 }
                 else if (firstByte == '\n')
                 {
-                    // ASCII reply — could be an error
                     var reply = await ReadAsciiReplyBodyAsync().ConfigureAwait(false);
                     if (reply.ContainsKey("error"))
                         throw new NwaProtocolException(reply.GetValueOrDefault("error", "unknown"), reply.GetValueOrDefault("reason", ""));
@@ -330,11 +314,9 @@ namespace EmoTracker.Providers.NWA
             {
                 ThrowIfDisconnected();
 
-                // Send the command
                 byte[] commandBytes = Encoding.ASCII.GetBytes(command + "\n");
                 await mStream.WriteAsync(commandBytes, 0, commandBytes.Length).ConfigureAwait(false);
 
-                // Send binary payload: <0x00><4-byte big-endian size><data>
                 byte[] header = new byte[5];
                 header[0] = 0x00;
                 header[1] = (byte)((data.Length >> 24) & 0xFF);
@@ -345,7 +327,6 @@ namespace EmoTracker.Providers.NWA
                 await mStream.WriteAsync(data, 0, data.Length).ConfigureAwait(false);
                 await mStream.FlushAsync().ConfigureAwait(false);
 
-                // Read the ASCII acknowledgement
                 var reply = await ReadAsciiReplyAsync().ConfigureAwait(false);
                 if (reply.ContainsKey("error"))
                     throw new NwaProtocolException(reply.GetValueOrDefault("error", "unknown"), reply.GetValueOrDefault("reason", ""));
@@ -386,7 +367,6 @@ namespace EmoTracker.Providers.NWA
 
         async Task<byte[]> ReadBinaryPayloadAsync()
         {
-            // Read 4-byte big-endian size
             byte[] sizeBytes = await ReadExactAsync(4).ConfigureAwait(false);
             int size = (sizeBytes[0] << 24) | (sizeBytes[1] << 16) | (sizeBytes[2] << 8) | sizeBytes[3];
 
@@ -412,7 +392,6 @@ namespace EmoTracker.Providers.NWA
 
         async Task<NwaReply> ReadAsciiReplyAsync()
         {
-            // ASCII replies start with \n, then key:value\n pairs, ending with \n\n
             int firstByte = await ReadByteAsync().ConfigureAwait(false);
             if (firstByte != '\n')
                 throw new NwaProtocolException("protocol_error", $"Expected ASCII reply (0x0A), got 0x{firstByte:X2}");
@@ -435,7 +414,6 @@ namespace EmoTracker.Providers.NWA
 
                     if (string.IsNullOrEmpty(line))
                     {
-                        // Empty line = end of reply
                         break;
                     }
 
@@ -455,8 +433,6 @@ namespace EmoTracker.Providers.NWA
 
             return reply;
         }
-
-        // --- Memory Read/Write via NWA CORE_READ / bCORE_WRITE ---
 
         public override async Task<(bool success, byte[] data)> ReadAsync(ulong startAddress, int length)
         {
@@ -604,7 +580,6 @@ namespace EmoTracker.Providers.NWA
             return await WriteAsync(address, BitConverter.GetBytes(value)).ConfigureAwait(false);
         }
 
-        // Sync — blocks on async (called from 30ms timer thread via Task.Run)
         public override bool Read(ulong startAddress, byte[] buffer)
         {
             var result = ReadAsync(startAddress, buffer.Length).GetAwaiter().GetResult();
@@ -685,8 +660,6 @@ namespace EmoTracker.Providers.NWA
             CleanupConnection();
         }
 
-        // --- Static helpers for port scanning during discovery ---
-
         internal static async Task<NwaEmulatorInfo> ProbeAsync(string host, int port, int timeoutMs = 2000)
         {
             using (var client = new TcpClient())
@@ -695,13 +668,12 @@ namespace EmoTracker.Providers.NWA
                 if (await Task.WhenAny(connectTask, Task.Delay(timeoutMs)).ConfigureAwait(false) != connectTask)
                     return null;
 
-                await connectTask.ConfigureAwait(false); // propagate exceptions
+                await connectTask.ConfigureAwait(false);
                 client.ReceiveTimeout = timeoutMs;
                 client.SendTimeout = timeoutMs;
 
                 using (var stream = client.GetStream())
                 {
-                    // Send EMULATOR_INFO
                     byte[] cmd = Encoding.ASCII.GetBytes("EMULATOR_INFO\n");
                     await stream.WriteAsync(cmd, 0, cmd.Length).ConfigureAwait(false);
                     await stream.FlushAsync().ConfigureAwait(false);
@@ -715,7 +687,6 @@ namespace EmoTracker.Providers.NWA
                     string id = reply.GetValueOrDefault("id", "");
                     string nwaVersion = reply.GetValueOrDefault("nwa_version", "");
 
-                    // Get current core info for platform
                     string platform = null;
                     try
                     {
@@ -729,10 +700,8 @@ namespace EmoTracker.Providers.NWA
                     }
                     catch
                     {
-                        // CORE_CURRENT_INFO may not be supported; not critical
                     }
 
-                    // Get current game name
                     string game = null;
                     try
                     {
@@ -750,7 +719,6 @@ namespace EmoTracker.Providers.NWA
                     }
                     catch
                     {
-                        // EMULATION_STATUS may not be supported; not critical
                     }
 
                     return new NwaEmulatorInfo
@@ -774,7 +742,6 @@ namespace EmoTracker.Providers.NWA
             var reply = new NwaReply();
             var lineBuilder = new StringBuilder();
 
-            // Read first byte (should be \n)
             byte[] buf = new byte[1];
             int read = await stream.ReadAsync(buf, 0, 1, cts.Token).ConfigureAwait(false);
             if (read == 0 || buf[0] != '\n')
@@ -867,7 +834,6 @@ namespace EmoTracker.Providers.NWA
             return defaultValue;
         }
 
-        // For array-style responses (repeated keys like CORE_MEMORIES)
         public List<string> GetValues(string key)
         {
             var values = new List<string>();

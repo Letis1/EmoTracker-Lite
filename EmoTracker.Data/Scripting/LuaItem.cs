@@ -9,9 +9,6 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 
-// LuaItem's exception-logging routes through GetCallbackScriptManager()
-// — the holder's per-state ScriptManager. There is no fall-back ambient
-// state; if a LuaItem has no OwnerState its exception simply isn't logged.
 #pragma warning disable CS0618
 
 namespace EmoTracker.Data.Scripting
@@ -98,24 +95,6 @@ namespace EmoTracker.Data.Scripting
             }
         }
 
-        /// <summary>
-        /// Pack-registerable callback: returns the static set of every code
-        /// this LuaItem could ever provide via <see cref="ProvidesCodeFunc"/>,
-        /// across every state of the item. The pack assigns a function whose
-        /// signature is <c>function(self) → table-of-strings</c>; the table
-        /// values are extracted (keys are ignored, so both array-style
-        /// <c>{ "lamp", "fire" }</c> and set-style
-        /// <c>{ lamp = true, fire = true }</c> tables are accepted).
-        ///
-        /// <para>
-        /// When registered, lets <see cref="ItemDatabase"/> place the
-        /// LuaItem in its static code → providers index alongside non-Lua
-        /// items, so accessibility-rule lookups for codes the item does NOT
-        /// declare here skip it entirely (no per-lookup
-        /// <see cref="ProvidesCode"/> Lua call). Leave unregistered to keep
-        /// fully dynamic dispatch (the legacy fallback).
-        /// </para>
-        /// </summary>
         public LuaFunction GetAllProvidedCodesFunc
         {
             get { return mGetAllProvidedCodes; }
@@ -125,15 +104,6 @@ namespace EmoTracker.Data.Scripting
                 if (SetProperty(ref mGetAllProvidedCodes, value))
                 {
                     DisposeObject(prevValue);
-                    // Re-classify in the owning state's code-provider
-                    // index. Two situations this catches: (a) the
-                    // pack-script lazily registers this callback after
-                    // BuildCodeIndex has already run, so the item was
-                    // initially filed as dynamic and stays brute-
-                    // forced forever; (b) the callback's advertised
-                    // set of codes changed (rare but possible if a
-                    // pack rebinds it). Either way, ReindexItem on
-                    // ItemDatabase is a cheap O(buckets) walk.
                     var itemDb = (this.OwnerState as Sessions.TrackerState)?.Items;
                     itemDb?.ReindexItem(this);
                 }
@@ -172,7 +142,6 @@ namespace EmoTracker.Data.Scripting
                     DisposeObject(prevValue);
             }
         }
-
 
         public LuaItem()
         {
@@ -281,25 +250,8 @@ namespace EmoTracker.Data.Scripting
             return 0;
         }
 
-        /// <summary>
-        /// If the pack registered <see cref="GetAllProvidedCodesFunc"/>,
-        /// invoke it and unpack the returned Lua table into a string list.
-        /// Otherwise return null (legacy behavior — the item is treated as
-        /// dynamic by <see cref="ItemDatabase"/> and gets brute-force
-        /// queried on every <see cref="ProvidesCode"/> lookup).
-        ///
-        /// <para>
-        /// The Lua callback may return either an array-style table
-        /// (<c>{ "lamp", "fire" }</c>) or a set-style table
-        /// (<c>{ lamp = true, fire = true }</c>); in the set-style case the
-        /// keys (not the values) are used as codes. Numeric / boolean keys
-        /// are skipped — only string entries become codes.
-        /// </para>
-        /// </summary>
         public override IEnumerable<string> GetAllProvidedCodes()
         {
-            // No callback → indeterminate. Return null to preserve legacy
-            // ItemDatabase behavior (brute-force ProvidesCode dispatch).
             if (mGetAllProvidedCodes == null) return null;
 
             try
@@ -310,16 +262,11 @@ namespace EmoTracker.Data.Scripting
                 var codes = new List<string>();
                 if (result[0] is LuaTable table)
                 {
-                    // Array-style values first: tables typically index as
-                    // 1, 2, 3, ... so iterate Values yielding "lamp", "fire".
                     foreach (var v in table.Values)
                     {
                         if (v is string s && !string.IsNullOrEmpty(s))
                             codes.Add(s);
                     }
-                    // If no string values were found, fall back to keys —
-                    // accommodates set-style { lamp = true, fire = true }
-                    // tables where the codes are stored on the key side.
                     if (codes.Count == 0)
                     {
                         foreach (var k in table.Keys)
@@ -331,8 +278,6 @@ namespace EmoTracker.Data.Scripting
                 }
                 else if (result[0] is string single && !string.IsNullOrEmpty(single))
                 {
-                    // Convenience: callback may return a single comma-
-                    // separated code string instead of a table.
                     foreach (var part in single.Split(','))
                     {
                         var trimmed = part.Trim();
@@ -344,9 +289,6 @@ namespace EmoTracker.Data.Scripting
             catch (Exception e)
             {
                 GetCallbackScriptManager()?.OutputException(e);
-                // Fail safe: signal "indeterminate" so the item stays in
-                // the dynamic-dispatch list and ProvidesCode is still
-                // consulted at lookup time.
                 return null;
             }
         }
@@ -454,9 +396,6 @@ namespace EmoTracker.Data.Scripting
                 ? (object)new ModelReference<ModelTypeBase>(this, mt)
                 : value;
 
-            // Pack callbacks re-enter Set through PropertyChangedFunc. Without
-            // the no-op guard, two linked items assigning each other the same
-            // value recurse across the Lua/C# boundary until the C stack dies.
             if (_bag.TryGetValue(key, out object existing) && Equals(existing, storeValue))
                 return false;
 
@@ -484,13 +423,6 @@ namespace EmoTracker.Data.Scripting
             return ResolveStoredValue(v);
         }
 
-        /// <summary>
-        /// Unwraps a stored value: if it is a <see cref="ModelReference{T}"/>
-        /// (placed there by <see cref="Set(string, object)"/> when Lua handed
-        /// us a model object), resolves it through THIS LuaItem's current
-        /// <see cref="ModelTypeBase.GetModelResolver"/> and returns the
-        /// resolved instance. All other values pass through unchanged.
-        /// </summary>
         object ResolveStoredValue(object value)
         {
             if (value is ModelReference<ModelTypeBase> mref)
@@ -505,6 +437,5 @@ namespace EmoTracker.Data.Scripting
         {
             return this.GetScriptManager() as ScriptManager;
         }
-
     }
 }

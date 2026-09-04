@@ -9,21 +9,6 @@ using System.Reflection;
 
 namespace EmoTracker.Extensions.DeveloperTerminal
 {
-    /// <summary>
-    /// Built-in terminal extension shipping the pack-development
-    /// command set: catalog inspection, pack-load flow, state
-    /// management, per-state settings.
-    /// <list type="bullet">
-    ///   <item>Universal terminal-mechanics commands (clear / help /
-    ///         echo / history) live on
-    ///         <see cref="DeveloperTerminalCoreExtension"/>.</item>
-    ///   <item>Lua-interpreter commands (inspect / global / time)
-    ///         live on
-    ///         <see cref="DeveloperTerminalLuaExtension"/>.</item>
-    /// </list>
-    /// Splitting along these lines lets each surface grow independently
-    /// without bloating the others.
-    /// </summary>
     public sealed class DeveloperTerminalPackToolsExtension : IExtension
     {
         public string Name => "Terminal Pack Tools";
@@ -48,13 +33,8 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             mCommands.Clear();
         }
 
-        // -----------------------------------------------------------------
-        //  Command table
-        // -----------------------------------------------------------------
-
         void BuildCommands()
         {
-            // ---- Inspection / discovery ---------------------------------
             mCommands.Add(new TerminalCommand
             {
                 Name = "state",
@@ -92,7 +72,6 @@ namespace EmoTracker.Extensions.DeveloperTerminal
                 Execute = CmdExtensions,
             });
 
-            // ---- Pack-load flow -----------------------------------------
             mCommands.Add(new TerminalCommand
             {
                 Name = "reload",
@@ -112,7 +91,6 @@ namespace EmoTracker.Extensions.DeveloperTerminal
                 Execute = CmdRefreshAccessibility,
             });
 
-            // ---- State management ---------------------------------------
             mCommands.Add(new TerminalCommand
             {
                 Name = "save",
@@ -125,7 +103,6 @@ namespace EmoTracker.Extensions.DeveloperTerminal
                 Description = "Load a save into the bound state. Usage: /load <path>",
                 Execute = CmdLoad,
             });
-            // ---- Settings -----------------------------------------------
             mCommands.Add(new TerminalCommand
             {
                 Name = "set",
@@ -139,10 +116,6 @@ namespace EmoTracker.Extensions.DeveloperTerminal
                 Execute = CmdGet,
             });
         }
-
-        // ====================================================================
-        //  Inspection / discovery
-        // ====================================================================
 
         void CmdState(TrackerState state, string args)
         {
@@ -199,7 +172,6 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             }
 
             int hits = 0;
-            // Items by code (provider-count match).
             foreach (var item in state.Items.Items.OfType<ItemBase>())
             {
                 uint count = item.ProvidesCode(code);
@@ -210,9 +182,6 @@ namespace EmoTracker.Extensions.DeveloperTerminal
                     hits++;
                 }
             }
-            // Locations whose name matches (locations don't have a single
-            // string identifier — they're identified by structural path —
-            // so we match against Name as the closest user-facing handle).
             foreach (var loc in state.Locations.AllLocations)
             {
                 if ((loc.Name ?? "").Contains(code, StringComparison.OrdinalIgnoreCase))
@@ -300,10 +269,6 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             DumpScope("terminal", ApplicationModel.Instance.ServicesFor(state)?.TerminalContributors);
         }
 
-        // ====================================================================
-        //  Pack-load flow
-        // ====================================================================
-
         void CmdReload(TrackerState state, string args)
         {
             if (state?.Scripts == null) return;
@@ -365,10 +330,6 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             }
         }
 
-        // ====================================================================
-        //  State management
-        // ====================================================================
-
         void CmdSave(TrackerState state, string args)
         {
             if (state?.Scripts == null) return;
@@ -409,13 +370,6 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             }
         }
 
-        // ====================================================================
-        //  Settings (per-state SessionSettings)
-        // ====================================================================
-
-        // Names of settable bool properties on SessionSettings. We
-        // reflect each call (small set, infrequent invocation, no
-        // hot-path concern).
         static readonly string[] SessionSettingsKeys =
         {
             nameof(SessionSettings.IgnoreAllLogic),
@@ -491,9 +445,6 @@ namespace EmoTracker.Extensions.DeveloperTerminal
 
         PropertyInfo ResolveSessionSettingsProperty(TrackerState state, string key)
         {
-            // Case-insensitive match against the known keys. Not purely
-            // typeof(SessionSettings).GetProperty so we can tolerate the
-            // user's typing without forcing exact case.
             var match = SessionSettingsKeys.FirstOrDefault(
                 k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase));
             if (match == null)
@@ -504,6 +455,5 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             }
             return typeof(SessionSettings).GetProperty(match);
         }
-
     }
 }

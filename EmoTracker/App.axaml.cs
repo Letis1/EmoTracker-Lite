@@ -41,7 +41,6 @@ namespace EmoTracker
             {
             }
 
-            //  Load application settings
             Data.ApplicationSettings.CreateInstance();
 
             if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
@@ -70,6 +69,5 @@ namespace EmoTracker
 
             base.OnFrameworkInitializationCompleted();
         }
-
     }
 }

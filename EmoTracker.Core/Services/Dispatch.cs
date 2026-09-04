@@ -12,19 +12,14 @@ namespace EmoTracker.Core.Services
     {
         public interface IDispatchServiceBackend
         {
-            //  Invokes an action on the main application thread synchronously
             void Invoke(Action action);
 
-            //  Invokes an action on the main application thread asynchronously
             void BeginInvoke(Action action);
 
-            //  Invokes a function on the main application thread synchronously, returning the result
             T Invoke<T>(Func<T> func);
 
-            //  Invokes an async function on the main application thread synchronously (waits for completion)
             Task Invoke(Func<Task> func);
 
-            //  Invokes an async function on the main application thread asynchronously
             Task BeginInvoke(Func<Task> func);
         }
 
@@ -50,7 +45,6 @@ namespace EmoTracker.Core.Services
 
     public static class Dispatch
     {
-        //  Invokes an action on the main application thread synchronously
         public static void Invoke(Action action)
         {
             var backend = Backends.DispatchService.Backend;
@@ -58,7 +52,6 @@ namespace EmoTracker.Core.Services
                 backend.Invoke(action);
         }
 
-        //  Invokes an action on the main application thread asynchronously
         public static void BeginInvoke(Action action)
         {
             var backend = Backends.DispatchService.Backend;
@@ -66,7 +59,6 @@ namespace EmoTracker.Core.Services
                 backend.BeginInvoke(action);
         }
 
-        //  Invokes a function on the main application thread synchronously, returning the result
         public static T Invoke<T>(Func<T> func)
         {
             var backend = Backends.DispatchService.Backend;
@@ -75,7 +67,6 @@ namespace EmoTracker.Core.Services
             return func();
         }
 
-        //  Invokes an async function on the main application thread synchronously (waits for completion)
         public static Task Invoke(Func<Task> func)
         {
             var backend = Backends.DispatchService.Backend;
@@ -84,7 +75,6 @@ namespace EmoTracker.Core.Services
             return func();
         }
 
-        //  Invokes an async function on the main application thread asynchronously
         public static Task BeginInvoke(Func<Task> func)
         {
             var backend = Backends.DispatchService.Backend;

@@ -9,13 +9,6 @@ using System.Text;
 
 namespace EmoTracker.Extensions.DeveloperTerminal
 {
-    /// <summary>
-    /// Built-in terminal extension for Lua-interpreter slash commands:
-    /// inspecting values, reading globals, timing expressions.
-    /// Separated from the pack-tools extension so the Lua surface can
-    /// grow independently — future additions like <c>/lua &lt;file&gt;</c>,
-    /// expression dump helpers, profiling, etc. all belong here.
-    /// </summary>
     public sealed class DeveloperTerminalLuaExtension : IExtension
     {
         public string Name => "Terminal Lua Tools";
@@ -73,10 +66,6 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             mState = null;
             mCommands.Clear();
         }
-
-        // ====================================================================
-        //  Commands
-        // ====================================================================
 
         void CmdInspect(TrackerState state, string args)
         {
@@ -170,8 +159,6 @@ namespace EmoTracker.Extensions.DeveloperTerminal
                 return;
             }
 
-            // Sort by total time descending. Tie-break by count so
-            // higher-frequency hot spots win when totals match.
             var top = snapshot
                 .OrderByDescending(s => s.TotalTicks)
                 .ThenByDescending(s => s.Count)
@@ -180,10 +167,6 @@ namespace EmoTracker.Extensions.DeveloperTerminal
 
             double freq = Stopwatch.Frequency;
 
-            // Header. Column widths chosen to fit the typical dev
-            // terminal width (~120 chars) without wrapping for normal
-            // pack callbacks; long location strings will trail off
-            // the right edge but stay readable.
             const string fmt = "{0,8} {1,12} {2,10} {3,10}  {4}";
             state.Scripts.Output(string.Format(fmt, "count", "total ms", "avg ms", "max ms", "function"));
             state.Scripts.Output(string.Format(fmt, "-----", "--------", "------", "------", "--------"));
@@ -216,13 +199,6 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             state.Scripts.ResetCallStats();
             state.Scripts.Output("Cleared call timing tally.");
         }
-
-        // ====================================================================
-        //  Lua value pretty-printer (depth-limited, cycle-safe).
-        //  Internal — exposed as static methods so peer extensions can
-        //  reuse the same render shape. Kept on this Lua-tools class so
-        //  the rendering policy lives next to the commands that use it.
-        // ====================================================================
 
         const int MaxInspectDepth = 4;
 
@@ -272,8 +248,6 @@ namespace EmoTracker.Extensions.DeveloperTerminal
                 return;
             }
 
-            // CLR-side object: just ToString. NLua exposes most things
-            // this way (Tracker, Item, Location, etc.).
             sb.Append('<').Append(v.GetType().Name).Append("> ").Append(v);
         }
 

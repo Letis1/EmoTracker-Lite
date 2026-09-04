@@ -10,21 +10,8 @@ using System.IO;
 
 namespace EmoTracker.Data.Layout
 {
-    /// <summary>
-    /// <see cref="Layout"/> is a <see cref="ModelTypeBase"/>. It owns the
-    /// <see cref="Root"/> subtree; cross-references to a Layout (held by
-    /// <c>LayoutReference</c> and <c>ButtonPopup</c>) are
-    /// <see cref="ModelReference{Layout}"/>-tracked.
-    ///
-    /// <para>
-    /// Layout itself has no <c>[KVOverridable]</c> properties — it's a thin
-    /// owner of the root <see cref="LayoutItem"/>. Its identity comes from its
-    /// auto-generated <see cref="ModelTypeBase.DefinitionId"/>.
-    /// </para>
-    /// </summary>
     public class Layout : ModelTypeBase
     {
-        // Owned subtree: the root LayoutItem.
         LayoutItem mRoot;
 
         public LayoutItem Root
@@ -61,8 +48,6 @@ namespace EmoTracker.Data.Layout
         {
             try
             {
-                // Children inherit this Layout's OwnerState — set on the
-                // Layout instance by its caller before Load is invoked.
                 Root = LayoutItem.CreateLayoutItem(root, package, this.OwnerState);
             }
             catch
@@ -76,6 +61,5 @@ namespace EmoTracker.Data.Layout
         {
             Root = null;
         }
-
     }
 }

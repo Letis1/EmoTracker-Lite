@@ -2,74 +2,34 @@ using System;
 
 namespace EmoTracker.Core.DataModel
 {
-    /// <summary>
-    /// Cross-model reference held *by identity* (a stable
-    /// <see cref="ModelTypeBase.DefinitionId"/>) rather than by direct C# reference.
-    /// Resolves to the owning state's concrete instance via that state's
-    /// <see cref="IModelResolver"/>.
-    ///
-    /// <para>
-    /// Resolution flows through the holder's <see cref="ModelTypeBase.GetModelResolver"/>
-    /// (which returns the holder's state's resolver, or the global ambient resolver
-    /// if no state context is set yet). Results are cached per-instance — repeat
-    /// reads return the cached target without re-querying the resolver. Cache is
-    /// dropped explicitly via <see cref="Set(T)"/>, <see cref="Set(Guid)"/>,
-    /// <see cref="Clear"/>, or <see cref="InvalidateCache"/>.
-    /// </para>
-    /// <para>
-    /// <see cref="ModelReference{T}"/> is intentionally a class with mutable cache
-    /// state, and is intentionally stored as a private field on the holder model
-    /// rather than inside the KV stores: storing it in a KV store would deep-copy
-    /// the reference (and reset the cache) on every read, defeating the cache.
-    /// </para>
-    /// </summary>
     public sealed class ModelReference<T> : IEquatable<ModelReference<T>>
         where T : class
     {
-        // Holder back-reference. Resolution asks the holder for its current
-        // IModelResolver, which will eventually vary by state. Null means
-        // "fall back to ModelResolver.Current" — used by tests and tooling
-        // that construct references outside a holder.
         readonly ModelTypeBase mHolder;
         Guid mDefinitionId;
         T mCached;
 
-        /// <summary>Creates an empty reference (no target) bound to the given holder.</summary>
         public ModelReference(ModelTypeBase holder = null)
         {
             mHolder = holder;
         }
 
-        /// <summary>Creates a reference to the model with the given DefinitionId.</summary>
         public ModelReference(ModelTypeBase holder, Guid definitionId)
         {
             mHolder = holder;
             mDefinitionId = definitionId;
         }
 
-        /// <summary>
-        /// Creates a reference to <paramref name="target"/>, capturing its
-        /// DefinitionId and seeding the cache with the target itself (so the first
-        /// <see cref="Target"/> read returns it without invoking the resolver).
-        /// </summary>
         public ModelReference(ModelTypeBase holder, T target)
         {
             mHolder = holder;
             Set(target);
         }
 
-        /// <summary>The DefinitionId of the referenced model. <see cref="Guid.Empty"/> if unset.</summary>
         public Guid DefinitionId => mDefinitionId;
 
-        /// <summary>True iff <see cref="DefinitionId"/> is <see cref="Guid.Empty"/>.</summary>
         public bool IsEmpty => mDefinitionId == Guid.Empty;
 
-        /// <summary>
-        /// Resolves and returns the referenced model. Uses the holder's resolver
-        /// (or <see cref="ModelResolver.Current"/> when no holder was given);
-        /// caches the result. Returns <c>null</c> if the reference is empty,
-        /// no resolver is available, or the resolver returns null.
-        /// </summary>
         public T Target
         {
             get
@@ -83,12 +43,6 @@ namespace EmoTracker.Core.DataModel
             }
         }
 
-        /// <summary>
-        /// Replaces this reference with one pointing at <paramref name="target"/>.
-        /// Captures the DefinitionId from the target (via cast to
-        /// <see cref="ModelTypeBase"/>) and seeds the cache with the target itself.
-        /// Passing <c>null</c> clears the reference.
-        /// </summary>
         public void Set(T target)
         {
             if (target == null)
@@ -101,36 +55,22 @@ namespace EmoTracker.Core.DataModel
             mCached = target;
         }
 
-        /// <summary>
-        /// Replaces this reference with one pointing at the model whose DefinitionId
-        /// is <paramref name="definitionId"/>. Drops the cached target (the next
-        /// <see cref="Target"/> read will re-resolve).
-        /// </summary>
         public void Set(Guid definitionId)
         {
             mDefinitionId = definitionId;
             mCached = null;
         }
 
-        /// <summary>Clears the reference (DefinitionId becomes Empty) and drops the cache.</summary>
         public void Clear()
         {
             mDefinitionId = Guid.Empty;
             mCached = null;
         }
 
-        /// <summary>
-        /// Drops the cached target without changing the DefinitionId. The next
-        /// <see cref="Target"/> read goes back to the resolver. Useful when an
-        /// observer detects that the resolver's graph has changed and the cached
-        /// target may be stale.
-        /// </summary>
         public void InvalidateCache()
         {
             mCached = null;
         }
-
-        // ------------------------------------------------------------ Equality
 
         public bool Equals(ModelReference<T> other)
         {

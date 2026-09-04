@@ -1,8 +1,3 @@
-// Avalonia code-only implementation of MarkdownViewer (net8.0 target).
-// Uses Markdig to convert markdown → HTML, then renders via HtmlLabel
-// (Avalonia.HtmlRenderer). Replaces the Markdown.Avalonia implementation
-// which is incompatible with Avalonia 11.3.3.
-// The WPF version lives in MarkdownViewer.xaml / MarkdownViewer.xaml.cs (net8.0-windows target).
 using Avalonia;
 using Avalonia.Controls;
 using Markdig;

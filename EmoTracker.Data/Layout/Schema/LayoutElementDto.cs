@@ -18,7 +18,6 @@ public abstract record LayoutElementDto
     public double? Scale { get; init; }
     public double? Width { get; init; }
     public double? Height { get; init; }
-    // these can be "100%" or "Auto" in real packs, not just numeric
     [JsonConverter(typeof(FlexibleStringConverter))]
     public string? MinWidth { get; init; }
     [JsonConverter(typeof(FlexibleStringConverter))]
@@ -64,7 +63,6 @@ public sealed record CanvasLayoutDto : LayoutElementDto
 public sealed record ContainerLayoutDto : LayoutElementDto
 {
     public const string Key = "container";
-    // content may be a single element or an array — normalized to array by LayoutContentConverter
     [JsonConverter(typeof(LayoutContentConverter))]
     public LayoutElementDto[] Content { get; init; } = [];
 }
@@ -114,7 +112,6 @@ public sealed record ItemGridLayoutDto : LayoutElementDto
 public sealed record LayoutReferenceDto : LayoutElementDto
 {
     public const string Key = "layout";
-    // JSON field is "key" — [JsonPropertyName] overrides the snake_case policy
     [JsonPropertyName("key")]
     public string? LayoutKey { get; init; }
 }

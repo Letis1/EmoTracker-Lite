@@ -4,19 +4,6 @@ using System;
 
 namespace EmoTracker.Data.AutoTracking
 {
-    /// <summary>
-    /// A periodic per-state callback driven by the autotracker's polling
-    /// loop. Unlike <see cref="MemorySegment"/> it does not read a memory
-    /// window — it just fires its callback every <see cref="Period"/> ms
-    /// while the autotracker is running.
-    ///
-    /// <para>
-    /// Owned by per-state code (typically the same place as
-    /// <see cref="MemorySegment"/> instances); the autotracker extension
-    /// pumps each one through <see cref="UpdateWithConnector"/> on each
-    /// poll tick.
-    /// </para>
-    /// </summary>
     public class MemoryTimer : IUpdateWithConnector, IDisposable
     {
         readonly string mName;

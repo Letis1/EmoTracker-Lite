@@ -27,10 +27,6 @@ namespace EmoTracker.UI.Media.Resolvers
 
             if (concreteRef.URI.Scheme.Equals("gamepackage", StringComparison.OrdinalIgnoreCase))
             {
-                // Pack data is owned by the ImageReference's
-                // PackageInstance — use it directly instead of asking the
-                // active session, so images resolve during pack load,
-                // before the state is published.
                 var pi = concreteRef.PackageInstance;
                 var pkg = pi?.GamePackage;
                 if (pkg == null)
@@ -40,14 +36,6 @@ namespace EmoTracker.UI.Media.Resolvers
                     Uri.UnescapeDataString(concreteRef.URI.Host),
                     Uri.UnescapeDataString(concreteRef.URI.AbsolutePath));
 
-                // Acquire-and-clone the cached base bitmap under the same lock that
-                // SourceImageCache disposal holds when it disposes entries. Without
-                // this scope, a pack-load event firing PackageInstance.Dispose can
-                // free the SKBitmap's native pixel-ref while we're still pointing
-                // at it — leading to a 0xC0000005 inside Skia's shader fallback path
-                // (sk_bitmap_make_shader). The decode + Copy are both fast (~ms
-                // scale) and only block other ConcreteImageReference work, so
-                // widening the lock here is acceptable.
                 SKBitmap working;
                 lock (pi.SourceImageCacheLock)
                 {
@@ -68,22 +56,15 @@ namespace EmoTracker.UI.Media.Resolvers
                         pi.SourceImageCache[filePath] = baseSK;
                     }
 
-                    // Clone the base bitmap so filter operations don't mutate the
-                    // cached original. The Copy() must happen inside the lock so
-                    // the source can't be disposed between cache hit and clone.
                     working = baseSK.Copy();
                 }
 
                 if (working == null)
                     return null;
 
-                // Filtering happens outside the lock — it operates on `working`
-                // (our exclusive copy) and doesn't touch the cache.
                 working = Utility.IconUtility.ApplyFilterSpecToSKBitmap(
                     pkg, pi?.ActiveVariant, working, concreteRef.Filter);
 
-                // Convert to Avalonia IImage once at the end, computing the
-                // alpha mask for InputMaskingImage hit-testing.
                 return Utility.IconUtility.FinalizeToAvalonia(working);
             }
 

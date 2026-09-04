@@ -43,8 +43,6 @@ namespace EmoTracker.Data.Packages
 
         private int FileListSort(string x, string y)
         {
-            
-
             if (Path.GetDirectoryName(x) == null && Path.GetDirectoryName(y) != null)
                 return 1;
             else if (Path.GetDirectoryName(x) != null && Path.GetDirectoryName(y) == null)
@@ -59,16 +57,10 @@ namespace EmoTracker.Data.Packages
             AcquireStorage();
         }
 
-       
-
         public Stream Open(string path)
         {
             if (mArchive != null && !string.IsNullOrWhiteSpace(path))
             {
-                // ZipArchive is NOT thread-safe for concurrent reads.  The async
-                // image pre-cache worker resolves images on a background thread
-                // while the UI thread may also open streams (e.g. PopulateDimensions
-                // during pack load).  Serialize all access to prevent corruption.
                 lock (mArchiveLock)
                 {
                     ZipArchiveEntry entry = mArchive.GetEntry(path);

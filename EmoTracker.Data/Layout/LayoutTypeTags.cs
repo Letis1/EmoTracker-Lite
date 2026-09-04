@@ -4,9 +4,6 @@ using EmoTracker.Core.DataModel;
 
 namespace EmoTracker.Data.Layout
 {
-    /// <summary>
-    /// The layout vocabulary a pack's JSON <c>type</c> field may name.
-    /// </summary>
     public static class LayoutTypeTags
     {
         static readonly (string[] Tags, Type Type, Func<LayoutItem> Factory)[] sEntries =
@@ -52,10 +49,6 @@ namespace EmoTracker.Data.Layout
             }
         }
 
-        /// <summary>
-        /// Null for an unknown tag. Pack load skips the element rather than
-        /// failing the whole file.
-        /// </summary>
         public static LayoutItem Create(string tag, ITrackerStateContext state)
         {
             if (string.IsNullOrWhiteSpace(tag))

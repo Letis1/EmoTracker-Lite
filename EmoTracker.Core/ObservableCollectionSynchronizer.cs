@@ -9,16 +9,6 @@ using System.Threading.Tasks;
 
 namespace EmoTracker.Core
 {
-    /// <summary>
-    /// Synchronizes the contents of a destination ObservableCollection with the contents
-    /// of a source ObservableCollection. A converter function is used to create destination
-    /// type objects.
-    /// 
-    /// No field synchronization is done on the destination objects, so if such functionality
-    /// is necessary, the destination object type will need to track source changes on its own.
-    /// </summary>
-    /// <typeparam name="SrcType"></typeparam>
-    /// <typeparam name="DstType"></typeparam>
     public class ObservableCollectionSynchronizer<SrcType, DstType> : IDisposable
         where DstType : class
     {
@@ -191,9 +181,6 @@ namespace EmoTracker.Core
             mItemDisposer = null;
         }
 
-        /// <summary>
-        /// Cancels the synchronization by disposing all tracked items and unsubscribing.
-        /// </summary>
         public virtual void Cancel()
         {
             if (mSourceChangeTracking != null)
@@ -210,7 +197,6 @@ namespace EmoTracker.Core
         public TrivialObservableCollectionSynchronizer(IReadOnlyCollection<T> source, ObservableCollection<T> dest, Action<T> itemDisposer = null, CancellationToken cancellationToken = default) :
             base(source, dest, PassThroughConverter, itemDisposer, cancellationToken)
         {
-            //  Disable dispose, since we're not cloning objects
             EnableDispose = false;
         }
 
@@ -308,7 +294,6 @@ namespace EmoTracker.Core
         public TrivialObservableCollectionSynchronizerMT(IReadOnlyCollection<T> source, ObservableCollection<T> dest, Action<T> itemDisposer = null, CancellationToken cancellationToken = default) :
             base(source, dest, PassThroughConverter, itemDisposer, cancellationToken)
         {
-            //  Disable dispose, since we're not cloning objects
             EnableDispose = false;
         }
 
@@ -421,7 +406,6 @@ namespace EmoTracker.Core
         public TrivialBufferedObservableCollectionSynchronizerMT(IReadOnlyCollection<T> source, ObservableCollection<T> dest, Action<T> itemDisposer = null, CancellationToken cancellationToken = default) :
             base(source, dest, PassThroughConverter, itemDisposer, cancellationToken)
         {
-            //  Disable dispose, since we're not cloning objects
             EnableDispose = false;
         }
 

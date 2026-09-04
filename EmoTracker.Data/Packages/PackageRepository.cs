@@ -98,15 +98,11 @@ namespace EmoTracker.Data.Packages
         {
             mOwner = owner;
 
-            //InstallPackageCommand = new DelegateCommand(InstallPackageHandler);
-            //UninstallPackageCommand = new DelegateCommand(UninstallPackageHandler);
-
             mWebClient = new WebClient();
             mWebClient.Headers.Add("User-Agent", string.Format("EmoTracker/{0} (Windows)", ApplicationVersion.Current));
             mWebClient.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.BypassCache);
             mWebClient.DownloadFileCompleted += MWebClient_DownloadFileCompleted;
             mWebClient.DownloadProgressChanged += MWebClient_DownloadProgressChanged;
-
         }
 
         public PackageStatus Status
@@ -145,7 +141,6 @@ namespace EmoTracker.Data.Packages
             get { return mGame; }
             set { SetProperty(ref mGame, value); }
         }
-
 
         public string Author
         {
@@ -250,7 +245,6 @@ namespace EmoTracker.Data.Packages
         {
             string fileName = ExistingPackage.Source.PackPath;
 
-           
             FileAttributes fatt = File.GetAttributes(fileName);
             FileSystemInfo packinfo;
 
@@ -263,7 +257,6 @@ namespace EmoTracker.Data.Packages
                 packinfo = new FileInfo(fileName);
             }
         
-
             DirectoryInfo overideFolder = new DirectoryInfo(ExistingPackage.OverridePath);
 
             try
@@ -288,8 +281,6 @@ namespace EmoTracker.Data.Packages
             }
             finally
             {
-
-                //duck: this maybe should be moved to the application model fucntion?
                 var primary = Sessions.ActiveSession.Primary;
                 if (primary != null && primary.IsActivePackage(mUID))
                 {
@@ -298,11 +289,8 @@ namespace EmoTracker.Data.Packages
 
                 PackageManager.Instance.Rescan();
                 mOwner.Reload();
-
             }
             return UninstallResult.Success;
-
-
         }
 
         public BackupOverrideResult BackupOverride()
@@ -320,11 +308,9 @@ namespace EmoTracker.Data.Packages
                 return BackupOverrideResult.Failed;
             }
 
-
             return BackupOverrideResult.Success;
         }
 
-       
         private void MWebClient_DownloadProgressChanged(object sender, DownloadProgressChangedEventArgs e)
         {
             if (System.Environment.OSVersion.Version.Major >= 10)
@@ -362,16 +348,12 @@ namespace EmoTracker.Data.Packages
                             ++retryCount;
                         }
                         
-
                         if (ExistingPackage != null)
                             ExistingPackage.Source.AcquireStorage();
 
                         PackageManager.Instance.Rescan();
                         mOwner.Reload();
 
-
-                        //duck: this maybe should be moved to the application model fucntion?
-                        // Refresh our installed package
                         ExistingPackage = PackageManager.Instance.FindInstalledPackage(UID);
 
                         var primary = Sessions.ActiveSession.Primary;
@@ -503,7 +485,6 @@ namespace EmoTracker.Data.Packages
                 return;
             }
 
-            // Parse on the background thread so the UI thread isn't blocked.
             List<PackageRepositoryEntry> parsed = null;
             string parsedName = null;
             bool parseSucceeded = false;
@@ -581,11 +562,8 @@ namespace EmoTracker.Data.Packages
             }
             catch
             {
-                // Fall through; parseSucceeded remains false.
             }
 
-            // Commit results on the UI thread so ObservableCollection mutations and their
-            // CollectionChanged notifications always fire on the correct thread.
             var capturedParsed = parsed;
             var capturedName = parsedName;
             EmoTracker.Core.Services.Dispatch.BeginInvoke(() =>

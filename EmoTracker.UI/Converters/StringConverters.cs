@@ -8,11 +8,6 @@ using Avalonia.Data.Converters;
 
 namespace EmoTracker.UI.Converters
 {
-    /// <summary>
-    /// Multi-value converter for the Package Manager button tooltip.
-    /// <para>values[0] = UpdatesAvailable (bool), values[1] = CurrentPackageHasUpdateAvailable (bool),
-    /// values[2] = AnyPackagesInstalled (bool).</para>
-    /// </summary>
     public class PackageManagerTooltipConverter : Singleton<PackageManagerTooltipConverter>, IMultiValueConverter
     {
         public object Convert(IList<object> values, Type targetType, object parameter, CultureInfo culture)

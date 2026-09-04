@@ -1,7 +1,3 @@
-// Ported from External/NDI/NDILibDotNet2/ImageProcessing.cs (MIT License, Victorique Ko).
-// WPF-specific using directives removed so this compiles in the cross-platform net8.0 target.
-// The logic is identical to the original; only the namespace and class name differ to avoid
-// a collision with NewTek.NDI.ImageProcessing from NDILibDotNet2 in the Windows target.
 
 using System;
 using System.Diagnostics;
@@ -323,21 +319,12 @@ namespace EmoTracker.Extensions.NDI
             return buffer;
         }
 
-        /// <summary>
-        /// Converts premultiplied BGRA pixels (as produced by Avalonia's RenderTargetBitmap)
-        /// to straight/un-premultiplied BGRA, which is what NDI's FourCC_type_BGRA format
-        /// and the drop-shadow compositing algorithm expect.
-        ///
-        /// Fully opaque (alpha=255) and fully transparent (alpha=0) pixels are skipped as
-        /// an optimisation — they are correct in both representations.
-        /// </summary>
         public static void UnPremultiply(byte[] pixels)
         {
             for (int i = 0; i < pixels.Length; i += 4)
             {
                 byte a = pixels[i + 3];
                 if (a == 255 || a == 0) continue;
-                // premul = straight * a / 255  →  straight = premul * 255 / a
                 pixels[i]     = (byte)(pixels[i]     * 255 / a);
                 pixels[i + 1] = (byte)(pixels[i + 1] * 255 / a);
                 pixels[i + 2] = (byte)(pixels[i + 2] * 255 / a);

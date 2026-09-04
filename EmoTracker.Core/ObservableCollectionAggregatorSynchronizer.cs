@@ -112,8 +112,6 @@ namespace EmoTracker.Core
 
                     if (nSegIdx < Segments.Count - 1)
                     {
-                        //  We're an intermediate segment; grab the next segment, insert
-                        //  and update the following segments
                         ListSegment nextSegment = Segments[nSegIdx + 1];
                         mDest.Insert(nextSegment.BaseIndex, dstItem);
 
@@ -121,7 +119,6 @@ namespace EmoTracker.Core
                     }
                     else
                     {
-                        //  We're the last segment; just append to the list
                         mDest.Add(dstItem);
                     }
                 }
@@ -197,8 +194,6 @@ namespace EmoTracker.Core
                 {
                     if (nSegIdx < Segments.Count - 1)
                     {
-                        //  We're an intermediate segment; grab the next segment, insert
-                        //  and update the following segments
                         ListSegment nextSegment = Segments[nSegIdx + 1];
 
                         while (nextSegment.BaseIndex > segment.BaseIndex)
@@ -209,7 +204,6 @@ namespace EmoTracker.Core
                     }
                     else
                     {
-                        //  We're the last segment; just delete the rest of the list
                         while (mDest.Count != segment.BaseIndex)
                         {
                             mDest.RemoveAt(mDest.Count - 1);
@@ -259,9 +253,6 @@ namespace EmoTracker.Core
             }
         }
 
-        /// <summary>
-        /// Cancels the synchronization by unsubscribing all source change handlers.
-        /// </summary>
         public void Cancel()
         {
             foreach (var segment in Segments.ToArray())

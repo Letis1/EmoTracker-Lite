@@ -135,7 +135,6 @@ namespace EmoTracker.Providers.SNI
             if (mDefaultDevice != null)
                 await mDefaultDevice.ConnectAsync().ConfigureAwait(false);
 
-            // Ensure the scan timer is running so reconnect attempts fire every 5 seconds
             if (mScanTimer == null)
                 mScanTimer = new Timer(OnScanTimerElapsed, null, ScanIntervalMs, ScanIntervalMs);
         }
@@ -150,7 +149,6 @@ namespace EmoTracker.Providers.SNI
 
         void OnScanTimerElapsed(object state)
         {
-            // Fire-and-forget; ScanAndReconnectAsync guards against re-entrancy
             _ = ScanAndReconnectAsync();
         }
 
@@ -164,7 +162,6 @@ namespace EmoTracker.Providers.SNI
             {
                 await RefreshDevicesAsync().ConfigureAwait(false);
 
-                // If the active device was removed from the list, clear it and signal disconnected
                 if (mDefaultDevice != null && !mAvailableDevices.Contains(mDefaultDevice))
                 {
                     await mDefaultDevice.DisconnectAsync().ConfigureAwait(false);
@@ -172,7 +169,6 @@ namespace EmoTracker.Providers.SNI
                     mConnectionStatusChanged?.Invoke(this, false);
                 }
 
-                // Try to reconnect if we have a device but are not currently connected
                 if (mReconnectEnabled && mDefaultDevice != null && !IsConnected)
                     await mDefaultDevice.ConnectAsync().ConfigureAwait(false);
             }
@@ -196,14 +192,12 @@ namespace EmoTracker.Providers.SNI
 
                 var responseUris = response.Devices.Select(d => d.Uri).ToHashSet();
 
-                // Remove devices that are no longer present
                 for (int i = mAvailableDevices.Count - 1; i >= 0; i--)
                 {
                     if (!responseUris.Contains(mAvailableDevices[i].Id))
                         mAvailableDevices.RemoveAt(i);
                 }
 
-                // Add newly discovered devices, reusing existing instances where possible
                 var existingUris = mAvailableDevices.Select(d => d.Id).ToHashSet();
                 foreach (var device in response.Devices)
                 {
@@ -220,7 +214,6 @@ namespace EmoTracker.Providers.SNI
                 mAvailableDevices.Clear();
             }
 
-            // Start the scan timer if not already running so the device list stays fresh
             if (mScanTimer == null)
                 mScanTimer = new Timer(OnScanTimerElapsed, null, ScanIntervalMs, ScanIntervalMs);
 
@@ -239,7 +232,6 @@ namespace EmoTracker.Providers.SNI
                 mScanTimer = null;
             }
 
-            // Unwire device event before base disposes devices
             if (mDefaultDevice != null)
             {
                 mDefaultDevice.ConnectionStatusChanged -= OnDeviceConnectionStatusChanged;

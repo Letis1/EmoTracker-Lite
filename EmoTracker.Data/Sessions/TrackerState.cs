@@ -10,112 +10,42 @@ using System.Collections.Generic;
 
 namespace EmoTracker.Data.Sessions
 {
-    /// <summary>
-    /// A self-contained model graph for one tracking session: its own
-    /// model resolver, script manager, catalogs and settings. The UI
-    /// binds to <c>ApplicationModel.PrimaryState</c>; replacing it is a
-    /// pointer swap that re-fires the bindings rather than rebuilding.
-    /// </summary>
     public sealed partial class TrackerState : ObservableObject, ITrackerStateContext
     {
         readonly IndexedModelResolver mResolver = new IndexedModelResolver();
         readonly Guid mId = Guid.NewGuid();
         string mName;
 
-        /// <summary>
-        /// Stable identifier for this state — fresh GUID on construction.
-        /// </summary>
         public Guid Id => mId;
 
-        /// <summary>
-        /// Human-readable name (settable for UI labelling). Pure runtime
-        /// state — no INPC plumbing wired yet because nothing currently
-        /// binds it; step 7 may upgrade this if the UI needs it.
-        /// </summary>
         public string Name
         {
             get => mName;
             set { SetProperty(ref mName, value); }
         }
 
-        // Phase 7.1.h: pack metadata lives on the back-referenced
-        // PackageInstance. PackageInstance is created against a (pack,
-        // variant) pair, and the state inherits both through the
-        // back-reference. Switching pack or variant means swapping this
-        // state's PackageInstance to a new one.
         PackageInstance mPackageInstance;
 
-        /// <summary>
-        /// The <see cref="Sessions.PackageInstance"/> this state belongs
-        /// to. Stamped by the PackageInstance constructor. Pack metadata
-        /// (<see cref="Sessions.PackageInstance.GamePackage"/> /
-        /// <see cref="Sessions.PackageInstance.ActiveVariant"/>) is read
-        /// through this back-reference rather than mirrored on the state
-        /// itself.
-        /// </summary>
         public PackageInstance PackageInstance
         {
             get => mPackageInstance;
             internal set { SetProperty(ref mPackageInstance, value); }
         }
 
-        /// <summary>
-        /// The script manager scoped to this state. Owns its own
-        /// <see cref="NLua.Lua"/> interpreter; pack-author globals,
-        /// LuaItem callbacks, and standard-callback dispatch all flow
-        /// through this manager via <see cref="ModelTypeBase.GetScriptManager"/>'s
-        /// OwnerState-preferring path.
-        /// </summary>
         public ScriptManager Scripts { get; }
 
-        // ITrackerStateContext.Scripts is typed IScriptManager. Forward via
-        // explicit interface implementation so the public-facing property
-        // returns the concrete ScriptManager (avoiding casts at every
-        // ScriptManager-specific call site).
         IScriptManager ITrackerStateContext.Scripts => Scripts;
 
-        /// <summary>
-        /// Per-state item database. Owns the items, sections, etc. that
-        /// appear in this state's UI. Phase 6 step 5: each state has its
-        /// own; the static <see cref="Sessions.SessionContext.ActiveState?.Items"/> aliases the
-        /// active state's instance once <c>ApplicationModel</c> wires up
-        /// the state-switch path in step 7.
-        /// </summary>
         public ItemDatabase Items { get; }
 
-        /// <summary>
-        /// Per-state location database. Owns the location tree, sections,
-        /// chest counts, captured items.
-        /// </summary>
         public LocationDatabase Locations { get; }
 
-        /// <summary>
-        /// Per-state map database. Owns the map definitions and their
-        /// per-state location markers.
-        /// </summary>
         public MapDatabase Maps { get; }
 
-        /// <summary>
-        /// Per-state layout manager. Owns the parsed layout tree + UID
-        /// registry (LayoutItem.UniqueID lookup). Phase 4's
-        /// <c>LayoutItem.RegisterUniqueID</c> hook routes registrations
-        /// through this manager once the per-state OwnerState wiring is
-        /// in place (step 8).
-        /// </summary>
         public LayoutManager Layouts { get; }
 
-        /// <summary>
-        /// Phase 7.3: per-state user-toggleable settings (IgnoreAllLogic,
-        /// DisplayAllLocations, AlwaysAllowClearing, AutoUnpinLocationsOnClear,
-        /// PinLocationsOnItemCapture, MapEnabled, SwapLeftRight). These
-        /// previously lived on <see cref="ApplicationSettings"/> and were
-        /// process-wide; they now belong to the state.
-        /// </summary>
         public SessionSettings Settings { get; }
 
-        // Phase 7.11 polish: dirty-tracking. The tab strip surfaces a
-        // modified marker (•) when this flag is true; cleared by
-        // <see cref="MarkClean"/> after save/load.
         bool mIsDirty;
         public bool IsDirty
         {
@@ -123,45 +53,18 @@ namespace EmoTracker.Data.Sessions
             internal set { SetProperty(ref mIsDirty, value); }
         }
 
-        /// <summary>Phase 7.11: mark this state as having unsaved changes.</summary>
         public void MarkDirty() { IsDirty = true; }
 
-        /// <summary>Phase 7.11: clear the dirty marker (call on save/load).</summary>
         public void MarkClean() { IsDirty = false; }
 
-        /// <summary>
-        /// The per-state model resolver. Populated as each model is added
-        /// to this state's graph; holders read through it via
-        /// <see cref="ITrackerStateContext.Resolve"/>
-        /// → <see cref="IndexedModelResolver.Resolve"/>.
-        ///
-        /// Internal access only — production code routes lookups through
-        /// the <see cref="ITrackerStateContext"/> surface.
-        /// </summary>
         internal IndexedModelResolver Resolver => mResolver;
 
-        /// <summary>
-        /// Registers a freshly-constructed model with this state's resolver
-        /// so cross-references can find it by DefinitionId. Called by load
-        /// orchestrators (LayoutManager, MapDatabase, etc.) immediately
-        /// after they construct a model — paired with stamping
-        /// <see cref="ModelTypeBase.OwnerState"/> = this. No-op if the model
-        /// is null.
-        /// </summary>
         public void RegisterModel(ModelTypeBase model)
         {
             if (model == null) return;
             mResolver.Register(model);
         }
 
-        /// <summary>
-        /// Constructs a fresh TrackerState with its own ScriptManager.
-        /// Caller is responsible for populating the resolver before any
-        /// cross-reference resolution occurs.
-        /// </summary>
-        /// <summary>
-        /// Constructs a fresh TrackerState with brand-new collaborators.
-        /// </summary>
         public TrackerState(string name = null)
         {
             mName = name;
@@ -175,28 +78,9 @@ namespace EmoTracker.Data.Sessions
             Settings = new SessionSettings();
             Settings.OwnerState = this;
 
-            // Wire each catalog's back-ref so peer-catalog access (e.g.
-            // LocationDatabase calling MapDatabase) resolves to this
-            // state's instance.
             WireCatalogStateBackRefs();
         }
 
-        /// <summary>
-        /// Phase 6 step 7: constructs a TrackerState that <i>adopts</i>
-        /// pre-existing collaborator instances rather than allocating
-        /// fresh ones. Used by <c>ApplicationModel</c> to wrap the
-        /// existing singleton-driven pack-load result into a primary
-        /// state without re-running pack load — the primary state's
-        /// catalogs ARE the active singletons.
-        ///
-        /// <para>
-        /// Any null parameter falls back to a fresh allocation, so
-        /// callers can adopt only the collaborators they care about.
-        /// In the typical step-7 path, every parameter is supplied:
-        /// the primary state takes ownership of every existing
-        /// singleton.
-        /// </para>
-        /// </summary>
         public TrackerState(
             string name,
             ScriptManager scripts,
@@ -213,26 +97,10 @@ namespace EmoTracker.Data.Sessions
             Maps = maps ?? new MapDatabase();
             Layouts = layouts ?? new LayoutManager();
 
-            // Phase 6 step 10 fix: when ANY collaborator was adopted from
-            // an outside source (the singleton-adoption path used by
-            // ApplicationModel.RebindActivePackageInstanceFromSingletons),
-            // skip the disposal cascade in our Dispose. Otherwise the old
-            // primary state's teardown closes the just-re-bootstrapped
-            // singleton ScriptManager's Lua interpreter, leaving the
-            // newly-adopted PrimaryState pointing at a singleton with a
-            // closed mLua — which manifests as NRE in
-            // ScriptManager.InvokeStandardCallback and ProviderCountForCode
-            // when sections fire their PropertyChanging/Changed callbacks.
             mAdoptedCollaborators =
                 scripts != null || items != null
                 || locations != null || maps != null || layouts != null;
 
-            // Phase 7.3: per-state settings. The adoption ctor seeds from
-            // ApplicationSettings.Instance's current values so a primary
-            // state adopting the singletons inherits the user's already-
-            // loaded preferences. (Pre-Phase-7 saves wrote these into
-            // ApplicationSettings.json; reading back at startup populates
-            // those fields, and adopting the seeds them onto this state.)
             Settings = new SessionSettings();
             Settings.OwnerState = this;
             ApplicationSettings.Instance.SeedIntoSession(Settings);
@@ -240,16 +108,8 @@ namespace EmoTracker.Data.Sessions
             WireCatalogStateBackRefs();
         }
 
-        // True iff this state was constructed via the adoption ctor and
-        // must NOT dispose its (shared) collaborators on teardown.
         readonly bool mAdoptedCollaborators;
 
-        // Sets the State back-ref on each catalog so peer access within
-        // the EmoTracker.Data catalog code (e.g. LocationDatabase reaching
-        // MapDatabase) resolves to this state's catalogs rather than the
-        // ambient singleton. Idempotent — safe to call multiple times if
-        // a state is reconstructed (which doesn't happen in practice but
-        // would still be sound).
         void WireCatalogStateBackRefs()
         {
             Items.State = this;
@@ -258,47 +118,17 @@ namespace EmoTracker.Data.Sessions
             Layouts.State = this;
         }
 
-
-        /// <inheritdoc />
         public T Resolve<T>(Guid definitionId) where T : class
         {
             return mResolver.Resolve<T>(definitionId);
         }
 
-        /// <summary>
-        /// Tear-down: disposes the per-state script manager and clears
-        /// the resolver. Called by <c>PackageInstance.Dispose</c> and by
-        /// application shutdown.
-        ///
-        /// <para>
-        /// <b>Known gap (step 5 audit):</b> the catalogs (Items, Locations,
-        /// Maps, Layouts) own per-state items / sections / layouts whose
-        /// Dispose chains aren't run from here. Each catalog's existing
-        /// <c>Reset()</c> / <c>Clear()</c> primitive isn't pure
-        /// teardown — <c>LocationDatabase.Reset()</c> in particular
-        /// allocates a fresh root Location with WPF-specific
-        /// <c>pack://</c> URIs that throw outside the WPF runtime — so
-        /// calling them blindly here is unsafe. Phase 6 step 7 wires up
-        /// the production state lifecycle and will introduce proper
-        /// <c>Dispose()</c> overrides on each catalog at that time.
-        /// For step 5 alone, abandoned TrackerStates leak their catalog
-        /// contents — acceptable because no production code yet creates
-        /// extra states.
-        /// </para>
-        /// </summary>
         public override void Dispose()
         {
-            // Phase 6 step 10 fix: skip Scripts disposal when this state
-            // adopted its collaborators from outside (the singleton path).
-            // The collaborators outlive the state and must not have their
-            // resources torn down here — Tracker.Reload's own ScriptManager
-            // Reset/Load cycle is the canonical lifecycle for the singleton's
-            // Lua interpreter.
             if (!mAdoptedCollaborators)
                 Scripts?.Dispose();
             mResolver.Clear();
             base.Dispose();
         }
-
     }
 }

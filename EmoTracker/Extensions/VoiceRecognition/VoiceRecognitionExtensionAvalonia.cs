@@ -32,9 +32,6 @@ namespace EmoTracker.Extensions.VoiceRecognition
 
     public class VoiceRecognitionExtension : ObservableObject, IExtension
     {
-        // Phase 6 step 11: helpers resolving the active catalogs through
-        // the primary state, with singleton fallback for the pre-pack-load
-        // window.
         static ItemDatabase ActiveItems
         {
             get
@@ -134,10 +131,6 @@ namespace EmoTracker.Extensions.VoiceRecognition
 
         public void Start()
         {
-            // Rebuild the command map whenever any pack is loaded. Pack
-            // load fires PackageLoader.OnPackageLoadComplete; the command
-            // map currently snapshots the primary state's items/locations
-            // (single-state command routing — see BuildCommandMapAsync).
             EmoTracker.Data.Sessions.PackageLoader.OnPackageLoadComplete += OnAnyPackageLoadComplete;
         }
         public void Stop()
@@ -151,8 +144,6 @@ namespace EmoTracker.Extensions.VoiceRecognition
         }
         public JToken SerializeToJson() => null;
         public bool DeserializeFromJson(JToken token) => true;
-
-        // ── Audio device enumeration ──────────────────────────────────────────
 
         private void RefreshAudioDevices()
         {
@@ -187,8 +178,6 @@ namespace EmoTracker.Extensions.VoiceRecognition
             }
         }
 
-        // ── Recognition core ─────────────────────────────────────────────────
-
         private Model _model;
         private VoskRecognizer _recognizer;
         private PortAudioSharp.Stream _audioStream;
@@ -196,14 +185,13 @@ namespace EmoTracker.Extensions.VoiceRecognition
         private CancellationTokenSource _cts;
         private BlockingCollection<byte[]> _audioQueue;
 
-        private const int FramesPerBuffer = 4000; // ~250ms at 16 kHz
+        private const int FramesPerBuffer = 4000;
 
         private async void StartRecognition()
         {
             string modelPath = FindModelPath();
             if (modelPath == null)
             {
-                // Delay briefly so any open context menu fully dismisses before we show a dialog.
                 await Task.Delay(150);
 
                 var mainWindow = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
@@ -320,7 +308,7 @@ namespace EmoTracker.Extensions.VoiceRecognition
             if (input == IntPtr.Zero || _audioQueue == null || _audioQueue.IsAddingCompleted)
                 return StreamCallbackResult.Continue;
 
-            int byteCount = (int)frameCount * 2; // 16-bit mono
+            int byteCount = (int)frameCount * 2;
             var buffer = new byte[byteCount];
             Marshal.Copy(input, buffer, 0, byteCount);
             _audioQueue.TryAdd(buffer);
@@ -363,8 +351,6 @@ namespace EmoTracker.Extensions.VoiceRecognition
             }
         }
 
-        // ── Command map ───────────────────────────────────────────────────────
-
         private readonly Dictionary<string, Action> _commandMap = new(StringComparer.OrdinalIgnoreCase);
         private readonly List<string> _phraseList = new();
 
@@ -381,8 +367,6 @@ namespace EmoTracker.Extensions.VoiceRecognition
             }
         }
 
-        // Splits a single word into space-separated known sub-words using the Vosk vocabulary.
-        // e.g. "hookshot" → "hook shot", "silverarrows" → "silver arrows"
         private static string SplitForVosk(string word, Model model)
         {
             if (model.FindWord(word) >= 0) return word;
@@ -395,7 +379,7 @@ namespace EmoTracker.Extensions.VoiceRecognition
                 return $"{left} {right}";
             }
 
-            return word; // no split found; Vosk will warn and ignore
+            return word;
         }
 
         private string NormalizePhrase(string phrase)
@@ -433,23 +417,14 @@ namespace EmoTracker.Extensions.VoiceRecognition
 
         private void BuildCommandMapAsync()
         {
-            // Cancel any in-flight background build
             _buildCommandMapCts?.Cancel();
             var cts = new CancellationTokenSource();
             _buildCommandMapCts = cts;
 
-            // Phase 7.1.h: defensive — OnPackageLoaded can fire before the
-            // active primary state exists (e.g. early activation of an
-            // extension before any pack is loaded). Skip the build until
-            // the catalogs are available; the next pack-load completion
-            // will re-trigger this method.
             var items = ActiveItems;
             var locations = ActiveLocations;
             if (items == null || locations == null) return;
 
-            // Snapshot all data we need from the UI thread before going to background.
-            // Item/location databases are only mutated on the UI thread during pack load,
-            // and OnPackageLoaded fires after load completes, so this snapshot is safe.
             var itemSnapshots = new List<(ITrackableItem item, string code, string[] names)>();
             foreach (var item in items.Items)
             {
@@ -582,7 +557,6 @@ namespace EmoTracker.Extensions.VoiceRecognition
                     }
                 }
 
-                // Capturable items × locations
                 foreach (var (item, itemCode, names) in capturableSnapshots)
                 {
                     token.ThrowIfCancellationRequested();
@@ -600,7 +574,6 @@ namespace EmoTracker.Extensions.VoiceRecognition
                     }
                 }
 
-                // Options
                 foreach (var op in new[] { "enable", "disable" })
                     foreach (var feature in new[] { "show all locations", "chat hud" })
                     {
@@ -608,13 +581,11 @@ namespace EmoTracker.Extensions.VoiceRecognition
                         addCommand($"{wake} {op} {feature}", () => ExecuteSetOption(o, f));
                     }
 
-                // Control
                 addCommand($"{wake} stop listening", () => { SpeakAsync("Okay, I'm no longer listening."); Active = false; });
             }
 
             token.ThrowIfCancellationRequested();
 
-            // Atomically swap in the new command map
             lock (_commandMap)
             {
                 _commandMap.Clear();
@@ -626,9 +597,6 @@ namespace EmoTracker.Extensions.VoiceRecognition
             }
         }
 
-        /// <summary>
-        /// Synchronous BuildCommandMap used when starting recognition (needs grammar immediately).
-        /// </summary>
         private void BuildCommandMap()
         {
             var itemSnapshots = new List<(ITrackableItem item, string code, string[] names)>();
@@ -655,8 +623,6 @@ namespace EmoTracker.Extensions.VoiceRecognition
             BuildCommandMapCore(itemSnapshots, locationSnapshots, capturableSnapshots, CancellationToken.None);
         }
 
-        // RegisterLocationCommands has been inlined into BuildCommandMapCore
-
         private static IEnumerable<string> GetLocationPhrases(Location location)
         {
             if (!string.IsNullOrWhiteSpace(location.Name))
@@ -681,8 +647,6 @@ namespace EmoTracker.Extensions.VoiceRecognition
             if (text.StartsWith("hey babe", StringComparison.OrdinalIgnoreCase))
                 SpeakAsync(GetBabeResponse());
         }
-
-        // ── Command executors ─────────────────────────────────────────────────
 
         private void ExecuteToggle(string code, bool on)
         {
@@ -795,8 +759,6 @@ namespace EmoTracker.Extensions.VoiceRecognition
             SpeakAsync($"{op}d {feature}");
         }
 
-        // ── Speech synthesis ──────────────────────────────────────────────────
-
         private static void SpeakAsync(string text)
         {
             if (OperatingSystem.IsMacOS())
@@ -823,8 +785,6 @@ namespace EmoTracker.Extensions.VoiceRecognition
             }
         }
 
-        // ── Easter egg ────────────────────────────────────────────────────────
-
         private static readonly string[] BabeResponses =
         {
             "Also... Just so we're clear, I'm not your babe.",
@@ -849,8 +809,6 @@ namespace EmoTracker.Extensions.VoiceRecognition
             _lastBabeChoice = choice;
             return BabeResponses[choice];
         }
-
-        // ── Utilities ─────────────────────────────────────────────────────────
 
         private static string FindModelPath()
         {

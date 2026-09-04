@@ -25,7 +25,6 @@ public static class LayoutSchema
         return o;
     }
 
-    // layouts.json is a named dictionary: { "tracker": {...}, "broadcast": {...} }
     public static IReadOnlyDictionary<string, LayoutElementDto> ParseLayouts(string json)
         => JsonSerializer.Deserialize<Dictionary<string, LayoutElementDto>>(json, Options)
            ?? new Dictionary<string, LayoutElementDto>();

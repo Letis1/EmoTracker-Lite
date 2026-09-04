@@ -18,7 +18,6 @@ namespace EmoTracker.Extensions.AutoTracker
 
         private AutoTrackerExtension _extension;
 
-        // Pulse animation state
         private DispatcherTimer _pulseTimer;
         private double _pulsePhase = 0.0;
         private static readonly Color PulseFrom = Color.Parse("#717171");
@@ -95,7 +94,7 @@ namespace EmoTracker.Extensions.AutoTracker
 
         private void OnPulseTick(object sender, EventArgs e)
         {
-            _pulsePhase += 0.0125; // full grey→cyan→grey cycle in ~4 seconds at 50ms intervals
+            _pulsePhase += 0.0125;
             if (_pulsePhase >= 1.0)
                 _pulsePhase -= 1.0;
 
@@ -159,12 +158,10 @@ namespace EmoTracker.Extensions.AutoTracker
             var menu = grid.ContextMenu;
             menu.Items.Clear();
 
-            // Start / Stop
             menu.Items.Add(new MenuItem { Header = "Start", Command = _extension.StartCommand });
             menu.Items.Add(new MenuItem { Header = "Stop", Command = _extension.StopCommand });
             menu.Items.Add(new Separator());
 
-            // Provider submenu
             var providerMenu = new MenuItem { Header = "Provider" };
             foreach (var provider in _extension.ApplicableProviders)
             {
@@ -184,7 +181,6 @@ namespace EmoTracker.Extensions.AutoTracker
             }
             menu.Items.Add(providerMenu);
 
-            // Device submenu (with connection status)
             var deviceMenu = new MenuItem { Header = "Device" };
             if (_extension.SelectedProvider != null)
             {
@@ -208,7 +204,6 @@ namespace EmoTracker.Extensions.AutoTracker
             }
             menu.Items.Add(deviceMenu);
 
-            // Provider options
             if (_extension.SelectedProvider != null && _extension.SelectedProvider.Options.Count > 0)
             {
                 menu.Items.Add(new Separator());
@@ -219,7 +214,6 @@ namespace EmoTracker.Extensions.AutoTracker
                 }
             }
 
-            // Device options (from default device)
             if (_extension.SelectedProvider?.DefaultDevice != null && _extension.SelectedProvider.DefaultDevice.Options.Count > 0)
             {
                 menu.Items.Add(new Separator());
@@ -230,7 +224,6 @@ namespace EmoTracker.Extensions.AutoTracker
                 }
             }
 
-            // Device operations (from default device)
             if (_extension.SelectedProvider?.DefaultDevice != null && _extension.SelectedProvider.DefaultDevice.Operations.Count > 0)
             {
                 menu.Items.Add(new Separator());

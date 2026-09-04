@@ -12,7 +12,7 @@ namespace EmoTracker.Providers.NWA
     [AutoTrackingProvider]
     public class NwaProvider : AutoTrackingProviderBase
     {
-        const int DefaultBasePort = 0xBEEF; // 48879
+        const int DefaultBasePort = 0xBEEF;
         const int DefaultPortCount = 10;
         const string DefaultHost = "localhost";
         const string SettingKey = "nwa_host";
@@ -93,7 +93,6 @@ namespace EmoTracker.Providers.NWA
             string envValue = Environment.GetEnvironmentVariable("NWA_PORT_RANGE");
             if (!string.IsNullOrEmpty(envValue))
             {
-                // NWA_PORT_RANGE can be "port" or "port-port"
                 string[] parts = envValue.Split('-');
                 if (parts.Length == 2 && int.TryParse(parts[0], out int start) && int.TryParse(parts[1], out int end))
                 {
@@ -126,7 +125,6 @@ namespace EmoTracker.Providers.NWA
             {
                 Log.Debug("[NWA] Refreshing device list...");
 
-                // Index existing devices by port so we can reuse instances
                 var existingByPort = new Dictionary<int, NwaDevice>();
                 foreach (var device in mAvailableDevices)
                 {
@@ -135,7 +133,6 @@ namespace EmoTracker.Providers.NWA
                         existingByPort[nwaDevice.Port] = nwaDevice;
                 }
 
-                // Identify connected ports — skip these during probing
                 var connectedPorts = new HashSet<int>();
                 foreach (var kvp in existingByPort)
                 {
@@ -145,7 +142,6 @@ namespace EmoTracker.Providers.NWA
 
                 mAvailableDevices.Clear();
 
-                // Re-add connected devices first
                 foreach (var port in connectedPorts)
                     mAvailableDevices.Add(existingByPort[port]);
 
@@ -168,7 +164,6 @@ namespace EmoTracker.Providers.NWA
                 }
                 catch
                 {
-                    // WhenAll throws on first faulted task; handle individually below
                     results = new NwaEmulatorInfo[probeTasks.Count];
                     for (int i = 0; i < probeTasks.Count; i++)
                     {
@@ -182,7 +177,6 @@ namespace EmoTracker.Providers.NWA
                     if (info == null)
                         continue;
 
-                    // Reuse existing device instance for this port if one exists
                     if (existingByPort.TryGetValue(info.Port, out var existing))
                     {
                         mAvailableDevices.Add(existing);
@@ -208,13 +202,11 @@ namespace EmoTracker.Providers.NWA
                     mAvailableDevices.Add(new NwaDevice(info.Host, info.Port, displayName, platform, this));
                 }
 
-                // Clear DefaultDevice if it's no longer in the available list
                 if (mDefaultDevice != null && !mAvailableDevices.Contains(mDefaultDevice))
                     mDefaultDevice = null;
 
                 Log.Debug("[NWA] Found {Count} device(s) ({ConnectedCount} connected)", mAvailableDevices.Count, connectedPorts.Count);
 
-                // Start periodic scanning if not already running
                 if (mScanTimer == null)
                 {
                     mScanTimer = new Timer(OnScanTimerElapsed, null, ScanIntervalMs, ScanIntervalMs);
@@ -228,14 +220,9 @@ namespace EmoTracker.Providers.NWA
 
         void OnScanTimerElapsed(object state)
         {
-            // Fire-and-forget; RefreshDevicesAsync guards against re-entrancy
             _ = RefreshDevicesAsync();
         }
 
-        /// <summary>
-        /// Called by NwaDevice when it detects a forceful disconnection.
-        /// Triggers an immediate rescan to update the device list.
-        /// </summary>
         internal void OnDeviceDisconnected()
         {
             Log.Debug("[NWA] Device disconnected, scheduling rescan...");

@@ -5,15 +5,6 @@ using System.Text.Json.Serialization;
 
 namespace EmoTracker.Data.Items.Schema;
 
-/// <summary>
-/// Reads a <see cref="bool"/> from the loose shapes real tracker packs ship:
-/// JSON <c>true</c>/<c>false</c>, the strings <c>"true"</c>/<c>"false"</c>
-/// (case-insensitive), and numeric <c>0</c>/<c>1</c>. Newtonsoft tolerated these
-/// implicitly; System.Text.Json is strict, so we restore the leniency here.
-///
-/// Registering this for <see cref="bool"/> also covers <c>bool?</c> via STJ's
-/// built-in nullable handling.
-/// </summary>
 public sealed class FlexibleBoolConverter : JsonConverter<bool>
 {
     public override bool Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)

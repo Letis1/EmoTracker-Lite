@@ -51,8 +51,6 @@ public sealed class LayoutElementDtoConverter : JsonConverter<LayoutElementDto>
         => throw new NotSupportedException();
 }
 
-// Normalizes content that may be either a single layout element or an array of them.
-// Packs use the single-element form as a convenience shorthand.
 public sealed class LayoutContentConverter : JsonConverter<LayoutElementDto[]>
 {
     public override LayoutElementDto[] Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)

@@ -17,7 +17,6 @@ public sealed record MapLocationDto
     public string[] ForceVisibilityRules { get; init; } = [];
     public string[] ForceInvisibilityRules { get; init; } = [];
     public string[] RestrictVisibilityRules { get; init; } = [];
-    // deprecated alias for restrict_visibility_rules; kept for lossless parse
     public string[] VisibilityRules { get; init; } = [];
 }
 
@@ -35,7 +34,6 @@ public sealed record SectionDto
     public string? CaptureItemLayout { get; init; }
     public string[] AccessRules { get; init; } = [];
     public string[] VisibilityRules { get; init; } = [];
-    // location_visual_properties
     public string? ChestOpenedImg { get; init; }
     public string? ChestUnopenedImg { get; init; }
     public bool? AlwaysAllowChestManipulation { get; init; }
@@ -51,7 +49,6 @@ public sealed record LocationDto
     public SectionDto[] Sections { get; init; } = [];
     public LocationDto[] Children { get; init; } = [];
     public MapLocationDto[] MapLocations { get; init; } = [];
-    // location_visual_properties
     public string? ChestOpenedImg { get; init; }
     public string? ChestUnopenedImg { get; init; }
     public bool? AlwaysAllowChestManipulation { get; init; }

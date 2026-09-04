@@ -7,9 +7,6 @@ using System.Windows.Input;
 
 namespace EmoTracker.UI
 {
-    /// <summary>
-    /// Interaction logic for CapturableItemControl.axaml
-    /// </summary>
     public partial class CapturableItemControl : UserControl, TrackableItemControl.IClickHandler
     {
         public CapturableItemControl()
@@ -18,8 +15,6 @@ namespace EmoTracker.UI
             mClearCmd = new ClearItemSlotCommand(this);
             InitializeComponent();
 
-            // Set ClickHandler in code-behind because Avalonia Popups create a separate
-            // visual tree, so RelativeSource AncestorType bindings can't cross the boundary.
             TrackableItemControl.SetClickHandler(CaptureLayoutControl, this);
         }
 

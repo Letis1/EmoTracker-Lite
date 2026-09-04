@@ -41,24 +41,5 @@ namespace EmoTracker.Core
 
             return base.ToString();
         }
-// 
-//         public override bool Equals(object obj)
-//         {
-//             Observable<T> rhs = obj as Observable<T>;
-//             if (rhs != null)
-//             {
-//                 return object.Equals(rhs.Value, Value);
-//             }
-// 
-//             return base.Equals(obj);
-//         }
-// 
-//         public override int GetHashCode()
-//         {
-//             if (Value != null)
-//                 return Value.GetHashCode();
-// 
-//             return base.GetHashCode();
-//         }
     }
 }

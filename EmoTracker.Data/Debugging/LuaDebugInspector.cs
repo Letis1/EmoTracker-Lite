@@ -4,48 +4,18 @@ using System.Collections.Generic;
 
 namespace EmoTracker.Data.Debugging
 {
-    /// <summary>
-    /// Builds DAP responses (stack frames, scopes, variables,
-    /// evaluate results) by talking to KeraLua directly. Every entry
-    /// point on this class must be invoked on the executor thread
-    /// while the debuggee is paused — that's the only thread allowed
-    /// to touch the Lua state.
-    ///
-    /// <para>
-    /// All KeraLua calls run inside a save-top / set-top guard so we
-    /// don't leak stack slots if a path bails early. Variable
-    /// handles are short-lived: <see cref="ResetHandlesForResume"/>
-    /// drops them when the debuggee resumes, which is also when the
-    /// next pause may pick a different stack shape.
-    /// </para>
-    /// </summary>
     public static class LuaDebugInspector
     {
-        // -- Variable-reference table ----------------------------------
-        //
-        // DAP "variablesReference" handles. We allocate them per pause
-        // and drop them on resume. A handle either points to:
-        //   - a stack frame's locals bucket (FrameLocals)
-        //   - a stack frame's upvalues bucket (FrameUpvalues)
-        //   - the globals bucket (singleton per pause)
-        //   - a Lua table previously surfaced as a variable, identified
-        //     by its registry index
-        //
-        // Frame ids are also handles, but with a distinct kind.
-
         enum HandleKind { Frame, FrameLocals, FrameUpvalues, FrameGlobals, Table, Managed, PendingUnwrap }
 
         sealed class Handle
         {
             public HandleKind Kind;
-            public int FrameLevel;        // Lua-side stack level (0 = current)
-            public int LuaRegistryRef;    // luaL_ref slot for tables (LUA_REFNIL when N/A)
-            public object ManagedObject;  // C# instance for HandleKind.Managed
+            public int FrameLevel;
+            public int LuaRegistryRef;
+            public object ManagedObject;
         }
 
-        // Per-debuggee handle table. Keyed on a debuggee instance so
-        // different states don't collide. Cleared by
-        // ResetHandlesForResume.
         sealed class HandleTable
         {
             public readonly Dictionary<int, Handle> Map = new();
@@ -70,8 +40,6 @@ namespace EmoTracker.Data.Debugging
         {
             if (sTables.TryGetValue(d, out var t))
             {
-                // Unref every table-handle slot in the registry so we
-                // don't leak roots across pauses.
                 foreach (var h in t.Map.Values)
                 {
                     if ((h.Kind == HandleKind.Table || h.Kind == HandleKind.PendingUnwrap)
@@ -84,8 +52,6 @@ namespace EmoTracker.Data.Debugging
                 t.Next = 1;
             }
         }
-
-        // -- Stack trace ------------------------------------------------
 
         public static List<DapStackFrame> BuildStackTrace(LuaDebuggee d)
         {
@@ -131,8 +97,6 @@ namespace EmoTracker.Data.Debugging
             return frames;
         }
 
-        // -- Scopes -----------------------------------------------------
-
         public static List<DapScope> BuildScopes(LuaDebuggee d, int frameId)
         {
             var ht = TableFor(d);
@@ -148,17 +112,9 @@ namespace EmoTracker.Data.Debugging
             {
                 new DapScope { Name = "Locals", VariablesReference = locals, Expensive = false, PresentationHint = "locals" },
                 new DapScope { Name = "Upvalues", VariablesReference = upvals, Expensive = false, PresentationHint = "arguments" },
-                // Mark Globals not-expensive so VS Code auto-fetches
-                // its contents on frame select. Iterating _G is a
-                // single Next-loop over a table that's hundreds of
-                // entries at most — fast, and surfacing it
-                // automatically matches what every other Lua
-                // debugger does.
                 new DapScope { Name = "Globals", VariablesReference = globs, Expensive = false },
             };
         }
-
-        // -- Variables --------------------------------------------------
 
         public static List<DapVariable> BuildVariables(LuaDebuggee d, int variablesReference)
         {
@@ -179,13 +135,6 @@ namespace EmoTracker.Data.Debugging
             };
         }
 
-        // Lazy unwrap: when the user expands a userdata variable, we
-        // pull the wrapped C# object via the registry-stashed
-        // userdata reference and reflect its public properties.
-        // Doing this lazily (instead of eagerly during the table
-        // walk) means we only pay the reflection cost for objects
-        // the user actually opens — pack-script tables with many
-        // userdata entries no longer freeze the variables panel.
         static List<DapVariable> ListPendingUnwrap(LuaDebuggee d, Handle h)
         {
             var ctx = d.PausedCtx;
@@ -226,8 +175,6 @@ namespace EmoTracker.Data.Debugging
                 {
                     string name = L.GetLocal(ar, n);
                     if (string.IsNullOrEmpty(name)) break;
-                    // GetLocal pushed the value. Skip Lua-internal
-                    // synthetic locals like "(temporary)" / "(*temporary)".
                     if (name.StartsWith("("))
                     {
                         L.Pop(1);
@@ -252,7 +199,6 @@ namespace EmoTracker.Data.Debugging
             {
                 LuaDebug ar = default;
                 if (L.GetStack(level, ref ar) == 0) return vars;
-                // Push the function for this frame (GetInfo with "f").
                 if (!L.GetInfo("f", ref ar)) return vars;
                 int funcIdx = L.GetTop();
                 if (!L.IsFunction(funcIdx)) return vars;
@@ -282,9 +228,6 @@ namespace EmoTracker.Data.Debugging
                 IterateTableTop(d, L, tIdx, vars);
             }
             finally { L.SetTop(top); }
-            // Globals view is noisy on a typical pack — sort
-            // alphabetically so the pack's user globals are easier to
-            // skim past the standard library.
             vars.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
             return vars;
         }
@@ -307,32 +250,8 @@ namespace EmoTracker.Data.Debugging
             return vars;
         }
 
-        // Hard cap on entries returned per table-expansion request.
-        // Very large tables (entire stdlib globals view, pack-author
-        // catalogs that list every item, etc.) can run into hundreds
-        // of entries. Caller-side panels handle that fine; what we
-        // protect against here is pathological iteration where
-        // lua_next somehow doesn't terminate (we've seen
-        // "External component has thrown" mid-iter from KeraLua,
-        // and rare cases involving sparse arrays with nil holes).
         const int kMaxIterEntries = 5000;
 
-        // Iterate the table at stack index tIdx. Caller is responsible
-        // for SetTop balance.
-        //
-        // Belt-and-braces try/catches: lua_next can throw "external
-        // component has thrown" for individual entries (observed
-        // in the wild on a CodeTracker autotracker callback's
-        // `value` parameter — a single bad entry caused the entire
-        // expansion to return zero children). Per-entry catches
-        // skip the bad entry and keep going; the outer catch is
-        // a final stop so a totally-broken table at least returns
-        // whatever entries we did get.
-        //
-        // The iteration cap is the third line of defense — even if
-        // lua_next somehow gets stuck in a non-terminating loop
-        // (e.g. a corrupted hash chain), we'll bail out and return
-        // a "...truncated" marker rather than hang the panel.
         static void IterateTableTop(LuaDebuggee d, KeraLua.Lua L, int tIdx, List<DapVariable> outVars)
         {
             int iter = 0;
@@ -345,19 +264,11 @@ namespace EmoTracker.Data.Debugging
                     iter++;
                     if (iter > kMaxIterEntries)
                     {
-                        // Pop the value (lua_next leaves k,v on stack)
-                        // — we still need to leave the key so a final
-                        // pop balances correctly when the loop exits
-                        // through the `truncated` path. Then drop the
-                        // key explicitly, mirroring the normal end-of-
-                        // iteration cleanup that lua_next does on its
-                        // own when it returns false.
                         L.Pop(2);
                         truncated = true;
                         break;
                     }
 
-                    // Stack: ..., key (-2), value (-1)
                     string keyDisplay;
                     try { keyDisplay = ToDisplayString(L, -2) ?? "?"; }
                     catch
@@ -375,7 +286,7 @@ namespace EmoTracker.Data.Debugging
                         continue;
                     }
                     outVars.Add(v);
-                    L.Pop(1); // pop value, keep key for next iteration
+                    L.Pop(1);
                 }
             }
             catch (Exception ex)
@@ -395,8 +306,6 @@ namespace EmoTracker.Data.Debugging
             }
         }
 
-        // Build a DapVariable from the value currently on top of the
-        // stack and pop it.
         static DapVariable MakeVariableFromTop(LuaDebuggee d, string name)
         {
             var L = d.PausedCtx.State;
@@ -432,7 +341,6 @@ namespace EmoTracker.Data.Debugging
                     break;
                 case LuaType.Table:
                     {
-                        // Stash a registry ref so we can iterate later.
                         L.PushCopy(idx);
                         int reg = L.Ref(LuaRegistry.Index);
                         var ht = TableFor(d);
@@ -448,37 +356,9 @@ namespace EmoTracker.Data.Debugging
                 case LuaType.UserData:
                 case LuaType.LightUserData:
                     {
-                        // We deliberately do NOT call __tostring (i.e.
-                        // do not pass callMetamethod=true) on userdata
-                        // during the iteration walk. NLua's
-                        // __tostring metamethod ultimately invokes the
-                        // wrapped C# object's ToString, and pack
-                        // authors sometimes wire up classes whose
-                        // ToString — directly or transitively — ends
-                        // up running pack-side Lua. Triggering pack
-                        // Lua during a debugger inspection re-enters
-                        // the very state the user is trying to
-                        // examine, and observed behavior on
-                        // CodeTracker is that an autotracker
-                        // callback at scripts/auto/segmentupdates.lua
-                        // fires "invalid key to 'next'" the moment
-                        // we touch certain userdatas in the globals
-                        // view.
-                        //
-                        // Display falls back to a typed placeholder.
-                        // Real ToString + reflected properties show
-                        // up the moment the user clicks the chevron
-                        // (handled by HandleKind.PendingUnwrap below
-                        // via the much-safer GetObjectFromPath
-                        // roundtrip — that path doesn't dispatch
-                        // metamethods).
                         display = "<userdata>";
                         typeName = "UserData";
 
-                        // Stash a registry ref so PendingUnwrap can re-
-                        // resolve the userdata at expansion time. (The
-                        // current `idx` won't be valid by then — Lua
-                        // stack slots are scoped to the current request.)
                         L.PushCopy(idx);
                         int reg = L.Ref(LuaRegistry.Index);
                         var ht = TableFor(d);
@@ -503,10 +383,6 @@ namespace EmoTracker.Data.Debugging
         {
             try
             {
-                // Use raw conversion (no metamethod) to avoid
-                // accidentally invoking pack-author __tostring while
-                // paused — that could call back into Lua and the
-                // hook would re-enter.
                 var s = L.ToString(idx, callMetamethod: false);
                 if (s != null) return s;
                 var t = L.Type(idx);
@@ -515,20 +391,6 @@ namespace EmoTracker.Data.Debugging
             catch { return "<?>"; }
         }
 
-        // -- Managed-object inspection ---------------------------------
-        //
-        // NLua wraps every C# object passed to Lua as a userdata with
-        // an opaque metatable. Without unwrapping, the debugger panel
-        // shows "<UserData>" which tells the user nothing. By
-        // roundtripping the userdata through a Lua global, NLua's
-        // path-based getter returns the underlying C# instance and
-        // we can render its real type + ToString() value, plus expand
-        // its public properties via reflection.
-
-        // Temp-global slot used during the roundtrip. Single shared
-        // name across the inspector — we always set then clear it
-        // immediately so concurrent reads aren't a concern (we're
-        // single-threaded inside the paused executor by construction).
         const string sUnwrapTempGlobal = "__et_dbg_unwrap";
 
         static object TryUnwrapUserData(LuaDebuggee d, int stackIdx)
@@ -544,7 +406,6 @@ namespace EmoTracker.Data.Debugging
                 object value;
                 try { value = ctx.Lua[sUnwrapTempGlobal]; }
                 catch { value = null; }
-                // Always clear the temp global so it never lingers.
                 try { ctx.Lua[sUnwrapTempGlobal] = null; } catch { }
                 return value;
             }
@@ -552,17 +413,9 @@ namespace EmoTracker.Data.Debugging
             finally { L.SetTop(top); }
         }
 
-        // BindingFlags used for property/field reflection. Public
-        // instance only — pack authors rarely need private members
-        // and exposing them widens the surface for accidental
-        // side-effect-y getters.
         static readonly System.Reflection.BindingFlags sMemberFlags =
             System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance;
 
-        // Reflection result cache. Property/field metadata is fixed
-        // per Type, so we cache the discovered MemberInfo[] arrays
-        // to avoid the (somewhat expensive) BindingFlags lookup on
-        // every expand of an object of the same type.
         static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, (System.Reflection.PropertyInfo[] props, System.Reflection.FieldInfo[] fields)> sMemberCache = new();
 
         static (System.Reflection.PropertyInfo[] props, System.Reflection.FieldInfo[] fields) GetMembers(Type t)
@@ -587,19 +440,10 @@ namespace EmoTracker.Data.Debugging
             var t = obj.GetType();
             var (props, fields) = GetMembers(t);
 
-            // Public instance properties (read-only properties are
-            // always shown; write-only properties are skipped — no
-            // value to display). Indexers are skipped because we
-            // don't know what index to read with.
             foreach (var p in props)
             {
                 if (!p.CanRead) continue;
                 if (p.GetIndexParameters().Length > 0) continue;
-                // Skip properties whose getter is virtual + might
-                // have heavy side effects. Heuristic: skip
-                // "Item" indexer-style + properties that return
-                // IEnumerable (avoids enumerating large catalogs
-                // when the user just opens a top-level object).
                 if (p.Name == "Item") continue;
 
                 object v;
@@ -608,8 +452,6 @@ namespace EmoTracker.Data.Debugging
                 vars.Add(MakeManagedVar(d, p.Name, v, p.PropertyType));
             }
 
-            // Public instance fields (rare but possible — pack-script
-            // bridge classes often expose a handful of fields).
             foreach (var f in fields)
             {
                 object v;
@@ -618,17 +460,10 @@ namespace EmoTracker.Data.Debugging
                 vars.Add(MakeManagedVar(d, f.Name, v, f.FieldType));
             }
 
-            // Sort alphabetically — reflection ordering is
-            // implementation-defined and pack authors expect a
-            // predictable view.
             vars.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
             return vars;
         }
 
-        // Build a DapVariable for a managed value (the result of a
-        // property getter / field read). Primitives render inline;
-        // complex types become expandable handles backed by another
-        // ListManagedObject call.
         static DapVariable MakeManagedVar(LuaDebuggee d, string name, object value, Type declaredType)
         {
             string display;
@@ -657,8 +492,6 @@ namespace EmoTracker.Data.Debugging
                 }
                 else
                 {
-                    // Complex object — show ToString() and make
-                    // expandable so the user can drill in.
                     try { display = value.ToString() ?? "<" + vType.Name + ">"; }
                     catch { display = "<" + vType.Name + ">"; }
                     typeName = vType.Name;
@@ -676,8 +509,6 @@ namespace EmoTracker.Data.Debugging
             };
         }
 
-        // -- Source mapping --------------------------------------------
-
         static DapSource MakeSource(LuaDebuggee d, string luaSource)
         {
             string name = luaSource ?? "(unknown)";
@@ -686,10 +517,6 @@ namespace EmoTracker.Data.Debugging
             if (!string.IsNullOrEmpty(luaSource) && (luaSource[0] == '@' || luaSource[0] == '='))
                 name = luaSource.Substring(1);
 
-            // If the debuggee has a pack root mapped, build an
-            // absolute path so VS Code can open the file directly.
-            // Otherwise leave Path null and rely on Name only — VS
-            // Code will show the chunk name without source-on-click.
             if (!string.IsNullOrEmpty(d.PackRootPath) && !string.IsNullOrEmpty(name))
             {
                 try
@@ -704,14 +531,6 @@ namespace EmoTracker.Data.Debugging
             return new DapSource { Name = name, Path = path };
         }
 
-        // -- Evaluate ---------------------------------------------------
-
-        /// <summary>
-        /// Compile and run an expression against the paused state.
-        /// We try "return &lt;expr&gt;" first so simple expressions
-        /// produce a value; if that fails to parse, fall back to
-        /// running the chunk as a statement (no result).
-        /// </summary>
         public static DapVariable Evaluate(LuaDebuggee d, string expr, int frameId)
         {
             var L = d.PausedCtx.State;
@@ -721,11 +540,9 @@ namespace EmoTracker.Data.Debugging
                 if (string.IsNullOrWhiteSpace(expr))
                     return new DapVariable { Name = "result", Value = "nil", Type = "Nil" };
 
-                // Try as expression.
                 LuaStatus status = L.LoadString("return " + expr, "=(eval)");
                 if (status != LuaStatus.OK)
                 {
-                    // Pop error message, retry as statement.
                     L.Pop(1);
                     status = L.LoadString(expr, "=(eval)");
                     if (status != LuaStatus.OK)
@@ -735,12 +552,7 @@ namespace EmoTracker.Data.Debugging
                     }
                 }
 
-                // Call with 0 args, multret. Errors leave a string on
-                // top of the stack which we surface.
-                int beforeCall = L.GetTop() - 1; // index of the function we just loaded - 1
-                // KeraLua doesn't expose a MultiReturn constant; -1 is
-                // Lua's LUA_MULTRET, which keeps every result on the
-                // stack so multi-return expressions surface correctly.
+                int beforeCall = L.GetTop() - 1;
                 var callStatus = L.PCall(0, -1, 0);
                 if (callStatus != LuaStatus.OK)
                 {
@@ -752,8 +564,6 @@ namespace EmoTracker.Data.Debugging
                 if (results <= 0)
                     return new DapVariable { Name = "result", Value = "nil", Type = "Nil" };
 
-                // Surface only the first result. Multi-return could be
-                // shown as an indexed grouping later.
                 int firstIdx = beforeCall + 1;
                 return MakeVariableFromIndex(d, "result", firstIdx);
             }

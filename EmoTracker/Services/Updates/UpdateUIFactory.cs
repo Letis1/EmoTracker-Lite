@@ -8,10 +8,6 @@ using System.Collections.Generic;
 
 namespace EmoTracker.Services.Updates
 {
-    /// <summary>
-    /// Custom <see cref="UIFactory"/> that substitutes EmoTracker-styled windows for
-    /// the "Checking for updates", "Update available", and download-progress dialogs.
-    /// </summary>
     public class UpdateUIFactory : UIFactory
     {
         public UpdateUIFactory() : base(null) { }
@@ -51,10 +47,6 @@ namespace EmoTracker.Services.Updates
                 as Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)
             ?.MainWindow;
 
-        // NetSparkle calls UIFactory methods from a background thread. On Windows,
-        // Avalonia Window objects must be created on the UI thread or the Win32 backend
-        // throws. On macOS the AppKit backend is more lenient, which is why updates
-        // appeared to work there but not on Windows.
         private static T OnUIThread<T>(System.Func<T> func)
         {
             if (Dispatcher.UIThread.CheckAccess())

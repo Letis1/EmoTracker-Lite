@@ -8,28 +8,14 @@ using System.Windows.Input;
 
 namespace EmoTracker.UI
 {
-    /// <summary>
-    /// Interaction logic for TrackableItemControl.axaml
-    /// </summary>
     public partial class TrackableItemControl : UserControl
     {
-        /// <summary>
-        /// Returns opacity 0 when DataContext is null, 1 otherwise.
-        /// Hides the control visually while preserving layout space.
-        /// </summary>
         public static readonly IValueConverter NullToZeroOpacityConverter =
             new FuncValueConverter<object?, double>(value => value == null ? 0.0 : 1.0);
 
-        /// <summary>
-        /// Converts FastToolTips bool to tooltip show delay in milliseconds.
-        /// false (slow) → 5000ms, true (fast) → 400ms (Avalonia default).
-        /// </summary>
         public static readonly IValueConverter FastToolTipsToDelayConverter =
             new FuncValueConverter<bool, int>(fast => fast ? 400 : 5000);
 
-        /// <summary>
-        /// Converts a string to null when empty/whitespace, suppressing the tooltip.
-        /// </summary>
         public static readonly IValueConverter EmptyStringToNullConverter =
             new FuncValueConverter<string?, object?>(value => string.IsNullOrWhiteSpace(value) ? null : value);
 
@@ -46,10 +32,6 @@ namespace EmoTracker.UI
 
             InitializeComponent();
 
-            // Avalonia's Button fires its Click command for any pointer button, not just
-            // left.  Intercept right-clicks during the tunnel phase (before the inner
-            // Button sees PointerPressed) so the Button never enters its pressed state
-            // for right-clicks and therefore never fires OnLeftClickCommand for them.
             AddHandler(
                 Avalonia.Input.InputElement.PointerPressedEvent,
                 OnPreviewPointerPressed,
@@ -62,7 +44,6 @@ namespace EmoTracker.UI
                 e.Handled = true;
         }
 
-        // ---- IconWidth ----
         public static readonly StyledProperty<double> IconWidthProperty =
             AvaloniaProperty.Register<TrackableItemControl, double>(nameof(IconWidth), defaultValue: 32.0);
 
@@ -72,7 +53,6 @@ namespace EmoTracker.UI
             set => SetValue(IconWidthProperty, value);
         }
 
-        // ---- IconHeight ----
         public static readonly StyledProperty<double> IconHeightProperty =
             AvaloniaProperty.Register<TrackableItemControl, double>(nameof(IconHeight), defaultValue: 32.0);
 
@@ -82,7 +62,6 @@ namespace EmoTracker.UI
             set => SetValue(IconHeightProperty, value);
         }
 
-        // ---- DisplayPotentialIcon (attached, inherits) ----
         public static readonly AttachedProperty<bool> DisplayPotentialIconProperty =
             AvaloniaProperty.RegisterAttached<TrackableItemControl, AvaloniaObject, bool>(
                 "DisplayPotentialIcon", defaultValue: false, inherits: true);
@@ -93,7 +72,6 @@ namespace EmoTracker.UI
         public static void SetDisplayPotentialIcon(AvaloniaObject obj, bool value) =>
             obj.SetValue(DisplayPotentialIconProperty, value);
 
-        // ---- DisplayCapturableOnly (attached, inherits) ----
         public static readonly AttachedProperty<bool> DisplayCapturableOnlyProperty =
             AvaloniaProperty.RegisterAttached<TrackableItemControl, AvaloniaObject, bool>(
                 "DisplayCapturableOnly", defaultValue: false, inherits: true);
@@ -104,7 +82,6 @@ namespace EmoTracker.UI
         public static void SetDisplayCapturableOnly(AvaloniaObject obj, bool value) =>
             obj.SetValue(DisplayCapturableOnlyProperty, value);
 
-        // ---- BadgeFontSize (attached, inherits) ----
         public static readonly AttachedProperty<double> BadgeFontSizeProperty =
             AvaloniaProperty.RegisterAttached<TrackableItemControl, AvaloniaObject, double>(
                 "BadgeFontSize", defaultValue: 12.0, inherits: true);
@@ -115,7 +92,6 @@ namespace EmoTracker.UI
         public static void SetBadgeFontSize(AvaloniaObject obj, double value) =>
             obj.SetValue(BadgeFontSizeProperty, value);
 
-        // ---- ClickHandler (attached, inherits) ----
         public static readonly AttachedProperty<IClickHandler?> ClickHandlerProperty =
             AvaloniaProperty.RegisterAttached<TrackableItemControl, AvaloniaObject, IClickHandler?>(
                 "ClickHandler", defaultValue: null, inherits: true);
@@ -144,9 +120,6 @@ namespace EmoTracker.UI
                 CanExecuteChanged?.Invoke(this, EventArgs.Empty);
             }
 
-            // CanExecute always returns true so that IClickHandler (e.g. capture grid)
-            // can intercept clicks even on items with IgnoreUserInput=true.
-            // The IgnoreUserInput guard is in Execute, after the IClickHandler check.
             public bool CanExecute(object? parameter) => true;
 
             public void Execute(object? parameter)
@@ -186,9 +159,6 @@ namespace EmoTracker.UI
                 CanExecuteChanged?.Invoke(this, EventArgs.Empty);
             }
 
-            // CanExecute always returns true so that IClickHandler (e.g. capture grid)
-            // can intercept clicks even on items with IgnoreUserInput=true.
-            // The IgnoreUserInput guard is in Execute, after the IClickHandler check.
             public bool CanExecute(object? parameter) => true;
 
             public void Execute(object? parameter)

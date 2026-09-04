@@ -4,15 +4,8 @@ using EmoTracker.Data.Scripting;
 
 namespace EmoTracker.Data.Items
 {
-    /// <summary>
-    /// The item vocabulary a pack's JSON <c>type</c> field may name, plus the
-    /// reverse mapping that writes a type tag into a save reference.
-    /// </summary>
     public static class ItemTypeTags
     {
-        // A null factory means packs may not create the type, but it still
-        // needs a tag: LuaItem is built by ScriptManager, and its saved item
-        // references carry "lua".
         static readonly (string[] Tags, Type Type, Func<ItemBase> Factory)[] sEntries =
         {
             (new[] { "toggle" },             typeof(ToggleItem),             () => new ToggleItem()),
@@ -71,10 +64,6 @@ namespace EmoTracker.Data.Items
             }
         }
 
-        /// <summary>
-        /// Null for an unknown tag. Pack load skips the element rather than
-        /// failing the whole file.
-        /// </summary>
         public static ItemBase Create(string tag)
         {
             if (string.IsNullOrWhiteSpace(tag))
@@ -83,10 +72,6 @@ namespace EmoTracker.Data.Items
             return sFactoriesByTag.TryGetValue(tag.Trim(), out Func<ItemBase> factory) ? factory() : null;
         }
 
-        /// <summary>
-        /// Matches the exact type only. A subclass of a tagged type has no tag
-        /// of its own and cannot appear in a save reference.
-        /// </summary>
         public static string DefaultTagFor(Type type)
         {
             return type != null && sTagsByType.TryGetValue(type, out string[] tags) ? tags[0] : null;

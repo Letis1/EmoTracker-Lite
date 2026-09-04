@@ -21,28 +21,6 @@ using Location = EmoTracker.Data.Locations.Location;
 
 namespace EmoTracker.UI
 {
-    /// <summary>
-    /// Custom-drawn replacement for the inner per-location <c>ItemsControl</c> of
-    /// <see cref="LocationMapControl"/> (the XAML closure measured as ~27% of the
-    /// orientation/tab freeze).
-    ///
-    /// The old template realized, PER map location, a <c>Grid</c> + <c>Border</c> +
-    /// <c>Viewbox</c> + note <c>Border</c> + <c>TextBlock</c> + a nested
-    /// <c>ItemsControl</c> of badges, plus a NINE-source <c>MultiBinding</c> for
-    /// visibility. A 150-pin map produced ~1200 controls and ~2000 reflection
-    /// bindings, all destroyed and rebuilt on every orientation/tab change — the
-    /// dominant remaining source of node-churn (GC + compositor lock + weak-event
-    /// identity hashing) in the freeze.
-    ///
-    /// This control is ONE <see cref="Control"/> with no child controls. Its
-    /// DataContext is the <see cref="Map"/>; it draws every pin (accessibility-color
-    /// fill, border, note indicator) directly in <see cref="Render"/>, hit-tests by
-    /// arithmetic, and reuses the existing <see cref="MapLocationVisibilityConverter"/>
-    /// for the per-pin visibility decision. Interaction is delegated up to the owning
-    /// <see cref="LocationMapControl"/> (popups live there).
-    ///
-    /// NOTE (stage 1): on-map badge icons are not yet drawn here.
-    /// </summary>
     public class MapView : Control, ICustomHitTest
     {
         static readonly IBrush sBorderBrush = new SolidColorBrush(Color.FromRgb(0x21, 0x21, 0x21));
@@ -53,18 +31,12 @@ namespace EmoTracker.UI
 
         Map mMap;
 
-        // Per-location subscriptions. We observe the model directly and invalidate,
-        // instead of standing up the old 9-source MultiBinding per pin.
         readonly List<MapLocation> mLocations = new List<MapLocation>();
         readonly Dictionary<MapLocation, Location> mHookedLocations =
             new Dictionary<MapLocation, Location>();
 
-        // Cached pin geometry for hit-testing, rebuilt on each Render.
         readonly List<(MapLocation Loc, Rect Rect)> mHitRects = new List<(MapLocation, Rect)>();
 
-        // On-pin badge images resolve asynchronously, so we observe each one and
-        // redraw when its ResolvedImage arrives (mirrors the pin-icon subscription
-        // pattern; the old badge ItemsControl got this via {Binding Image.ResolvedImage}).
         readonly HashSet<EmoTracker.Data.Media.ImageReference> mBadgeImageSubs =
             new HashSet<EmoTracker.Data.Media.ImageReference>();
 
@@ -74,10 +46,6 @@ namespace EmoTracker.UI
             DoubleTapped += OnDoubleTappedPin;
         }
 
-        // Capture pointer events across the whole map area (not just over pins) so
-        // we receive moves both onto AND off a pin — needed to hide the hover badge
-        // popup when the pointer leaves a pin. A bare Control has no Background to
-        // make it hit-testable, so we opt in explicitly here.
         public bool HitTest(Point point) => new Rect(Bounds.Size).Contains(point);
 
         LocationMapControl Owner => this.GetVisualAncestors().OfType<LocationMapControl>().FirstOrDefault();
@@ -149,8 +117,6 @@ namespace EmoTracker.UI
             LayoutRebuildDiagnostics.NoteHookPass(mLocations.Count);
         }
 
-        // Subscribe to the ResolvedImage notification of every current badge image
-        // across all locations; drop subscriptions for images no longer present.
         void ResyncBadgeImageSubs()
         {
             var current = new HashSet<EmoTracker.Data.Media.ImageReference>();
@@ -196,7 +162,6 @@ namespace EmoTracker.UI
 
         void OnLocationModelChanged(object sender, PropertyChangedEventArgs e)
         {
-            // Re-point the Location subscription if a pin swapped its target.
             if (sender is MapLocation ml && mHookedLocations.TryGetValue(ml, out Location prev))
             {
                 Location now = ml.Location;
@@ -218,7 +183,7 @@ namespace EmoTracker.UI
                     ResyncBadgeImageSubs();
                 }
             }
-            InvalidateMeasure(); // X/Y/Size may have changed
+            InvalidateMeasure();
             InvalidateVisual();
         }
 
@@ -233,7 +198,6 @@ namespace EmoTracker.UI
 
         protected override Size MeasureOverride(Size availableSize)
         {
-            // Match the old Canvas, which was sized to the map image's pixel size.
             return MapImageSize();
         }
 
@@ -274,8 +238,6 @@ namespace EmoTracker.UI
                 IBrush fill = AccessibilityBrush(ml.Location?.AccessibilityLevel ?? AccessibilityLevel.None);
                 double bt = ml.BorderThickness;
                 var pen = bt > 0 ? BorderPen(bt) : null;
-                // Border is drawn centred on the inset edge so the stroke stays
-                // within the pin bounds (matching Avalonia's inside-bounds border).
                 var inner = bt > 0 ? rect.Deflate(bt / 2.0) : rect;
                 context.DrawRectangle(fill, pen, inner);
 
@@ -286,10 +248,6 @@ namespace EmoTracker.UI
             }
         }
 
-        // Captured-item icons drawn ON the blip. Mirrors the old badge ItemsControl:
-        // its host was offset from the pin centre by BadgeMargin (VAlign/HAlign Top/Left),
-        // each badge a BadgeSize-square image translated by the entry's (OffsetX, OffsetY).
-        // Hidden entirely when BadgeSize == 0 (old NonZeroToBool on the host).
         void DrawBadges(DrawingContext context, MapLocation ml)
         {
             double badgeSize = ml.BadgeSize;
@@ -297,7 +255,7 @@ namespace EmoTracker.UI
             var badges = ml.Location?.BadgeItems;
             if (badges == null) return;
 
-            var bm = ml.BadgeMargin; // EmoTracker.Data.Media.Thickness
+            var bm = ml.BadgeMargin;
             foreach (BadgeEntry be in badges)
             {
                 if (be?.Image?.ResolvedImage is IImage img)
@@ -311,8 +269,6 @@ namespace EmoTracker.UI
             }
         }
 
-        // Render allocations are per pin per frame, so pens and shaped text are
-        // cached by the only inputs that vary.
         static readonly Dictionary<double, IPen> sPenCache = new Dictionary<double, IPen>();
 
         static IPen BorderPen(double thickness)
@@ -329,7 +285,6 @@ namespace EmoTracker.UI
 
         static IBrush AccessibilityBrush(AccessibilityLevel level)
         {
-            // Reuse the converter's colour mapping but cache the parsed brush.
             if (sBrushCache.TryGetValue(level, out IBrush cached)) return cached;
             var brush = AccessibilityLevelToBrushConverter.Instance.Convert(
                 level, typeof(IBrush), null, CultureInfo.CurrentCulture) as IBrush
@@ -357,8 +312,6 @@ namespace EmoTracker.UI
         void DrawNoteIndicator(DrawingContext context, Rect pinRect, double nis)
         {
             if (nis <= 0) return;
-            // Centred on the pin's top-right corner (old Viewbox aligned top-right
-            // with a -nis/2 margin pulling it half-out over the corner).
             var box = new Rect(pinRect.Right - nis / 2.0, pinRect.Top - nis / 2.0, nis, nis);
             context.DrawRectangle(sNoteBackground, null, new RoundedRect(box, 2));
 
@@ -376,11 +329,8 @@ namespace EmoTracker.UI
             catch { return Brushes.White; }
         }
 
-        // -------- Interaction (delegated to the owning LocationMapControl) --------
-
         MapLocation HitLocation(Point p)
         {
-            // Iterate in reverse so the topmost-drawn pin wins on overlap.
             for (int i = mHitRects.Count - 1; i >= 0; i--)
                 if (mHitRects[i].Rect.Contains(p)) return mHitRects[i].Loc;
             return null;

@@ -11,15 +11,8 @@ using System.Globalization;
 
 namespace EmoTracker.UI
 {
-    /// <summary>
-    /// Interaction logic for NoteTakingIconPopup.axaml
-    /// </summary>
     public partial class NoteTakingIconPopup : UserControl
     {
-        /// <summary>
-        /// The foreground color used when the note site has no notes.
-        /// Defaults to WhiteSmoke for use in location headers; set to #717171 for the status bar.
-        /// </summary>
         public static readonly StyledProperty<string> EmptyForegroundProperty =
             AvaloniaProperty.Register<NoteTakingIconPopup, string>(nameof(EmptyForeground), "#F5F5F5");
 
@@ -29,10 +22,6 @@ namespace EmoTracker.UI
             set => SetValue(EmptyForegroundProperty, value);
         }
 
-        /// <summary>
-        /// Multi-value converter: [0] Empty (bool), [1] EmptyForeground (string).
-        /// Returns the empty-foreground brush when no notes exist, otherwise the active color.
-        /// </summary>
         public static readonly IMultiValueConverter EmptyToForegroundConverter =
             new FuncMultiValueConverter<object?, IBrush?>(values =>
             {
@@ -49,7 +38,6 @@ namespace EmoTracker.UI
             InitializeComponent();
         }
 
-        // Keep a public reference so external code can reach the Popup if needed.
         public Popup PopupInstance => NotesPopup;
 
         private void OpenNotesButton_Checked(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
@@ -64,8 +52,6 @@ namespace EmoTracker.UI
 
         private void NotesPopup_Closed(object? sender, EventArgs e)
         {
-            // When light-dismissed by an outside click, sync the toggle button state
-            // so the next click correctly reopens the popup.
             if (OpenNotesButton.IsChecked == true)
                 OpenNotesButton.IsChecked = false;
         }

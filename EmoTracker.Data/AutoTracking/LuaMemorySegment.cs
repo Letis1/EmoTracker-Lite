@@ -6,25 +6,8 @@ using System;
 
 namespace EmoTracker.Data.AutoTracking
 {
-    /// <summary>
-    /// A <see cref="MemorySegment"/> whose "fresh data available"
-    /// notification routes through a pack-supplied <see cref="LuaFunction"/>.
-    /// Created by <see cref="ScriptManager.AddMemoryWatch"/> on behalf of
-    /// pack init scripts that call <c>ScriptHost:AddMemoryWatch(...)</c>.
-    ///
-    /// <para>
-    /// The Lua callback is dispatched onto the UI thread (so pack code
-    /// can safely manipulate model objects) and wrapped in a
-    /// <see cref="LocationDatabase.SuspendRefreshScope"/> so a single
-    /// memory-segment update invalidates accessibility once at the end
-    /// rather than per-mutation.
-    /// </para>
-    /// </summary>
     public class LuaMemorySegment : MemorySegment
     {
-        // The Lua function the pack registered as this segment's update
-        // callback. Holds a reference into the owning state's Lua
-        // interpreter.
         LuaFunction mCallback;
 
         public LuaFunction Callback
@@ -46,21 +29,10 @@ namespace EmoTracker.Data.AutoTracking
             if (scripts == null) return;
             if (mCallback == null) return;
 
-            // Memory polling fires on a worker thread. The callback may
-            // mutate items / locations, both of which expect UI-thread
-            // affinity for INPC + accessibility-refresh dispatch. Marshal
-            // through the dispatcher and wrap in a SuspendRefreshScope so
-            // a single batch of mutations triggers one refresh.
             Dispatch.BeginInvoke(() =>
             {
                 try
                 {
-                    // Re-read mCallback at execution time. A pack reload
-                    // between the queue-time check above and now would have
-                    // torn down our Lua state and called Dispose() on this
-                    // segment (which nulls mCallback). Invoking SafeCall
-                    // with a LuaFunction whose underlying state is closed
-                    // hangs the UI thread inside NLua — issue #93.
                     var liveCallback = mCallback;
                     if (liveCallback == null) return;
                     if (!scripts.IsLuaLoaded) return;

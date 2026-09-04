@@ -11,13 +11,9 @@ namespace EmoTracker.Data.Items
 {
     public class CompositeToggleItem : ItemBase
     {
-        // Cross-item references represented by identity. Each ModelReference
-        // holds the target's DefinitionId and a per-instance cache slot;
-        // resolution flows through this holder's GetModelResolver().
         ModelReference<ToggleItem> mItemA;
         ModelReference<ToggleItem> mItemB;
 
-        // Definition data: parsed once at pack-load.
         CodeProvider mProvidedCodes = new CodeProvider();
         Dictionary<KeyValuePair<bool, bool>, ImageReference> mIcons = new Dictionary<KeyValuePair<bool, bool>, ImageReference>();
 
@@ -90,17 +86,10 @@ namespace EmoTracker.Data.Items
 
         protected override void ParseDataInternal(JObject data, IGamePackage package)
         {
-            //  CompositeToggle items are never capturable
             Capturable = false;
 
             mProvidedCodes.AddCodes(data.GetValue<string>("codes"));
 
-            // Resolve once via the legacy by-code lookup; the resolved instance's
-            // DefinitionId becomes the stable identity carried by the ModelReference.
-            // Pre-Phase-2.5 behavior on subsequent pack reloads (re-running
-            // ParseDataInternal) is preserved: the ref is updated to point at the
-            // newly-resolved item.
-            // OwnerState must be stamped before parse so cross-references resolve.
             var itemDb = (this.OwnerState as TrackerState)?.Items;
             mItemA.Set(itemDb?.FindProvidingItemForCode(data.GetValue<string>("item_left")) as ToggleItem);
             mItemB.Set(itemDb?.FindProvidingItemForCode(data.GetValue<string>("item_right")) as ToggleItem);
@@ -125,9 +114,6 @@ namespace EmoTracker.Data.Items
             UpdateImage();
         }
 
-        // Resolves the current targets and (re-)subscribes to their PropertyChanged
-        // events. Idempotent. We unsubscribe defensively first so repeat
-        // calls don't double-subscribe.
         void SubscribeSiblingChanges()
         {
             var itemA = mItemA.Target;
@@ -148,6 +134,5 @@ namespace EmoTracker.Data.Items
         {
             UpdateImage();
         }
-
     }
 }

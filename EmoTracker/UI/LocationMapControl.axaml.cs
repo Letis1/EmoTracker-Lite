@@ -19,12 +19,8 @@ using Location = EmoTracker.Data.Locations.Location;
 
 namespace EmoTracker.UI
 {
-    /// <summary>
-    /// Interaction logic for LocationMapControl.axaml
-    /// </summary>
     public partial class LocationMapControl : ObservableUserControl
     {
-        // Keyboard modifier tracking (replaces WPF Keyboard.Modifiers)
         private bool mShiftKeyDown = false;
 
         public LocationMapControl()
@@ -49,8 +45,6 @@ namespace EmoTracker.UI
                 w.OnGlobalPreviewKeyUp += MainWindow_OnGlobalPreviewKeyEvent;
             }
 
-            // The ItemsPanelTemplate may not have materialized yet at this point.
-            // Dispatch so the visual tree is fully built before we walk it.
             Avalonia.Threading.Dispatcher.UIThread.Post(UpdateMapOrientation,
                 Avalonia.Threading.DispatcherPriority.Loaded);
         }
@@ -65,7 +59,6 @@ namespace EmoTracker.UI
                 w.OnGlobalPreviewKeyUp -= MainWindow_OnGlobalPreviewKeyEvent;
             }
 
-            // Ensure the global dismiss handler is removed if the popup was still open
             LocationDetails.IsOpen = false;
             var topLevel = TopLevel.GetTopLevel(this);
             if (topLevel != null)
@@ -105,11 +98,6 @@ namespace EmoTracker.UI
             }
         }
 
-        /// <summary>
-        /// Imperatively sets the Orientation of the MapsPanel StackPanel inside the
-        /// ItemsPanelTemplate. Bindings from inside ItemsPanelTemplate to ancestor
-        /// controls don't reliably resolve in Avalonia, so we walk the visual tree instead.
-        /// </summary>
         private void UpdateMapOrientation()
         {
             var panel = MapsItemsControl.GetVisualDescendants()
@@ -133,8 +121,6 @@ namespace EmoTracker.UI
                 if (mDetailsTarget != null)
                 {
                     BadgeDetails.IsOpen = false;
-                    // Set DataContext imperatively — ElementName bindings don't work inside
-                    // Popup's OverlayLayer because it renders outside the normal visual tree.
                     LocationDetailsContent.DataContext = mDetailsLocation;
                     LocationDetails.PlacementTarget = mDetailsTarget;
                     LocationDetails.IsOpen = true;
@@ -148,12 +134,6 @@ namespace EmoTracker.UI
             set => SetProperty(ref mDetailsLocation, value);
         }
 
-        /// <summary>
-        /// When the location details popup opens, install a tunneling PointerPressed handler
-        /// on the top-level window so that clicks anywhere outside the popup will close it.
-        /// This replaces IsLightDismissEnabled (which creates an overlay that swallows the
-        /// second click of a double-click sequence).
-        /// </summary>
         private void LocationDetails_Opened(object? sender, EventArgs e)
         {
             var topLevel = TopLevel.GetTopLevel(this);
@@ -173,24 +153,11 @@ namespace EmoTracker.UI
             }
         }
 
-        /// <summary>
-        /// Tunneling handler on the top-level window. Closes the location details popup
-        /// when the pointer press lands outside the popup content. The press still reaches
-        /// the target control (map location, item, etc.) because we don't mark it handled.
-        /// </summary>
         private void TopLevel_PointerPressedTunnel(object? sender, PointerPressedEventArgs e)
         {
             if (!LocationDetails.IsOpen)
                 return;
 
-            // Check whether the press landed inside the location details popup or any
-            // child popup (e.g. the capture grid). Popup content renders on an overlay
-            // layer whose visual tree is disconnected from the main window tree. Walking
-            // up from e.Source will reach LocationDetailsContent if the click is inside
-            // the location details popup itself. For child popups (capture grid), the
-            // walk terminates at the overlay host without reaching LocationDetailsContent
-            // or the TopLevel — so we treat any click whose visual root is NOT the
-            // TopLevel as "inside a popup" and leave it alone.
             var source = e.Source as Visual;
             var topLevel = sender as Visual;
             bool insidePopupOrOverlay = false;
@@ -207,11 +174,6 @@ namespace EmoTracker.UI
                 source = source.GetVisualParent();
             }
 
-            // If the walk ended without finding LocationDetailsContent, check whether
-            // we're inside a popup overlay. Popup overlays have a visual root that is
-            // NOT the TopLevel window — it's an OverlayPopupHost or PopupRoot. If the
-            // root IS the TopLevel, the click landed on the main window content and we
-            // should dismiss.
             if (!insidePopupOrOverlay && root != null && root != topLevel)
                 insidePopupOrOverlay = true;
 
@@ -270,7 +232,6 @@ namespace EmoTracker.UI
                 {
                     if (s.CapturedItem != null && items.Add(s.CapturedItem))
                     {
-                        // already added via Add
                     }
                 }
 
@@ -306,11 +267,6 @@ namespace EmoTracker.UI
 
         public bool UseVerticalOrientation => Bounds.Height > Bounds.Width;
 
-        /// <summary>
-        /// Resolves the effective map orientation for the inner StackPanel.
-        /// WPF used DataTriggers to switch ItemsPanel; in Avalonia we compute
-        /// the orientation and bind the StackPanel's Orientation directly.
-        /// </summary>
         public Avalonia.Layout.Orientation EffectiveMapOrientation
         {
             get
@@ -335,7 +291,6 @@ namespace EmoTracker.UI
         {
             get
             {
-                // Track shift state via KeyDown/KeyUp handlers attached to MainWindow
                 return mShiftKeyDown && IsPointerOver;
             }
         }
@@ -377,11 +332,6 @@ namespace EmoTracker.UI
 
         protected override void OnPointerPressed(PointerPressedEventArgs e)
         {
-            // The popup is closed by TopLevel_PointerPressedTunnel (a tunneling handler on the
-            // top-level window) so that clicks on controls outside this map control also dismiss
-            // the popup. The tunnel handler fires before this override, so the popup is already
-            // closed by the time we get here. If a map location was clicked, we reopen it below.
-
             var props = e.GetCurrentPoint(this).Properties;
 
             if (props.IsLeftButtonPressed)
@@ -392,9 +342,6 @@ namespace EmoTracker.UI
                     MapLocation? data = element.DataContext as MapLocation;
                     if (data != null)
                     {
-                        // Open the details popup on every press.
-                        // Double-click is handled separately by LocationMapControl_DoubleTapped,
-                        // which fires on PointerReleased and doesn't rely on ClickCount.
                         DetailsLocation = data.Location;
                         DetailsTarget = element;
                         e.Handled = true;
@@ -422,13 +369,6 @@ namespace EmoTracker.UI
             base.OnPointerPressed(e);
         }
 
-        // -------- MapView delegation ----------------------------------------
-        // The custom-drawn MapView has no per-pin controls, so it hit-tests pins
-        // by arithmetic and calls these methods on the owning map control. The
-        // popups (which live here, with private x:Name fields) are anchored to the
-        // MapView via PlacementRect = the pin's rect in MapView coordinates.
-
-        /// <summary>Open the location-details popup for a pin hit-tested by MapView.</summary>
         public void OpenDetailsFor(MapLocation ml, Control mapView, Rect pinRect)
         {
             if (ml?.Location == null) return;
@@ -441,7 +381,6 @@ namespace EmoTracker.UI
             LocationDetails.IsOpen = true;
         }
 
-        /// <summary>Show the hover-badge popup for a pin, or hide it when none qualify.</summary>
         public void ShowBadgesFor(MapLocation ml, Control mapView, Rect pinRect)
         {
             if (ml?.Location == null) { HideBadges(); return; }
@@ -470,7 +409,6 @@ namespace EmoTracker.UI
             BadgeDetails.IsOpen = false;
         }
 
-        /// <summary>Right-click clear, mirroring the old per-pin handler.</summary>
         public void ClearLocationRequested(MapLocation ml)
         {
             if (ml?.Location == null || mShiftKeyDown) return;
@@ -478,7 +416,6 @@ namespace EmoTracker.UI
             ml.Location.ModifiedByUser = true;
         }
 
-        /// <summary>Double-tap pin, mirroring the old per-pin handler.</summary>
         public void PinLocationRequested(MapLocation ml)
         {
             if (ml?.Location == null) return;
@@ -488,8 +425,6 @@ namespace EmoTracker.UI
 
         private void LocationMapControl_DoubleTapped(object? sender, TappedEventArgs e)
         {
-            // DoubleTapped fires on PointerReleased and is not affected by PointerPressed.Handled,
-            // making it more reliable than ClickCount for detecting double-clicks.
             var element = e.Source as Control;
             MapLocation? data = element?.DataContext as MapLocation;
             if (data?.Location != null)

@@ -21,14 +21,6 @@ namespace EmoTracker.UI
             NDIHost.NdiName = "EmoTracker Broadcast";
             Title = "EmoTracker: Broadcast View";
 
-            // When background NDI is enabled, the hidden HiddenBroadcastWindow
-            // handles NDI broadcasting on all platforms, so the visible container
-            // must stay dormant to avoid advertising a duplicate source.  With the
-            // setting off, the visible container owns the NDI stream (legacy
-            // "NDI only while broadcast view is open" behaviour).
-            //
-            // NdiEnabled is read once in NdiSendContainer.OnAttachedToVisualTree,
-            // so we set it BEFORE the window attaches to the visual tree.
             NDIHost.NdiEnabled = !ApplicationSettings.Instance.EnableBackgroundNdi;
 
             if (NDIHost.NdiEnabled)
@@ -76,10 +68,6 @@ namespace EmoTracker.UI
 
         private void UpdateNDIExtensionStatus()
         {
-            // When the hidden window is managing NDI, the visible container is
-            // dormant (IsSendPaused stays at its default), and the hidden window
-            // drives extension.Active.  Skip writes from this path in that case
-            // so the two don't fight over the Active state.
             if (!NDIHost.NdiEnabled)
                 return;
 

@@ -8,11 +8,6 @@ using System.Threading.Tasks;
 
 namespace EmoTracker.Services.Updates
 {
-    /// <summary>
-    /// A <see cref="SparkleUpdater"/> subclass that overrides
-    /// <see cref="RunDownloadedInstaller"/> to use the cross-platform
-    /// zip/tar extraction and swap-script strategy.
-    /// </summary>
     internal class EmoTrackerSparkleUpdater : SparkleUpdater
     {
         public EmoTrackerSparkleUpdater(string appcastUrl, Ed25519Checker signatureVerifier)
@@ -26,13 +21,6 @@ namespace EmoTracker.Services.Updates
         }
     }
 
-    /// <summary>
-    /// Owns and configures the <see cref="SparkleUpdater"/> instance and exposes a
-    /// simple API for the rest of the app to trigger update checks.
-    ///
-    /// The appcast URL is a placeholder — <see cref="GitHubAppCastDataDownloader"/>
-    /// ignores it and talks directly to the GitHub Releases API.
-    /// </summary>
     public class UpdateService : IDisposable
     {
         private const string RepoOwner  = "EmoTracker-Community";
@@ -46,8 +34,6 @@ namespace EmoTracker.Services.Updates
 
         private UpdateService()
         {
-            // Signature verification is disabled initially (Unsafe mode).
-            // Enable once Ed25519 keys are configured in the release workflow.
             var signatureVerifier = new Ed25519Checker(SecurityMode.Unsafe, null);
 
             var uiFactory = new UpdateUIFactory();
@@ -73,13 +59,6 @@ namespace EmoTracker.Services.Updates
                 Log.Warning("[Update] Download error for {Item}: {Err}", item?.DownloadLink, ex?.Message);
         }
 
-        // ── Public API ─────────────────────────────────────────────────────────
-
-        /// <summary>
-        /// Runs a silent background update check on startup.  Shows the update
-        /// dialog only if a new version is found and the user has not previously
-        /// skipped it.
-        /// </summary>
         public void StartBackgroundCheck()
         {
             if (!ApplicationSettings.Instance.EnableAutoUpdateCheck)
@@ -93,11 +72,6 @@ namespace EmoTracker.Services.Updates
                 checkFrequency: TimeSpan.FromHours(24));
         }
 
-        /// <summary>
-        /// Performs an immediate check and shows the update window regardless of
-        /// whether the user has previously skipped the version.  For use from
-        /// the "Check for Updates" menu item.
-        /// </summary>
         public async Task CheckAndShowUpdateWindowAsync()
         {
             Log.Information("[Update] Manual update check triggered.");

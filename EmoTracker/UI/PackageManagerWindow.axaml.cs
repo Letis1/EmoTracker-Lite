@@ -13,10 +13,6 @@ namespace EmoTracker.UI
 {
     public partial class PackageManagerWindow : Window, INotifyPropertyChanged
     {
-        // ---------------------------------------------------------------
-        // Static converters for DataTemplate bindings
-        // ---------------------------------------------------------------
-
         public static readonly IValueConverter CountGreaterThanZeroConverter =
             new FuncValueConverter<int, bool>(count => count > 0);
 
@@ -42,10 +38,6 @@ namespace EmoTracker.UI
                 _                                                       => Brushes.WhiteSmoke,
             });
 
-        /// <summary>
-        /// Returns the button label for the primary (non-shift) action.
-        /// Shift-held "Reinstall" / "Uninstall" swaps are handled via key events in code-behind.
-        /// </summary>
         public static readonly IValueConverter PackageStatusToButtonTextConverter =
             new FuncValueConverter<PackageRepositoryEntry.PackageStatus, string>(status => status switch
             {
@@ -59,19 +51,12 @@ namespace EmoTracker.UI
             new FuncValueConverter<PackageRepositoryEntry.PackageStatus, bool>(
                 status => status != PackageRepositoryEntry.PackageStatus.Development);
 
-        /// <summary>
-        /// Returns the ICommand to bind for the action button's primary (non-shift) action.
-        /// </summary>
         public static readonly IValueConverter PackageStatusToCommandConverter =
             new FuncValueConverter<PackageRepositoryEntry.PackageStatus, ICommand>(status => status switch
             {
                 PackageRepositoryEntry.PackageStatus.Installed => ApplicationModel.Instance.UninstallPackageCommand,
                 _                                              => ApplicationModel.Instance.InstallPackageCommand,
             });
-
-        // ---------------------------------------------------------------
-        // IsShiftHeld property — triggers re-evaluation of button content
-        // ---------------------------------------------------------------
 
         public new event PropertyChangedEventHandler PropertyChanged;
 
@@ -89,21 +74,12 @@ namespace EmoTracker.UI
             }
         }
 
-        // ---------------------------------------------------------------
-        // Search delay timer (replaces WPF Binding Delay=500)
-        // ---------------------------------------------------------------
-
         private readonly DispatcherTimer _searchDelayTimer;
-
-        // ---------------------------------------------------------------
-        // Constructor / lifecycle
-        // ---------------------------------------------------------------
 
         public PackageManagerWindow()
         {
             InitializeComponent();
 
-            // Set up debounced search (500ms delay like WPF's Binding Delay=500)
             _searchDelayTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
             _searchDelayTimer.Tick += (_, _) =>
             {
@@ -136,11 +112,9 @@ namespace EmoTracker.UI
                 }
             }
 
-            // Watch ApplicationModel filter changes to highlight sidebar buttons
             ApplicationModel.Instance.PropertyChanged += ApplicationModel_PropertyChanged;
             UpdateFilterButtonClasses();
 
-            // Watch PackageManager for empty-repository state
             PackageManager.Instance.PropertyChanged += PackageManager_PropertyChanged;
             UpdateNoRepositoriesVisibility();
         }
@@ -186,10 +160,6 @@ namespace EmoTracker.UI
             if (this.FindControl<TextBlock>("NoRepositoriesText") is TextBlock tb)
                 tb.IsVisible = PackageManager.Instance.Repositories?.Count() == 0;
         }
-
-        // ---------------------------------------------------------------
-        // Shift-key tracking
-        // ---------------------------------------------------------------
 
         protected override void OnPointerMoved(PointerEventArgs e)
         {

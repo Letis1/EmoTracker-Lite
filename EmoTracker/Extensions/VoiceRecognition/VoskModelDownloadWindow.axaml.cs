@@ -55,7 +55,6 @@ namespace EmoTracker.Extensions.VoiceRecognition
 
             try
             {
-                // Download
                 using var client = new HttpClient();
                 client.Timeout = Timeout.InfiniteTimeSpan;
 
@@ -64,7 +63,6 @@ namespace EmoTracker.Extensions.VoiceRecognition
 
                 long? totalBytes = response.Content.Headers.ContentLength;
 
-                // Nested block ensures fileStream is fully closed before ZipFile reads the same path
                 using (var httpStream = await response.Content.ReadAsStreamAsync(token))
                 using (var fileStream = File.Create(zipPath))
                 {
@@ -89,9 +87,8 @@ namespace EmoTracker.Extensions.VoiceRecognition
                             });
                         }
                     }
-                } // fileStream disposed and flushed here before extraction
+                }
 
-                // Extract
                 Dispatcher.UIThread.Post(() =>
                 {
                     StatusText.Text = "Installing speech model…";
@@ -104,7 +101,6 @@ namespace EmoTracker.Extensions.VoiceRecognition
                     if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
                     ZipFile.ExtractToDirectory(zipPath, tempDir);
 
-                    // The zip contains one top-level model directory; move it to vosk-model
                     string extractedModel = Directory.GetDirectories(tempDir).First();
                     if (Directory.Exists(targetPath)) Directory.Delete(targetPath, recursive: true);
                     Directory.Move(extractedModel, targetPath);

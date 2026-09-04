@@ -239,9 +239,6 @@ namespace EmoTracker.Data.Packages
             path = NormalizePath(path);
 
             Stream s = null;
-            // Cast through the concrete Variant type only for the
-            // BasePath / OverridePath getters (those aren't on the
-            // IGamePackageVariant interface).
             var concreteVariant = variant as Variant;
 
             if (!ignoreOverrides && !ignoreVariants && s == null && concreteVariant != null)
@@ -259,16 +256,6 @@ namespace EmoTracker.Data.Packages
             return s;
         }
 
-        /// <summary>
-        /// Whether <paramref name="path"/> resolves, checked against the same
-        /// candidates <see cref="Open"/> tries. Deliberately does not open the
-        /// file: a zip entry has to be decompressed whole to be read, and pack
-        /// load asks this of every image it references.
-        /// </summary>
-        /// <summary>
-        /// Opens at most <paramref name="maxBytes"/> from the start of the
-        /// file, checked against the same candidates <see cref="Open"/> tries.
-        /// </summary>
         public Stream OpenPrefix(string path, IGamePackageVariant variant, int maxBytes)
         {
             if (string.IsNullOrWhiteSpace(path))
@@ -294,6 +281,8 @@ namespace EmoTracker.Data.Packages
             return s;
         }
 
+        // Does not open the file: a zip entry has to be decompressed whole to
+        // be read, and pack load asks this of every image it references.
         public bool Exists(string path, IGamePackageVariant variant = null, bool ignoreVariants = false, bool ignoreOverrides = false)
         {
             if (string.IsNullOrWhiteSpace(path))

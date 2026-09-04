@@ -233,7 +233,6 @@ namespace EmoTracker.Data.Packages
 
                     if (g.Key.Equals(name, StringComparison.OrdinalIgnoreCase))
                         return g;
-
                 }
             }
 
@@ -475,7 +474,6 @@ namespace EmoTracker.Data.Packages
 
                                         if (bShouldRestrictAllMemoryAccess)
                                         {
-                                            //  When we fail to parse this block, restrict all memory access
                                             game.MemoryRangeBlacklist.Add(new Game.MemoryRange()
                                             {
                                                 Begin = 0x0000000000000000,

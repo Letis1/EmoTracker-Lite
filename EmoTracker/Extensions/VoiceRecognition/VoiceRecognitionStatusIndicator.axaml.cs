@@ -46,8 +46,8 @@ namespace EmoTracker.Extensions.VoiceRecognition
 
             if (_extension != null && !_extension.AudioLibrariesAvailable)
             {
-                icon.Text = "\uf131"; // mic-slash
-                icon.Foreground = SolidColorBrush.Parse("#E53935"); // red
+                icon.Text = "\uf131";
+                icon.Foreground = SolidColorBrush.Parse("#E53935");
                 if (grid != null)
                     Avalonia.Controls.ToolTip.SetTip(grid, "Voice Recognition: required audio libraries are not available");
                 return;
@@ -58,12 +58,12 @@ namespace EmoTracker.Extensions.VoiceRecognition
 
             if (_extension == null || !_extension.Active)
             {
-                icon.Text = "\uf131"; // mic-slash
+                icon.Text = "\uf131";
                 icon.Foreground = SolidColorBrush.Parse("#717171");
                 return;
             }
 
-            icon.Text = "\uf130"; // mic
+            icon.Text = "\uf130";
             icon.Foreground = _extension.Listening
                 ? SolidColorBrush.Parse(ApplicationColors.Instance.Status_Generic_Active)
                 : SolidColorBrush.Parse("WhiteSmoke");

@@ -21,8 +21,6 @@ namespace EmoTracker.UI.Media.Resolvers
             if (concreteRef.Layers.Count == 0)
                 return null;
 
-            // Composite all layers in SKBitmap space — one PNG conversion at the end
-            // instead of N round-trips through PNG encode→decode per layer.
             SKBitmap composite = null;
             foreach (ImageReference layerRef in concreteRef.Layers)
             {
@@ -42,8 +40,6 @@ namespace EmoTracker.UI.Media.Resolvers
                 {
                     var prev = composite;
                     composite = Utility.IconUtility.ApplyOverlaySK(composite, layerSK);
-                    // ApplyOverlaySK disposes overlay (layerSK) and may return a new
-                    // bitmap; dispose the old composite if it changed.
                     if (composite != prev)
                         prev.Dispose();
                 }

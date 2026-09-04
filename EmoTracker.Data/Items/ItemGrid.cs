@@ -12,14 +12,6 @@ namespace EmoTracker.Data.Items
     {
     };
 
-    /// <summary>
-    /// <see cref="ItemGrid"/> stores its cell data as
-    /// <see cref="ModelReference{T}"/>s into the holder layout's owning
-    /// state, resolved through its <c>IModelResolver</c> like every other
-    /// cross-reference in the data model. Each cell's
-    /// <c>ModelReference&lt;ITrackableItem&gt;</c> is bound to the
-    /// wrapping <see cref="Layout.ItemGrid"/>.
-    /// </summary>
     public class ItemGrid : ObservableObject
     {
         readonly ObservableCollection<ItemList> mRows = new ObservableCollection<ItemList>();
@@ -27,7 +19,6 @@ namespace EmoTracker.Data.Items
 
         public IEnumerable<ItemList> Rows => mRows;
 
-        // Snapshot of the parsed item codes per row.
         readonly List<List<string>> mRowCodes = new List<List<string>>();
         internal IReadOnlyList<IReadOnlyList<string>> RowCodes => mRowCodes;
 
@@ -73,14 +64,6 @@ namespace EmoTracker.Data.Items
             mRowCodes.Clear();
         }
 
-        /// <summary>
-        /// Parse + populate the grid against <paramref name="holder"/>.
-        /// Codes are resolved through <paramref name="holder"/>'s owning
-        /// state (or the ambient SessionContext if the holder isn't yet
-        /// stamped at parse time). Each cell's resolved item is wrapped in
-        /// a <see cref="ModelReference{T}"/> bound to <paramref name="holder"/>
-        /// so subsequent reads route through the holder's resolver.
-        /// </summary>
         public void Load(JObject data, ModelTypeBase holder)
         {
             ItemMargin = data.GetValue<string>("item_margin", "5");
@@ -123,10 +106,6 @@ namespace EmoTracker.Data.Items
             }
         }
 
-        /// <summary>
-        /// Re-evaluate every cell's ModelReference.Target and refresh the
-        /// visible <see cref="Rows"/>.
-        /// </summary>
         public void ResolveTargets()
         {
             mRows.Clear();

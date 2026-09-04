@@ -9,7 +9,6 @@ namespace EmoTracker.Data.Items
 {
     public class StaticItem : ItemBase
     {
-        // Definition data: parsed once at pack-load.
         CodeProvider mCodeProvider = new CodeProvider();
 
         public StaticItem()
@@ -56,6 +55,5 @@ namespace EmoTracker.Data.Items
             mCodeProvider.AddCodes(data.GetValue<string>("codes"));
             Capturable = data.GetValue<bool>("capturable", false);
         }
-
     }
 }

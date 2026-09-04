@@ -10,21 +10,14 @@ namespace EmoTracker.Data.Items
 {
     public class SectionChestsProxyItem : ItemBase
     {
-        // Definition data: parsed once at pack-load.
         CodeProvider mCodeProvider = new CodeProvider();
 
-        // Cross-reference (Phase 3 retrofit, deferred from Phase 2.5 because
-        // Section gained DefinitionId via ModelTypeBase only here in Phase 3).
-        // Target resolves through this item's GetModelResolver().
         ModelReference<Section> mSectionRef;
-        // Tracks the previous resolved target for clean PropertyChanged unwiring.
         Section mSubscribedSection;
 
         public SectionChestsProxyItem()
         {
             mSectionRef = new ModelReference<Section>(this);
-            // AlwaysAllowClearing lives on the per-state SessionSettings;
-            // we subscribe once OwnerState is set.
         }
 
         Sessions.SessionSettings mSubscribedSettings;
@@ -97,7 +90,6 @@ namespace EmoTracker.Data.Items
                 var s = Section;
                 if (s != null && s.Visible)
                 {
-                    // Phase 7.3: per-state AlwaysAllowClearing.
                     bool alwaysAllow = (this.OwnerState as Sessions.TrackerState)?.Settings?.AlwaysAllowClearing
                                        ?? ApplicationSettings.Instance.AlwaysAllowClearing;
                     if (alwaysAllow || s.AccessibilityLevel != AccessibilityLevel.None)
@@ -163,12 +155,9 @@ namespace EmoTracker.Data.Items
         protected override void ParseDataInternal(JObject data, IGamePackage package)
         {
             mCodeProvider.AddCodes(data.GetValue<string>("codes"));
-            // Resolve through the owning state so the ref points at this
-            // state's Section. OwnerState must be set before parse.
             var ownerState = this.OwnerState as Sessions.TrackerState;
             Section = ownerState?.FindObjectForCode(data.GetValue<string>("section")) as Section;
             RewireSettingsSubscription();
         }
-
     }
 }

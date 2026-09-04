@@ -32,8 +32,6 @@ namespace EmoTracker.Data.Locations
             OwnerState = state;
         }
 
-        // -------- KVMutable scalar properties ---------------------------------
-
         private double _x;
         public double X
         {
@@ -68,8 +66,6 @@ namespace EmoTracker.Data.Locations
             get => _enableBadgeHitTest;
             set => SetProperty(ref _enableBadgeHitTest, value);
         }
-
-        // -------- Hand-written cascading setters ------------------------------
 
         private double _size;
         public double Size
@@ -168,8 +164,6 @@ namespace EmoTracker.Data.Locations
             }
         }
 
-        // -------- Read-only computed/cached values -----------------------------
-
         public Thickness Margin
         {
             get { return mItemMargin; }
@@ -189,8 +183,6 @@ namespace EmoTracker.Data.Locations
         {
             get { return mNoteIndicatorMargin; }
         }
-
-        // -------- Definition-data (rule-set) accessors -----------------------
 
         public AccessibilityRuleSet RestrictVisibilityRules
         {
@@ -241,8 +233,6 @@ namespace EmoTracker.Data.Locations
                 return false;
             }
         }
-
-        // -------- Location cross-reference -------------------------------------
 
         public Location Location
         {
@@ -306,8 +296,6 @@ namespace EmoTracker.Data.Locations
             }
         }
 
-        // -------- Margin recomputation ---------------------------------------
-
         private void UpdateBadgeMargin()
         {
             double half = BadgeSize / 2.0;
@@ -324,7 +312,7 @@ namespace EmoTracker.Data.Locations
                 case EmoTracker.Data.Layout.ContentAlignment.BottomLeft: left = -sHalf - half; top =  sHalf - half; break;
                 case EmoTracker.Data.Layout.ContentAlignment.Bottom:     left = -half;         top =  sHalf - half; break;
                 case EmoTracker.Data.Layout.ContentAlignment.BottomRight:left =  sHalf - half; top =  sHalf - half; break;
-                default: /* Center */                                    left = -half;         top = -half;         break;
+                default: left = -half;         top = -half;         break;
             }
 
             mBadgeMargin = new Thickness(left + BadgeOffsetX, top + BadgeOffsetY, 0, 0);

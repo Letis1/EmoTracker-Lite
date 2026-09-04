@@ -6,11 +6,6 @@ using System.Threading.Tasks;
 
 namespace EmoTracker.Core
 {
-    /// <summary>
-    /// Instructs ObservableObject to propagate change notifications for this property
-    /// to the specified dependent property. This is useful when implementing purely
-    /// computed properties on an ObservableObject.
-    /// </summary>
     [AttributeUsage(AttributeTargets.Property, AllowMultiple = true)]
     public class DependentPropertyAttribute : Attribute
     {

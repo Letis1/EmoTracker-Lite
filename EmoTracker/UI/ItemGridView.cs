@@ -15,46 +15,13 @@ using Thickness = Avalonia.Thickness;
 
 namespace EmoTracker.UI
 {
-    /// <summary>
-    /// Custom-drawn replacement for <see cref="ItemGridControl"/>.
-    ///
-    /// The old control realized one <c>TrackableItemControl</c> (~8 framework
-    /// controls + ~10 reflection bindings) per cell, nested under two levels of
-    /// non-virtualizing <c>ItemsControl</c>. A single dense grid produced
-    /// hundreds of nodes; a tracker with ~500 cells produced thousands, which is
-    /// the dominant source of the build/teardown freeze (GC + lock contention +
-    /// compositor-visual registration measured at the leaf of the freeze stacks).
-    ///
-    /// This control is ONE <see cref="Control"/> with no child controls: it draws
-    /// every cell's icon + badge directly in <see cref="Render"/> and hit-tests
-    /// clicks by arithmetic. An N-cell grid is 1 node, not ~8N. It binds nothing —
-    /// it observes the model's <see cref="INotifyPropertyChanged"/> and invalidates.
-    ///
-    /// DataContext is the <see cref="ItemGrid"/> model (set by the layout's
-    /// <c>itemgrid</c> DataTemplate, same as the old control).
-    ///
-    /// Layout note: rows are centred within the control's ARRANGED width (matching
-    /// the old per-row <c>HorizontalAlignment=Center</c> inside a stretched
-    /// ItemsControl), so cell geometry depends on <see cref="Visual.Bounds"/> and
-    /// is computed on the fly in <see cref="Render"/>/<see cref="HitTest"/> rather
-    /// than baked at measure time.
-    /// </summary>
     public class ItemGridView : Control, ICustomHitTest
     {
         ItemGrid mGrid;
 
-        // The icon we're currently subscribed to PER item. An item swaps its
-        // Icon reference when its state advances, and the new icon resolves its
-        // image asynchronously — so we must re-point the subscription on swap or
-        // the freshly-advanced cell never gets the "image ready" notification and
-        // draws blank until the next unrelated redraw. (The old control got this
-        // for free via {Binding Icon.ResolvedImage}'s two-level observation.)
         readonly Dictionary<ITrackableItem, ImageReference> mItemIcons =
             new Dictionary<ITrackableItem, ImageReference>();
 
-        // Row geometry, rebuilt on measure. X positions are RELATIVE to the row's
-        // left edge; the per-row horizontal centring offset is applied later
-        // against the arranged width.
         readonly List<Row> mRows = new List<Row>();
         double mContentWidth;
         Thickness mOuter;
@@ -62,15 +29,15 @@ namespace EmoTracker.UI
         sealed class Row
         {
             public double Top;
-            public double Width;          // total row width incl. spacing
+            public double Width;
             public readonly List<Cell> Cells = new List<Cell>();
         }
 
         struct Cell
         {
             public ITrackableItem Item;
-            public double RelX;           // icon left, relative to row left edge
-            public double Top;            // icon top (absolute)
+            public double RelX;
+            public double Top;
             public double W, H;
         }
 
@@ -132,8 +99,6 @@ namespace EmoTracker.UI
 
         void OnItemPropertyChanged(object sender, PropertyChangedEventArgs e)
         {
-            // Re-point our icon subscription if the item swapped its Icon
-            // reference (state advance), then redraw.
             if (sender is ITrackableItem item && mItemIcons.TryGetValue(item, out ImageReference prev))
             {
                 ImageReference now = item.Icon;
@@ -194,9 +159,6 @@ namespace EmoTracker.UI
             return new Size(mOuter.Left + mContentWidth + mOuter.Right, y + mOuter.Bottom);
         }
 
-        // Per-row left offset: centre the row within the content band of the
-        // arranged width (matching the old centred ItemsControl). Falls back to
-        // content width before the first arrange.
         double RowOffset(Row r)
         {
             double avail = Bounds.Width > 0 ? Bounds.Width : (mOuter.Left + mContentWidth + mOuter.Right);
@@ -209,10 +171,6 @@ namespace EmoTracker.UI
             base.Render(context);
             if (mRows.Count == 0) return;
 
-            // Default interpolation (matching the old Image-based control, which
-            // did not set BitmapInterpolationMode). A first cut forced
-            // NearestNeighbour off a stale WPF comment, which made icons look
-            // pixelated vs. the interpolated original.
             double badgeFont = mGrid?.BadgeFontSize ?? 12;
             foreach (Row r in mRows)
             {
@@ -229,9 +187,6 @@ namespace EmoTracker.UI
             }
         }
 
-        // Render runs on every frame, so nothing here may allocate per cell.
-        // FormattedText in particular shapes the text on construction, which is
-        // far too expensive to redo for a badge whose value has not changed.
         static readonly Typeface sBadgeTypeface =
             new Typeface("Arial", FontStyle.Normal, FontWeight.Bold);
         static readonly IBrush sBadgeBackground =
@@ -247,8 +202,6 @@ namespace EmoTracker.UI
             var ft = new FormattedText(
                 text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
                 sBadgeTypeface, fontSize, Brushes.White);
-            // Badge values are a small set (counts, short labels). The cap only
-            // guards against a pack generating unbounded distinct strings.
             if (sBadgeTextCache.Count < 512)
                 sBadgeTextCache[key] = ft;
             return ft;
@@ -277,9 +230,6 @@ namespace EmoTracker.UI
             return null;
         }
 
-        // ICustomHitTest: ensures the control receives pointer input over its
-        // cells in every visual-tree context (including Popup overlay roots),
-        // which a bare Control without a Background otherwise may not.
         public bool HitTest(Point point) => HitItem(point) != null;
 
         protected override void OnPointerReleased(PointerReleasedEventArgs e)
@@ -293,12 +243,6 @@ namespace EmoTracker.UI
             else if (e.InitialPressMouseButton == MouseButton.Right) { Invoke(hit, left: false); e.Handled = true; }
         }
 
-        // Mirrors TrackableItemControl's Left/RightClickCommand.Execute so the
-        // custom-drawn grid keeps the behaviour the old per-cell control gave for
-        // free: capture-grid IClickHandler interception (checked BEFORE the
-        // IgnoreUserInput guard, so capture mode can intercept read-only items)
-        // and location-refresh batching. Calling item.OnLeftClick() raw (as a
-        // first cut did) silently dropped capture interception.
         void Invoke(ITrackableItem item, bool left)
         {
             var ownerState = (item as EmoTracker.Core.DataModel.ModelTypeBase)?.OwnerState

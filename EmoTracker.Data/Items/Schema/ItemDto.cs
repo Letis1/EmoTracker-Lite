@@ -14,8 +14,6 @@ public sealed record ItemStageDto
     public bool? InheritCodes { get; init; }
 }
 
-// Immutable, behavior-free deserialization target. Absent fields stay null:
-// applying defaults is the mapper's job, not the DTO's.
 public abstract record ItemDto
 {
     public const string TypeProperty = "type";

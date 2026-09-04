@@ -2,9 +2,6 @@
 
 namespace EmoTracker.Data.Media
 {
-    /// <summary>
-    /// Used to represent a margin or padding around a rectangle
-    /// </summary>
     public struct Thickness : IEquatable<Thickness>
     {
         public Thickness(double uniformLength)

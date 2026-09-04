@@ -81,8 +81,6 @@ namespace EmoTracker.Data.Locations
             get { return mOwnerRef.Target; }
         }
 
-        // -------- KVMutable scalar / string properties -----------------------
-
         private string _name;
         public string Name
         {
@@ -189,8 +187,6 @@ namespace EmoTracker.Data.Locations
             set => SetProperty(ref _showGateItem, value);
         }
 
-        // -------- Cross-reference Guid backing + item accessors --------------
-
         private Guid _hostedItemId;
         private Guid HostedItemId
         {
@@ -294,8 +290,6 @@ namespace EmoTracker.Data.Locations
             locDb?.RefreshAccessibility();
         }
 
-        // -------- HostedItemCode / GateItemCode ------------------------------
-
         private string _hostedItemCode;
         public string HostedItemCode
         {
@@ -329,8 +323,6 @@ namespace EmoTracker.Data.Locations
             var itemDb = (this.OwnerState as Sessions.TrackerState)?.Items;
             GateItem = itemDb?.FindProvidingItemForCode(GateItemCode);
         }
-
-        // -------- AvailableChestCount ----------------------------------------
 
         private uint _availableChestCount;
 
@@ -373,14 +365,10 @@ namespace EmoTracker.Data.Locations
             }
         }
 
-        // -------- Definition-data accessors ----------------------------------
-
         public AccessibilityRuleSet GateAccessibilityRules { get { return mGateAccessibilityRules; } }
         public AccessibilityRuleSet GateBypassRules { get { return mGateBypassRules; } }
         public AccessibilityRuleSet AccessibilityRules { get { return mAccessibilityRules; } }
         public AccessibilityRuleSet VisibilityRules { get { return mVisibilityRules; } }
-
-        // -------- Computed / cached accessibility ---------------------------
 
         public AccessibilityLevel AccessibilityLevel { get { return mCachedAccessibility; } }
         public AccessibilityLevel GateAccessibilityLevel { get { return mCachedGateAccessibility; } }

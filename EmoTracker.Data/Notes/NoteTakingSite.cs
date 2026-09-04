@@ -8,17 +8,8 @@ namespace EmoTracker.Data.Notes
 {
     public class NoteTakingSite : ObservableObject, INoteTaking
     {
-        // Back-reference to the Location that owns this site. Set by the
-        // owning Location during construction; used to resolve item
-        // references through the owning state's ItemDatabase without
-        // consulting any ambient slot.
         internal EmoTracker.Core.DataModel.ModelTypeBase Owner { get; set; }
 
-        // Direct OwnerState binding for sites that aren't owned by a
-        // ModelTypeBase — e.g., the per-state NoteTakingExtension's
-        // own site, which lives on a tracker-extension surface
-        // rather than under a Location. Takes precedence over the
-        // Owner-derived resolution when set.
         Sessions.TrackerState mOwnerStateOverride;
 
         public void SetOwnerState(Sessions.TrackerState state)

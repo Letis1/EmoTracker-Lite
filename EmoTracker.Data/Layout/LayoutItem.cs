@@ -24,13 +24,6 @@ namespace EmoTracker.Data.Layout
         Stretch = 3
     }
 
-    /// <summary>
-    /// Represents one of nine anchor positions on a 3×3 grid:
-    ///
-    ///   TopLeft   | Top    | TopRight
-    ///   Left      | Center | Right
-    ///   BottomLeft| Bottom | BottomRight
-    /// </summary>
     public enum ContentAlignment
     {
         TopLeft = 0,
@@ -46,12 +39,8 @@ namespace EmoTracker.Data.Layout
 
     public abstract class LayoutItem : ModelTypeBase
     {
-        // ---- [KVImmutable] --------------------------------------------------
-
         private string _uniqueID;
         public string UniqueID => _uniqueID;
-
-        // ---- [KVOverridable] visual / layout properties ---------------------
 
         private string _background;
         public string Background
@@ -229,8 +218,6 @@ namespace EmoTracker.Data.Layout
             set => SetProperty(ref _hitTestVisible, value);
         }
 
-        // ---- "Override*" computed flags -------------------------------------
-
         public bool OverrideBackground => !string.IsNullOrEmpty(Background);
         public bool OverrideForeground => !string.IsNullOrEmpty(Foreground);
         public bool OverrideDockLocation => !string.IsNullOrEmpty(DockLocation);
@@ -245,8 +232,6 @@ namespace EmoTracker.Data.Layout
         public bool OverrideCanvasY => CanvasY > 0.0;
         public bool OverrideCanvasDepth => CanvasDepth > 0.0;
         public double EffectiveScale => OverrideScale ? Scale : 1.0;
-
-        // -------- Construction / parse ----------------------------------------
 
         protected LayoutItem()
         {

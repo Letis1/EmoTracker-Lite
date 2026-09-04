@@ -13,16 +13,6 @@ using System.Threading.Tasks;
 
 namespace EmoTracker.Services.Updates
 {
-    /// <summary>
-    /// Implements <see cref="IAppCastDataDownloader"/> by querying the GitHub Releases API
-    /// at runtime and generating a NetSparkle appcast XML string on the fly.  No hosted
-    /// appcast file is required — GitHub Releases is the single source of truth.
-    ///
-    /// Asset filenames are matched to platforms by the naming convention:
-    ///   EmoTracker-{version}-win-x64.zip       → windows
-    ///   EmoTracker-{version}-osx-universal.tar.gz → osx
-    ///   EmoTracker-{version}-linux-x64.tar.xz  → linux
-    /// </summary>
     public class GitHubAppCastDataDownloader : IAppCastDataDownloader
     {
         private const string ApiBase = "https://api.github.com";
@@ -38,8 +28,6 @@ namespace EmoTracker.Services.Updates
             }
         };
 
-        // Maps a substring found in the asset filename to a platform key.
-        // Order matters: "win" must come before "linux" to avoid false matches.
         private static readonly Dictionary<string, string> PlatformMap = new()
         {
             { "win",   "windows" },
@@ -47,7 +35,6 @@ namespace EmoTracker.Services.Updates
             { "linux", "linux"   },
         };
 
-        // Resolved once at startup — the platform key for the currently running OS.
         private static readonly string CurrentPlatformKey =
             RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "windows" :
             RuntimeInformation.IsOSPlatform(OSPlatform.OSX)     ? "osx"     :
@@ -66,18 +53,11 @@ namespace EmoTracker.Services.Updates
 
         public async Task<string> DownloadAndGetAppCastDataAsync(string url)
         {
-            // url is whatever string was passed as the appcast URL to SparkleUpdater;
-            // we ignore it and always talk directly to the GitHub API.
-            //
-            // We use /releases?per_page=1 (most-recent-first) rather than
-            // /releases/latest because the latter only returns non-pre-release
-            // entries and would 404 while the project is in pre-release.
             try
             {
                 string apiUrl = $"{ApiBase}/repos/{_repoOwner}/{_repoName}/releases?per_page=1";
                 string json   = await Http.GetStringAsync(apiUrl).ConfigureAwait(false);
 
-                // The response is a JSON array; unwrap the first element.
                 using var doc = JsonDocument.Parse(json);
                 if (doc.RootElement.ValueKind != JsonValueKind.Array ||
                     doc.RootElement.GetArrayLength() == 0)
@@ -99,18 +79,13 @@ namespace EmoTracker.Services.Updates
             }
         }
 
-        // Returns the encoding used by the app cast data (UTF-8).
         public Encoding GetAppCastEncoding() => Encoding.UTF8;
-
-        // -----------------------------------------------------------------------
 
         private string BuildAppCastXml(string releaseJson)
         {
             var release = JsonNode.Parse(releaseJson)!;
 
             string tagName  = release["tag_name"]!.GetValue<string>();
-            // Strip leading 'v' and any pre-release suffix (e.g. "3.0.1.1-preview" → "3.0.1.1")
-            // so that System.Version.TryParse can compare it against the assembly version.
             string version  = tagName.TrimStart('v');
             int dashIdx = version.IndexOf('-');
             if (dashIdx >= 0) version = version[..dashIdx];
@@ -122,9 +97,6 @@ namespace EmoTracker.Services.Updates
                               ? dt.ToString("R")
                               : DateTime.UtcNow.ToString("R");
 
-            // Only emit the enclosure for the platform we're running on.
-            // Omitting sparkle:os means NetSparkle's OS filter won't reject the item —
-            // we are already doing the OS selection ourselves.
             string enclosure = null;
             var assets = release["assets"]?.AsArray();
             if (assets != null)
@@ -139,9 +111,6 @@ namespace EmoTracker.Services.Updates
                     if (platformKey != CurrentPlatformKey)
                         continue;
 
-                    // sparkle:os must be present — omitting it defaults to "windows",
-                    // which causes NetSparkle to filter the item out on macOS/Linux.
-                    // Use the same key we matched on so the value is always consistent.
                     enclosure =
                         $"""
                               <enclosure url="{assetUrl}"
@@ -150,7 +119,7 @@ namespace EmoTracker.Services.Updates
                                          length="{size}"
                                          type="application/octet-stream" />
                         """;
-                    break; // first match wins
+                    break;
                 }
             }
 
@@ -161,8 +130,6 @@ namespace EmoTracker.Services.Updates
                 return EmptyAppCast();
             }
 
-            // Convert markdown release notes to HTML using Markdig.
-            // HtmlLabel (Avalonia.HtmlRenderer) renders the HTML in the update dialog.
             string bodyMarkdown = release["body"]?.GetValue<string>() ?? string.Empty;
             string descriptionElement = string.IsNullOrWhiteSpace(bodyMarkdown)
                 ? string.Empty

@@ -16,24 +16,6 @@ using System.Threading.Tasks;
 
 namespace EmoTracker.Extensions.AutoTracker
 {
-    /// <summary>
-    /// Per-state auto-tracker runtime. One instance per
-    /// <see cref="TrackerState"/>: owns the state's selected provider,
-    /// active provider, connection status, and the 30 ms polling timer
-    /// that drives reads.
-    ///
-    /// <para>
-    /// Phase 7.13: memory segments + timers are now owned by the
-    /// per-state <see cref="ScriptManager"/> directly — pack scripts call
-    /// <c>ScriptHost:AddMemoryWatch(...)</c> which mints a
-    /// <see cref="LuaMemorySegment"/>, registers it on the state's
-    /// resolver, and stores it on
-    /// <c>ScriptManager.MemorySegments</c>. This extension just iterates
-    /// those collections each poll tick and pumps each entry through
-    /// <c>UpdateWithConnector</c> with this state's active provider.
-    /// </para>
-
-    /// </summary>
     public class AutoTrackerExtension : ObservableObject, IExtension, IDisposable
     {
         public string Name => "Auto Tracking";
@@ -51,53 +33,23 @@ namespace EmoTracker.Extensions.AutoTracker
             SetDeviceCommand = new DelegateCommand(SetDevice);
         }
 
-        // ---------- State lifecycle ---------------------------------------
-
         public void OnAttachedToState(TrackerState state)
         {
             mState = state ?? throw new ArgumentNullException(nameof(state));
 
-            // Wire the AutoTracker bridge so pack scripts (init.lua) can
-            // find providers / device info. Memory segments themselves
-            // are NOT owned by us any more — they live on
-            // state.Scripts.MemorySegments (Phase 7.13).
             state.Scripts.SetGlobalObject("AutoTracker", this);
 
-            // Hook PackageLoader's OnPackageLoadComplete to refresh the
-            // platform-driven provider list when the state's pack reloads.
-            // (OnPackageLoadStarting used to clear our owned segment list
-            // before the new init.lua ran; that's now handled by
-            // ScriptManager.Reset which the load goes through.)
             PackageLoader.OnPackageLoadStarting += OnAnyPackageLoadStarting;
             PackageLoader.OnPackageLoadComplete += OnAnyPackageLoadComplete;
 
-            // Watch the per-state ScriptManager for MemorySegments /
-            // MemoryTimers mutations. Pack init.lua registers these
-            // during pack-load (covered by OnAnyPackageLoadComplete
-            // below), but packs can also register/unregister mid-
-            // session — for example via a settings-driven branch in
-            // init.lua, or via a pack-script callback that responds to
-            // a config change. Active depends on whether ANY watches
-            // exist, so we forward those mutation signals onto our own
-            // PropertyChanged for Active / StatusBarControl so the
-            // status-bar slot collapses + re-appears as registrations
-            // come and go.
             state.Scripts.PropertyChanged += OnScriptsPropertyChanged;
 
-            // Seed providers from THIS state's PackageInstance — by the
-            // time OnAttachedToState fires, the state has been registered
-            // with its PackageInstance, so the pack data is already
-            // populated.
             var pkg = state.PackageInstance?.GamePackage;
             if (pkg != null)
                 ActivePlatform = pkg.Platform;
 
-            // Boot the polling timer.
             BootTimer();
 
-            // Push an Active / StatusBarControl tick so any binding
-            // established before this call resolves with the correct
-            // visibility from the start.
             NotifyPropertyChanged(nameof(Active));
             NotifyPropertyChanged(nameof(StatusBarControl));
         }
@@ -109,18 +61,11 @@ namespace EmoTracker.Extensions.AutoTracker
             if (state?.Scripts != null)
                 state.Scripts.PropertyChanged -= OnScriptsPropertyChanged;
             StopAutoTracking();
-            // Unsubscribe from this AT's owned provider — defensive,
-            // since DisposeProviders below will also dispose them.
             if (mSelectedProvider != null)
             {
                 mSelectedProvider.AvailableDevicesChanged -= SelectedProvider_AvailableDevicesChanged;
                 mSelectedProvider = null;
             }
-            // Dispose the per-AT provider instances we minted in
-            // ActivePlatform's setter. Each AT owns its provider
-            // instances; releasing them here releases their underlying
-            // OS handles (USB / serial / network) so a fresh AT can
-            // bind cleanly without inheriting a previous AT's state.
             DisposeProviders();
             Clear();
             Error = false;
@@ -137,57 +82,23 @@ namespace EmoTracker.Extensions.AutoTracker
             mApplicableProviders.Clear();
         }
 
-        // Fresh status-bar control instance per call (Avalonia visuals
-        // are single-parent — multiple windows binding the per-state
-        // indicator each get their own instance pointing at this DC).
-        //
-        // Returns null when the extension isn't <see cref="Active"/> (no
-        // applicable providers, OR no memory watches / timers registered
-        // by the pack). The status-bar host's per-extension wrapper has
-        // <c>IsVisible="{Binding StatusBarControl, Converter=…IsNotNull}"</c>
-        // — null collapses the entire slot so the icon takes zero space,
-        // including its Margin. <see cref="Active"/> changes raise
-        // <c>PropertyChanged(nameof(StatusBarControl))</c> so the host
-        // re-fetches and re-evaluates visibility.
         public object StatusBarControl
             => Active ? new AutoTrackerExtensionView { DataContext = this } : null;
 
         void OnAnyPackageLoadStarting(object sender, EmoTracker.Data.Sessions.PackageLoader.PackageLoadEventArgs e)
         {
-            // Filter to OUR state. PackageLoader fires the event for every
-            // state load; we only react to our own.
             if (e == null) return;
             if (!ReferenceEquals(e.Target, mState)) return;
 
-            // The state's Lua interpreter is about to be Reset() — close +
-            // re-open. Fully stop autotracking before the reload: keeping
-            // the connection alive across reload left the extension stuck
-            // in an "active/running" state that didn't actually refresh
-            // (the new pack's init.lua re-registers watches against the
-            // new Lua state, but the throttle / dirty bookkeeping carried
-            // from the old run prevents updates from landing until the
-            // user manually stops and restarts).
-            //
-            // StopAutoTracking drains any in-flight poll, disconnects the
-            // active provider, and fires the AutoTrackerStopped callback.
-            // Clear() then drops the pending-update queue. The user will
-            // re-Start once the pack finishes loading.
             StopAutoTracking();
             Clear();
 
-            // Surface the now-stopped state to bindings; OnAnyPackageLoad-
-            // Complete will re-emit these too once new segments / timers
-            // are registered, but raise them here so the status bar
-            // reflects "not running" during the reload window rather than
-            // showing stale running state.
             NotifyPropertyChanged(nameof(Active));
             NotifyPropertyChanged(nameof(StatusBarControl));
         }
 
         void OnAnyPackageLoadComplete(object sender, EmoTracker.Data.Sessions.PackageLoader.PackageLoadEventArgs e)
         {
-            // Filter to OUR state. PackageLoader fires the event for every
-            // state load; we only care about our own pack changes.
             if (e == null) return;
             if (!ReferenceEquals(e.Target, mState)) return;
 
@@ -200,11 +111,6 @@ namespace EmoTracker.Extensions.AutoTracker
             NotifyPropertyChanged(nameof(StatusBarControl));
         }
 
-        // Forward MemorySegments / MemoryTimers mutations on the per-
-        // state ScriptManager onto Active + StatusBarControl. Hook is
-        // installed in OnAttachedToState; ScriptManager raises these
-        // PropertyChanged events from AddMemoryWatch / AddMemoryTimer /
-        // RemoveMemoryWatch / RemoveMemoryTimer / Reset.
         void OnScriptsPropertyChanged(object sender, PropertyChangedEventArgs e)
         {
             if (e.PropertyName == nameof(ScriptManager.MemorySegments)
@@ -233,8 +139,6 @@ namespace EmoTracker.Extensions.AutoTracker
             private set { SetProperty(ref mbError, value); }
         }
 
-        // ---------- Provider Management -----------------------------------
-
         bool mbConnected = false;
         public bool Connected
         {
@@ -250,16 +154,8 @@ namespace EmoTracker.Extensions.AutoTracker
             {
                 if (SetProperty(ref mActivePlatform, value))
                 {
-                    // Dispose previously-owned provider instances before
-                    // replacing the list. GetProvidersForPack now mints
-                    // fresh per-state instances, so leaving old ones
-                    // un-disposed leaks their underlying OS handles
-                    // (USB / serial / network sockets).
                     DisposeProviders();
 
-                    // Use THIS state's pack rather than the app's primary —
-                    // multiple states across windows may have different
-                    // packs loaded.
                     var pkg = mState?.PackageInstance?.GamePackage;
                     if (pkg != null)
                     {
@@ -268,9 +164,6 @@ namespace EmoTracker.Extensions.AutoTracker
                             mApplicableProviders.Add(provider);
                     }
                     NotifyPropertyChanged(nameof(ApplicableProviders));
-                    // Provider count is one of the two inputs to Active;
-                    // when the platform changes we may be flipping from
-                    // "no providers" to "has providers" or vice versa.
                     NotifyPropertyChanged(nameof(Active));
                     NotifyPropertyChanged(nameof(StatusBarControl));
                 }
@@ -302,13 +195,6 @@ namespace EmoTracker.Extensions.AutoTracker
 
         private void SelectedProvider_AvailableDevicesChanged(object sender, EventArgs e)
         {
-            // SNI fires AvailableDevicesChanged from a worker thread on
-            // device hot-plug / disconnect. Anything that touches provider
-            // state (including DefaultDevice writes, which can trigger
-            // device verification inside SNI) MUST run on the UI thread —
-            // otherwise SNI logs "Call from invalid thread" and the
-            // shared singleton ends up in a corrupted state visible to
-            // every per-state AT subscribed to it.
             Dispatch.BeginInvoke(() =>
             {
                 if (SelectedProvider != null && SelectedProvider.DefaultDevice == null && SelectedProvider.AvailableDevices.Count > 0)
@@ -352,18 +238,12 @@ namespace EmoTracker.Extensions.AutoTracker
 
         private void ActiveProvider_ConnectionStatusChanged(object sender, bool connected)
         {
-            // SNI fires ConnectionStatusChanged from worker threads on
-            // socket-level connect/disconnect. Marshal to the UI thread
-            // before mutating Connected (which fires PropertyChanged
-            // observed by Avalonia bindings).
             Dispatch.BeginInvoke(() =>
             {
                 if (mActiveProvider != null)
                     Connected = connected;
             });
         }
-
-        // ---------- Raw Read API ------------------------------------------
 
         public byte ReadU8(ulong address, byte defaultVal = 0)
         {
@@ -408,8 +288,6 @@ namespace EmoTracker.Extensions.AutoTracker
 
         public short Read16(ulong address, short defaultVal = 0)
             => unchecked((short)ReadU16(address, unchecked((ushort)defaultVal)));
-
-        // ---------- Commands ----------------------------------------------
 
         public DelegateCommand StartCommand { get; }
         public DelegateCommand StopCommand { get; }
@@ -470,10 +348,6 @@ namespace EmoTracker.Extensions.AutoTracker
             {
                 if (SelectedProvider != null)
                 {
-                    // Mark every per-state segment dirty so the next poll
-                    // ignores its "I read recently, skip me" guard and
-                    // forces a fresh read against the just-connected
-                    // device.
                     var scripts = mState?.Scripts;
                     if (scripts != null)
                     {
@@ -494,8 +368,6 @@ namespace EmoTracker.Extensions.AutoTracker
                 }
             }
         }
-
-        // ---------- Memory polling ----------------------------------------
 
         System.Timers.Timer mUpdateTimer;
         Task mActiveUpdateTask = null;
@@ -535,9 +407,6 @@ namespace EmoTracker.Extensions.AutoTracker
 
             if (ActiveProvider != null && Connected)
             {
-                // Phase 7.13: source-of-truth for what to poll is the
-                // per-state ScriptManager — it owns LuaMemorySegment +
-                // MemoryTimer instances directly. Iterate both.
                 var scripts = mState?.Scripts;
                 if (scripts != null)
                 {
@@ -606,12 +475,6 @@ namespace EmoTracker.Extensions.AutoTracker
             }
         }
 
-        // ---------- Memory polling queue ----------------------------------
-        // Phase 7.13: segments + timers are owned by the per-state
-        // ScriptManager. The polling loop above pulls from
-        // mState.Scripts.MemorySegments / MemoryTimers each tick and
-        // queues entries that are due for an update here.
-
         readonly Queue<IUpdateWithConnector> mPendingMemoryUpdateTasks = new Queue<IUpdateWithConnector>();
 
         void PushPendingMemoryUpdate(IUpdateWithConnector update)
@@ -653,9 +516,6 @@ namespace EmoTracker.Extensions.AutoTracker
             lock (this)
             {
                 mPendingMemoryUpdateTasks.Clear();
-                // Segments / timers themselves are owned by the per-state
-                // ScriptManager and disposed via its Reset path; we just
-                // drop the in-flight queue here.
             }
         }
 

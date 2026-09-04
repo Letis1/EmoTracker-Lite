@@ -13,23 +13,12 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 
-// Phase 6 step 11: ScriptManager.cs hosts the singleton + the logging /
-// callback infrastructure that legitimately runs on the singleton. The
-// Lua-bridge globals (TrackerScriptInterface, LayoutScriptInterface,
-// LoggingBlock) still reach singletons because Lua bindings are
-// pre-allocated before per-state context exists; per-state Lua lands
-// when each state allocates its own bindings (deferred follow-up).
 #pragma warning disable CS0618
 
 namespace EmoTracker.Data
 {
     class ImageReferenceProvider
     {
-        // Phase 7.1.h: bound to a state at construction so the
-        // pack-relative factory uses THIS state's PackageInstance's
-        // GamePackage instead of consulting the active session — which
-        // would be null during a definitional-state load (init.lua
-        // runs before any primary state exists).
         readonly Sessions.TrackerState mState;
 
         public ImageReferenceProvider(Sessions.TrackerState state)
@@ -176,7 +165,6 @@ namespace EmoTracker.Data
         {
             return System.IO.Path.Combine(paths);
         }
-
     }
 
     class LayoutScriptInterface
@@ -240,30 +228,6 @@ namespace EmoTracker.Data
         }
     }
 
-    /// <summary>
-    /// Phase 5: <see cref="ScriptManager"/> is no longer an
-    /// <see cref="ObservableSingleton{T}"/>; it is a regular instantiable
-    /// class so Phase 6 can hold one per <c>TrackerState</c>. The static
-    /// <see cref="Current"/> property tracks "the active primary"
-    /// ScriptManager, defaulting to a single lazily-created instance for
-    /// pre-Phase-6 callers; Phase 6's state-switch code reassigns it.
-    ///
-    /// <para>
-    /// <see cref="Instance"/> remains as a transitional alias for
-    /// <see cref="Current"/> so the existing ~97 <c>Sessions.SessionContext.ActiveState?.Scripts</c>
-    /// callsites continue to work unchanged. New holder-aware code should
-    /// prefer <see cref="ModelTypeBase.GetScriptManager"/> where a model
-    /// reference is available, so per-state routing falls into place
-    /// automatically once Phase 6 lands.
-    /// </para>
-    /// </summary>
-    /// <summary>
-    /// Phase 7.1: <see cref="ScriptManager"/> is per-state. Each
-    /// <c>TrackerState</c> owns one. Reach via the holder's
-    /// <see cref="ModelTypeBase.GetScriptManager"/>, or via
-    /// <c>ApplicationModel.Instance.PrimaryState.Scripts</c> /
-    /// <c>Sessions.SessionContext.ActiveState.Scripts</c>.
-    /// </summary>
     public class ScriptManager : ModelTypeBase, ICodeProvider, IScriptManager
     {
         public class LogLine
@@ -418,15 +382,6 @@ end
         IGamePackage mPackage;
         Lua mLua;
 
-        // -- Lua-call timing instrumentation (-dev only) --
-        //
-        // When IsDevMode is true, every C#→Lua invocation routed
-        // through SafeCall is timed and tallied per-function. The
-        // dev-terminal /slowcalls command surfaces and /resetslowcalls
-        // clears this data. Off-path overhead in non-dev builds is
-        // a single static-readonly bool check (constant-folded by
-        // the JIT on Release); the dev-mode branch adds a Stopwatch
-        // timestamp pair (~50 ns) plus a ConditionalWeakTable lookup.
         public sealed class CallStats
         {
             public string Source;
@@ -442,34 +397,19 @@ end
         readonly System.Collections.Concurrent.ConcurrentDictionary<string, CallStats> mCallStats =
             new System.Collections.Concurrent.ConcurrentDictionary<string, CallStats>();
 
-        // Per-LuaFunction → CallStats cache. ConditionalWeakTable so
-        // we don't pin LuaFunction wrappers (NLua may dispose +
-        // recreate them). The first SafeCall on a given wrapper
-        // pays the debug.getinfo cost; subsequent calls go straight
-        // to Interlocked updates on the cached struct.
         readonly System.Runtime.CompilerServices.ConditionalWeakTable<LuaFunction, CallStats> mFuncStatsCache =
             new System.Runtime.CompilerServices.ConditionalWeakTable<LuaFunction, CallStats>();
 
-        /// <summary>
-        /// Snapshot of all collected SafeCall timings, suitable for
-        /// pretty-printing. Returns an empty enumeration when
-        /// <c>-dev</c> mode wasn't enabled (so the timing path is
-        /// off and nothing has been recorded).
-        /// </summary>
         public List<CallStats> GetCallStatsSnapshot()
         {
             return new List<CallStats>(mCallStats.Values);
         }
 
-        /// <summary>Clears the SafeCall timing tally.</summary>
         public void ResetCallStats()
         {
             mCallStats.Clear();
         }
 
-        // Hot-path-friendly stats record. Cheap when the wrapper is
-        // already cached (one CWT read); pays the debug.getinfo
-        // cost once per unique LuaFunction.
         [NLua.LuaHide]
         CallStats GetOrCreateStatsFor(LuaFunction func)
         {
@@ -492,25 +432,17 @@ end
                     }
                 }
             }
-            catch { /* defensive — never let timing break a real call */ }
+            catch { }
 
-            // Strip Lua's "@" file prefix for readability.
             if (!string.IsNullOrEmpty(source) && (source[0] == '@' || source[0] == '='))
                 source = source.Substring(1);
 
-            // Key: source:line plus the function name (when known).
-            // Two functions on the same line in the same source share
-            // a key — fine in practice, the slot remains
-            // unambiguous for typical pack code where a closure on a
-            // line is the only one that could cost timing weight.
             string key = string.IsNullOrEmpty(name)
                 ? string.Format("{0}:{1}", source, line)
                 : string.Format("{0}:{1} ({2})", source, line, name);
 
             var stats = mCallStats.GetOrAdd(key, _ => new CallStats { Source = source, Line = line, Name = name });
-            // Add ignores duplicates if another thread raced us; OK,
-            // the GetOrAdd above resolved the canonical instance.
-            try { mFuncStatsCache.Add(func, stats); } catch (ArgumentException) { /* already added by another thread */ }
+            try { mFuncStatsCache.Add(func, stats); } catch (ArgumentException) { }
             return stats;
         }
 
@@ -520,7 +452,6 @@ end
             var stats = GetOrCreateStatsFor(func);
             System.Threading.Interlocked.Add(ref stats.TotalTicks, elapsedTicks);
             System.Threading.Interlocked.Increment(ref stats.Count);
-            // CAS-loop max update.
             long curMax;
             do
             {
@@ -530,15 +461,6 @@ end
             while (System.Threading.Interlocked.CompareExchange(ref stats.MaxTicks, elapsedTicks, curMax) != curMax);
         }
 
-        // -- Lua debugger (DAP) integration --
-        //
-        // Allocated on bootstrap iff Debugging.LuaDebugServer.Instance
-        // is set (dev-mode + the LuaDebugServer extension started).
-        // Disposed/unregistered on Reset so a discarded state doesn't
-        // leak a registry entry. Public so the app
-        // extension can map a state's PackPath onto it post-load
-        // (we don't know the pack root at bootstrap time — pack
-        // assignment happens later in Load()).
         public Debugging.LuaDebuggee Debuggee { get; private set; }
 
         [NLua.LuaHide]
@@ -613,18 +535,6 @@ end
                             byte[] buffer = new byte[s.Length];
                             if (s.Read(buffer, 0, buffer.Length) == buffer.Length)
                             {
-                                // Bypass NLua's DoString so we control
-                                // the chunkname Lua sees. Prefix with
-                                // "@" — Lua's standard convention for
-                                // "this chunk came from a file" — so
-                                // debug.getinfo's Source returns
-                                // "@<path>", which the Lua debugger
-                                // hook + tooling like VS Code can
-                                // resolve cleanly. NLua's own DoString
-                                // appears to lose the chunkname in
-                                // some load paths, leaving every
-                                // chunk reporting as the default
-                                // "chunk".
                                 result = LoadAndRunBuffer(buffer, "@" + path);
                             }
                         }
@@ -641,11 +551,6 @@ end
                     Output(string.Format("A C# exception occurred while loading script: {0}", path));
                     using (LoggingBlock excBlock = new LoggingBlock(this))
                     {
-                        // Phase 7.1 debug: dump the full exception (including
-                        // any inner exceptions from NLua's marshalling layer)
-                        // so we can see what's failing inside init.lua-driven
-                        // C# calls. NLua wraps user-code exceptions; only the
-                        // InnerException carries the real stack.
                         for (Exception ex = e; ex != null; ex = ex.InnerException)
                         {
                             OutputError("[{0}] {1}", ex.GetType().Name, ex.Message);
@@ -663,17 +568,6 @@ end
             return LoadScript(mPackage, path);
         }
 
-        /// <summary>
-        /// Lua-load a byte buffer with an explicit chunk name (we
-        /// pass <c>"@&lt;path&gt;"</c>) and run it. Replaces the
-        /// previous <c>NLua.Lua.DoString(byte[], string)</c> call
-        /// inside <see cref="LoadScript"/> because NLua's load path
-        /// was producing chunks whose <c>debug.getinfo().source</c>
-        /// resolved to the default <c>"chunk"</c> string rather than
-        /// the chunk name we passed — breaking the Lua debugger's
-        /// breakpoint matching, since the hook had no way to tell
-        /// which file was executing.
-        /// </summary>
         [NLua.LuaHide]
         object[] LoadAndRunBuffer(byte[] buffer, string chunkName)
         {
@@ -688,10 +582,6 @@ end
                 throw new NLua.Exceptions.LuaScriptException(err, chunkName);
             }
 
-            // PCall with multret (-1) so multi-return chunks surface
-            // their results. errfunc=0 means use the default error
-            // formatter (no traceback, but our _safe_call wrapper
-            // adds one when needed for callbacks).
             var callStatus = L.PCall(0, -1, 0);
             if (callStatus != KeraLua.LuaStatus.OK)
             {
@@ -700,13 +590,6 @@ end
                 throw new NLua.Exceptions.LuaScriptException(err, chunkName);
             }
 
-            // Translate the return values off the stack into managed
-            // objects, mirroring NLua's DoString return shape. For
-            // the script-load path callers usually ignore the result;
-            // we return an array of plain values (string/number/
-            // boolean) without wrapping tables — pack scripts that
-            // need a wrapped table go through the regular global
-            // surface instead.
             int top = L.GetTop();
             int count = top - topBefore;
             if (count <= 0) return null;
@@ -744,11 +627,6 @@ end
             mLogOutput.Clear();
         }
 
-        // Phase 7.13: per-state memory segments + timers, owned directly
-        // by the ScriptManager. Pack init scripts call AddMemoryWatch /
-        // AddMemoryTimer below; AutoTrackerExtension reads from
-        // MemorySegments / MemoryTimers to drive its polling loop. Both
-        // collections are cleared by Reset().
         readonly List<AutoTracking.LuaMemorySegment> mMemorySegments = new();
         public IReadOnlyList<AutoTracking.LuaMemorySegment> MemorySegments => mMemorySegments;
 
@@ -767,7 +645,6 @@ end
             mPackage = package;
             if (mPackage != null)
             {
-                //  Dispose our previous Lua instance
                 DisposeObjectAndDefault(ref mLua);
 
                 BootstrapInterpreter();
@@ -776,18 +653,6 @@ end
             }
         }
 
-        /// <summary>
-        /// Allocates a fresh <see cref="Lua"/> interpreter on this manager
-        /// and installs the standard EmoTracker scaffolding: the
-        /// <c>_output</c> bridge for <see cref="OutputRaw"/>, the os/io
-        /// sandbox, the C#-side bridge globals (Tracker / Layout / etc.),
-        /// and the <see cref="SystemLua"/> Lua-side helpers (_safe_call,
-        /// print, import). Used by <see cref="Load"/>, which then runs
-        /// <c>scripts/init.lua</c>. Exposed at <c>internal</c> so unit tests in
-        /// <c>EmoTracker.SourceGenerators.Tests</c> can drive the
-        /// bootstrap directly without a full <see cref="IGamePackage"/>
-        /// fixture; production callers go through <see cref="Load"/>.
-        /// </summary>
         internal void BootstrapInterpreter()
         {
             mLua = new Lua();
@@ -795,20 +660,6 @@ end
             mLua.HookException += MLua_HookException;
             mLua.RegisterFunction("_output", this, this.GetType().GetMethod("OutputRaw"));
 
-            // The C# upcall used by __et_safe_call_handler is reached
-            // via ScriptHost (which is `this`) — see the Lua-side
-            // SystemLua snippet that defines __et_dap_on_error as a
-            // pure-Lua wrapper around `ScriptHost:OnLuaErrorForDap`.
-            // We tried RegisterFunction(target, MethodInfo) and a
-            // direct Action<string,string> delegate assignment, and
-            // both failed NLua's argument-binding step at pcall time
-            // ("Invalid arguments to method call" / "Cannot invoke
-            // delegate"). Going through ScriptHost's userdata
-            // method-dispatch path uses the same machinery as every
-            // other Lua-to-C# call in the codebase — well-trodden
-            // and known to bind (string, string) cleanly.
-
-            //  Remove disallowed os methods
             try
             {
                 using (LuaTable os = (LuaTable)mLua["os"])
@@ -842,11 +693,6 @@ end
                 mLua["io"] = null;
             }
 
-            // Per-state bridge globals: each ScriptManager allocates its own
-            // Tracker / Layout interfaces bound to its owning state, so
-            // Lua-side `Tracker:AddItems(...)` / `Layout:Find(...)` route
-            // into the correct state's catalogs without consulting any
-            // global ambient slot.
             var ownerState = this.OwnerState as Sessions.TrackerState;
             if (ownerState == null)
                 throw new InvalidOperationException(
@@ -868,21 +714,8 @@ end
                 mLua[entry.Key] = entry.Value;
             }
 
-            // Run SystemLua via LoadAndRunBuffer (rather than NLua's
-            // DoString) so it gets a real chunkname Lua can report.
-            // Without this, every frame from _safe_call /
-            // __et_safe_call_handler / __et_dap_on_error in the
-            // Lua-debugger call stack would surface as the default
-            // "chunk", indistinguishable from any string-loaded
-            // user code.
             LoadAndRunBuffer(System.Text.Encoding.UTF8.GetBytes(SystemLua), "@<system>");
 
-            // Register this interpreter with the DAP server, if one
-            // is running (dev-mode only). Each ScriptManager
-            // (definitional, primary) gets its own debuggee with a
-            // distinct DAP "thread" id so VS Code
-            // can target a specific state's interpreter for stepping
-            // and inspection.
             if (Debugging.LuaDebugServer.Instance != null)
             {
                 try
@@ -893,12 +726,6 @@ end
                     Debuggee = new Debugging.LuaDebuggee(mLua, label);
                     Debugging.LuaDebugServer.Instance.RegisterDebuggee(Debuggee);
 
-                    // Pack-root resolution via a live callback: the
-                    // PackageInstance is stamped AFTER
-                    // BootstrapInterpreter runs, so a value captured
-                    // here would permanently report a null PackRootPath
-                    // and DAP sources would never carry a clickable
-                    // file path.
                     Debuggee.PackRootPathResolver = () =>
                     {
                         try
@@ -918,24 +745,6 @@ end
             }
         }
 
-        /// <summary>
-        /// Lua-side upcall registered as <c>__et_dap_on_error</c>.
-        /// Invoked from the <c>__et_safe_call_handler</c> xpcall
-        /// error handler whenever a Lua error fires under
-        /// <see cref="SafeCall"/>. When a DAP session is attached
-        /// and exception break is armed, this pauses the executor
-        /// thread inside the error handler so VS Code can inspect
-        /// locals before the stack unwinds. No-op when no debugger
-        /// is attached or when exception break is off — the regular
-        /// traceback path continues unaffected.
-        /// </summary>
-        // Public (no [LuaHide]) so NLua's userdata-method dispatch
-        // surfaces this on the `ScriptHost` global. The Lua-side
-        // __et_dap_on_error in SystemLua wraps the call so the
-        // xpcall error handler reaches us without hitting NLua's
-        // brittle delegate / RegisterFunction binding paths (those
-        // failed with "Invalid arguments to method call" for
-        // reasons that don't reproduce against the userdata path).
         public void OnLuaErrorForDap(string err, string traceback)
         {
             Debugging.LuaDebuggee.Info("OnLuaErrorForDap: state='{0}' err='{1}'",
@@ -943,7 +752,7 @@ end
                 err == null ? "" : (err.Length > 120 ? err.Substring(0, 120) + "…" : err));
 
             try { Debuggee?.EnterExceptionPause(err, traceback); }
-            catch { /* never let debugger plumbing throw into Lua */ }
+            catch { }
         }
 
         [NLua.LuaHide]
@@ -965,7 +774,6 @@ end
                 }
             }
         }
-
 
         [NLua.LuaHide]
         public void Output(string text)
@@ -1058,10 +866,6 @@ end
         [NLua.LuaHide]
         public void Reset()
         {
-            // Unregister + dispose the debuggee BEFORE closing the
-            // underlying Lua state. The debuggee's Dispose path tries
-            // to remove its hook from the state; doing it post-Close
-            // would AV.
             if (Debuggee != null)
             {
                 try { Debugging.LuaDebugServer.Instance?.UnregisterDebuggee(Debuggee); } catch { }
@@ -1081,15 +885,10 @@ end
                 mLua = null;
             }
 
-            // Dispose + drop the per-state memory segments + timers.
-            // Their LuaFunction callbacks reference the about-to-be-
-            // closed interpreter; holding them past Reset would dangle.
-            // The pack's next init.lua re-registers fresh segments via
-            // AddMemoryWatch with the new interpreter's LuaFunctions.
             bool segmentsHadEntries = mMemorySegments.Count > 0;
             foreach (var seg in mMemorySegments)
             {
-                try { seg.Dispose(); } catch { /* defensive */ }
+                try { seg.Dispose(); } catch { }
             }
             mMemorySegments.Clear();
             if (segmentsHadEntries)
@@ -1098,39 +897,23 @@ end
             bool timersHadEntries = mMemoryTimers.Count > 0;
             foreach (var t in mMemoryTimers)
             {
-                try { t.Dispose(); } catch { /* defensive */ }
+                try { t.Dispose(); } catch { }
             }
             mMemoryTimers.Clear();
             if (timersHadEntries)
                 NotifyPropertyChanged(nameof(MemoryTimers));
 
-            // mExpressionCache is a per-state cache of provider-count
-            // results keyed on Lua-callable codes. After Reset the codes
-            // would resolve through a fresh interpreter; drop stale
-            // entries.
             mExpressionCache.Clear();
 
             ClearLogOutput();
         }
 
-        /// <summary>
-        /// Disposes the manager — currently a thin wrapper over
-        /// <see cref="Reset"/>. Future per-state managers in Phase 6
-        /// will also tear down their bridge instances, memory-watch
-        /// registrations, etc.; the override is here as the lifecycle
-        /// hook those changes will plug into.
-        /// </summary>
         public override void Dispose()
         {
             Reset();
             base.Dispose();
         }
 
-        /// <summary>
-        /// Invokes a LuaFunction via xpcall with debug.traceback as the error handler.
-        /// On success, returns the function's results. On failure, throws a LuaException
-        /// whose message includes the full Lua call stack at the point of failure.
-        /// </summary>
         [NLua.LuaHide]
         public object[] SafeCall(LuaFunction func, params object[] args)
         {
@@ -1140,16 +923,12 @@ end
             using (LuaFunction safeCall = mLua["_safe_call"] as LuaFunction)
             {
                 if (safeCall == null)
-                    return func.Call(args);  // Fallback if _safe_call not available
+                    return func.Call(args);
 
-                // Build argument array: _safe_call(func, arg1, arg2, ...)
                 object[] callArgs = new object[args.Length + 1];
                 callArgs[0] = func;
                 Array.Copy(args, 0, callArgs, 1, args.Length);
 
-                // Wall-clock the call so /slowcalls can rank by total
-                // time. Stopwatch.GetTimestamp is ~10 ns; in non-dev
-                // builds the static branch folds out entirely.
                 long startTicks = sCallTimingEnabled ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
                 object[] result;
                 try
@@ -1162,7 +941,7 @@ end
                     {
                         long elapsed = System.Diagnostics.Stopwatch.GetTimestamp() - startTicks;
                         try { RecordCall(func, elapsed); }
-                        catch { /* timing must never break the call */ }
+                        catch { }
                     }
                 }
 
@@ -1176,7 +955,6 @@ end
                     throw new LuaException(errorMsg);
                 }
 
-                // Strip the leading 'true' status from the results
                 if (result.Length <= 1)
                     return null;
 
@@ -1228,7 +1006,6 @@ end
             maxAccessibility = AccessibilityLevel.Normal;
             uint count = 0;
 
-            //  First check the cache to see if we've processed this already since the last invalidate
             CacheEntry cachedResult;
             if (mExpressionCache.TryGetValue(code, out cachedResult))
             {
@@ -1287,7 +1064,6 @@ end
                 Output(e.ToString());
             }
 
-            //  Cache the results
             mExpressionCache[code] = new CacheEntry() { count = count, maxAccessibility = maxAccessibility };
 
             return count;
@@ -1301,14 +1077,6 @@ end
 
         bool mbInPostLogicUpdate = false;
 
-        /// <summary>
-        /// Pre-Phase-5 nested enum, retained verbatim so the existing
-        /// <c>Sessions.SessionContext.ActiveState?.Scripts.InvokeStandardCallback(ScriptManager.StandardCallback.X, ...)</c>
-        /// callsites keep compiling. Values mirror
-        /// <see cref="EmoTracker.Core.DataModel.StandardCallback"/> exactly
-        /// (same names, same order); the <see cref="IScriptManager"/>
-        /// surface accepts the Core enum and casts internally.
-        /// </summary>
         public enum StandardCallback
         {
             AccessibilityUpdating,
@@ -1322,26 +1090,11 @@ end
             LocationUpdated
         }
 
-        /// <summary>
-        /// <see cref="IScriptManager"/> implementation: forwards to the
-        /// existing <see cref="InvokeStandardCallback(StandardCallback, object[])"/>
-        /// after casting between the Core-side and Data-side enums (which
-        /// have identical underlying values). New holder-aware callsites
-        /// (model.GetScriptManager().InvokeStandardCallback(...)) flow
-        /// through this surface; legacy <c>Sessions.SessionContext.ActiveState?.Scripts.InvokeStandardCallback</c>
-        /// callers go straight to the public overload.
-        /// </summary>
         void IScriptManager.InvokeStandardCallback(EmoTracker.Core.DataModel.StandardCallback callback, params object[] args)
         {
             InvokeStandardCallback((StandardCallback)callback, args);
         }
 
-        // Bulk location loading sets AvailableChestCount on every section, and each
-        // set fires LocationUpdating + LocationUpdated at the pack. Packs treat those
-        // as "something changed, recompute" — codemann8's handler rebuilds all dungeon
-        // badges on every call — so a few hundred sections cost thousands of Lua round
-        // trips to reach a result one call would have produced. Inside a scope these
-        // collapse to a single pair replayed on exit.
         int mCoalesceLocationCallbacks;
         object mPendingLocationSection;
         bool mHasPendingLocationCallback;
@@ -1371,8 +1124,6 @@ end
             object section = mPendingLocationSection;
             mHasPendingLocationCallback = false;
             mPendingLocationSection = null;
-            // Updating then Updated, so a handler that caches state in the first and
-            // compares in the second sees a no-change pair rather than a torn one.
             InvokeStandardCallback(StandardCallback.LocationUpdating, section);
             InvokeStandardCallback(StandardCallback.LocationUpdated, section);
         }
@@ -1455,22 +1206,6 @@ end
             }
         }
 
-        /// <summary>
-        /// Pack-script entry point for <c>ScriptHost:AddMemoryWatch(...)</c>.
-        /// Mints a per-state <see cref="LuaMemorySegment"/>, registers it
-        /// with the owning state's <see cref="IModelResolver"/>, and
-        /// returns it to Lua. The segment is
-        /// stored on this manager's <see cref="MemorySegments"/> list —
-        /// the per-state <see cref="AutoTrackerExtension"/> reads from
-        /// there to drive its polling loop.
-        ///
-        /// <para>
-        /// No <c>IMemoryWatchService</c> bridge is involved any more
-        /// (Phase 7.13). The segment IS the bridge: it owns its
-        /// <see cref="LuaFunction"/> callback, dispatches onto the UI
-        /// thread inside <see cref="LuaMemorySegment.OnSegmentDataUpdated"/>.
-        /// </para>
-        /// </summary>
         public AutoTracking.LuaMemorySegment AddMemoryWatch(string name, ulong startAddress, ulong length, LuaFunction callback, int period = 1000)
         {
             var segment = new AutoTracking.LuaMemorySegment(name, startAddress, length, period);
@@ -1478,9 +1213,6 @@ end
             segment.Callback = callback;
             mMemorySegments.Add(segment);
             (this.OwnerState as Sessions.TrackerState)?.RegisterModel(segment);
-            // Notify so subscribers (e.g. AutoTrackerExtension's Active
-            // property) re-evaluate visibility against the new count.
-            // The List<> isn't observable, so we surface mutations here.
             NotifyPropertyChanged(nameof(MemorySegments));
             return segment;
         }
@@ -1497,13 +1229,6 @@ end
             }
         }
 
-        /// <summary>
-        /// Pack-script entry point for <c>ScriptHost:AddMemoryTimer(...)</c>.
-        /// Mints a periodic per-state callback driven by the autotracker
-        /// polling loop (no memory window — just a "tick every Period ms"
-        /// hook). Stored on <see cref="MemoryTimers"/> for the per-state
-        /// <see cref="AutoTrackerExtension"/> to consume.
-        /// </summary>
         public AutoTracking.MemoryTimer AddMemoryTimer(string name,
             Func<AutoTracking.IAutoTrackingProvider, Packages.PackageManager.Game, bool> callback,
             int period = 500)
@@ -1535,20 +1260,6 @@ end
                 mNotificationService.PushMarkdownNotification(type, markdown, timeout);
         }
 
-        /// <summary>
-        /// Wraps <paramref name="target"/> in a Lua proxy table
-        /// (a metatabled <see cref="LuaTable"/> whose <c>__index</c> /
-        /// <c>__newindex</c> resolve through a <see cref="LuaModelRef"/> on
-        /// every access). Returns the same proxy table for repeated calls
-        /// against the same target on the same state, so Lua scripts can
-        /// rely on raw <c>==</c> identity and use proxies as table keys.
-        ///
-        /// <para>
-        /// Returns null if <paramref name="target"/> is null, the manager
-        /// has no Lua interpreter loaded, or the target has no
-        /// <see cref="ModelTypeBase.DefinitionId"/>.
-        /// </para>
-        /// </summary>
         [NLua.LuaHide]
         public LuaTable WrapAsLuaProxy(ModelTypeBase target)
         {
@@ -1556,9 +1267,6 @@ end
             if (mLua == null) return null;
             if (target.DefinitionId == Guid.Empty) return null;
 
-            // Resolver: prefer this manager's owning state (each state
-            // resolves its own graph), fall back to the model's owner
-            // state if the manager isn't yet bound (atypical).
             var resolver = (this.OwnerState as IModelResolver)
                 ?? (target.OwnerState as IModelResolver);
             if (resolver == null) return null;
@@ -1576,10 +1284,6 @@ end
 
         LuaFunction mNewTableFunc;
 
-        /// <summary>
-        /// Allocates an empty Lua table for handing structured data to
-        /// pack callbacks.
-        /// </summary>
         [NLua.LuaHide]
         public LuaTable CreateTable()
         {
@@ -1592,9 +1296,6 @@ end
         public LuaItem CreateLuaItem()
         {
             LuaItem item = new LuaItem();
-            // Register the freshly-created LuaItem into the owning state's
-            // ItemDatabase. This ScriptManager belongs to the state that
-            // is currently running its init.lua / pack scripts.
             var ownerState = this.OwnerState as Sessions.TrackerState;
             if (ownerState != null)
             {

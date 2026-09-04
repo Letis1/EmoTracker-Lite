@@ -5,21 +5,8 @@ namespace EmoTracker.Data.Locations
 {
     public class AccessibilityRule
     {
-        // Phase 7.2: the static cache + EnableCache toggle moved off this
-        // type onto a per-state AccessibilityRuleCache held by each
-        // LocationDatabase. EnableCache is preserved as a process-wide
-        // override that propagates to every state's cache on next access
-        // (so unit tests that disable caching see consistent behavior).
         static bool sbEnableCache = true;
 
-        /// <summary>
-        /// Phase 7.2: the cache itself is per-state, but this app-wide flag
-        /// is consulted at the top of each rule evaluation. When false, the
-        /// rule bypasses the per-state cache entirely (read-through every
-        /// call). Setting it to false also clears every active state's
-        /// cache via the <see cref="EnableCacheChanged"/> hook installed by
-        /// <see cref="LocationDatabase"/>.
-        /// </summary>
         public static bool EnableCache
         {
             get { return sbEnableCache; }
@@ -31,25 +18,10 @@ namespace EmoTracker.Data.Locations
             }
         }
 
-        /// <summary>
-        /// Phase 7.2 hook: <see cref="LocationDatabase"/> subscribes so a
-        /// process-wide <see cref="EnableCache"/> flip propagates to every
-        /// per-state cache.
-        /// </summary>
         internal static event Action<bool> EnableCacheChanged;
 
         static uint GetProviderCountForCode(string code, Sessions.TrackerState state, out AccessibilityLevel maxAccessibility)
         {
-            // Phase 7.2 / 7.1.h fix: lookup goes through the per-state cache
-            // first, then through the state-level ICodeProvider dispatcher
-            // (state.ProviderCountForCode), which routes `@`-prefixed codes
-            // to LocationDatabase, `$`-prefixed codes to ScriptManager (Lua
-            // accessibility functions), and bare codes to ItemDatabase.
-            // The Phase 7.2 refactor mistakenly hard-routed every lookup
-            // through state.Items, which silently returned 0 for `@` and
-            // `$` codes — making rules like "ow_vanilla_1b,@OW Castle Courtyard"
-            // (and any pack with Lua-driven accessibility, e.g. CodeTracker)
-            // evaluate to None for everything.
             var cache = state?.Locations?.RuleCache;
 
             if (sbEnableCache && cache != null && cache.TryGet(code, out var cachedLevel, out var cachedCount))
@@ -64,7 +36,6 @@ namespace EmoTracker.Data.Locations
                 return 0;
             }
 
-            // Dispatch via the state's ICodeProvider — handles @ / $ prefixes.
             uint count = state.ProviderCountForCode(code, out maxAccessibility);
 
             if (sbEnableCache && cache != null)
@@ -143,12 +114,6 @@ namespace EmoTracker.Data.Locations
             }
         }
 
-        /// <summary>
-        /// Phase 7.2: evaluates this rule against the given state's item
-        /// catalog and per-state accessibility cache. Replaces the previous
-        /// parameterless <c>AccessibilityLevel</c> property which read from
-        /// a static cache + the singleton <c>Tracker.Instance</c>.
-        /// </summary>
         public AccessibilityLevel GetAccessibilityLevel(Sessions.TrackerState state)
         {
             AccessibilityLevel level = AccessibilityLevel.Normal;

@@ -57,8 +57,6 @@ namespace EmoTracker.Data.Locations
             mNoteTakingSite.Owner = this;
         }
 
-        // -------- KVMutable properties ----------------------------------------
-
         private string _name;
         public string Name
         {
@@ -143,8 +141,6 @@ namespace EmoTracker.Data.Locations
             set => SetProperty(ref _hasVisibleSections, value);
         }
 
-        // -------- Pinned (always fires side-effects) -------------------------
-
         private bool _pinned;
         public bool Pinned
         {
@@ -160,8 +156,6 @@ namespace EmoTracker.Data.Locations
                     locDb?.UnpinLocation(this);
             }
         }
-
-        // -------- Cross-references -------------------------------------------
 
         public Location Parent
         {
@@ -191,8 +185,6 @@ namespace EmoTracker.Data.Locations
             }
             set { mGroupRef.Set(value); NotifyPropertyChanged(); }
         }
-
-        // -------- Owned children / sections collections ----------------------
 
         public IEnumerable<Location> Children
         {
@@ -242,8 +234,6 @@ namespace EmoTracker.Data.Locations
             return false;
         }
 
-        // -------- Definition data accessors ----------------------------------
-
         public AccessibilityRuleSet AccessibilityRules { get { return mAccessibility; } }
 
         public AccessibilityLevel BaseAccessibilityLevel { get { return mCachedBaseAccessibility; } }
@@ -265,8 +255,6 @@ namespace EmoTracker.Data.Locations
                 return count;
             }
         }
-
-        // -------- Domain operations -------------------------------------------
 
         public void FullClearAllPossible()
         {
@@ -468,8 +456,6 @@ namespace EmoTracker.Data.Locations
             }
         }
 
-        // -------- Section References (persistable) ---------------------------
-
         public string GetPersistableSectionReference(Section section)
         {
             int idx = mSections.IndexOf(section);
@@ -509,11 +495,7 @@ namespace EmoTracker.Data.Locations
             return section;
         }
 
-        // -------- INoteTaking -------------------------------------------------
-
         public NoteTakingSite NoteTakingSite { get { return mNoteTakingSite; } }
-
-        // -------- Badges ------------------------------------------------------
 
         public ObservableDictionary<string, BadgeEntry> Badges { get { return mBadges; } }
         public ObservableCollection<BadgeEntry> BadgeItems { get { return mBadgeItems; } }

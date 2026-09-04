@@ -22,16 +22,8 @@ namespace EmoTracker.Data.Locations
             mRules.Add(rule);
         }
 
-        /// <summary>
-        /// Phase 7.2: evaluates the rule set in the context of <paramref name="state"/>.
-        /// Replaces the previous parameterless <c>Accessibility</c> property which
-        /// read through a static cache + <c>Tracker.Instance</c>.
-        /// </summary>
         public AccessibilityLevel GetAccessibility(Sessions.TrackerState state)
         {
-            // Phase 7.3: prefer per-state IgnoreAllLogic; fall back to the
-            // app-wide forwarder (which itself reads through to active state
-            // when one is present).
             bool ignoreLogic = state?.Settings?.IgnoreAllLogic ?? ApplicationSettings.Instance.IgnoreAllLogic;
             if (ignoreLogic)
                 return AccessibilityLevel.Normal;
@@ -52,9 +44,6 @@ namespace EmoTracker.Data.Locations
 
         public AccessibilityLevel GetAccessibilityWithoutModifiers(Sessions.TrackerState state)
         {
-            // Phase 7.3: prefer per-state IgnoreAllLogic; fall back to the
-            // app-wide forwarder (which itself reads through to active state
-            // when one is present).
             bool ignoreLogic = state?.Settings?.IgnoreAllLogic ?? ApplicationSettings.Instance.IgnoreAllLogic;
             if (ignoreLogic)
                 return AccessibilityLevel.Normal;

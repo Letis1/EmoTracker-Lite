@@ -17,7 +17,6 @@ namespace EmoTracker.Data.AutoTracking
         public abstract IReadOnlyList<IProviderOption> Options { get; }
         public abstract IReadOnlyList<IProviderOperation> Operations { get; }
 
-        // Sync read — override in providers where sync is native
         public virtual bool Read(ulong startAddress, byte[] buffer)
         {
             var result = ReadAsync(startAddress, buffer.Length).GetAwaiter().GetResult();
@@ -57,7 +56,6 @@ namespace EmoTracker.Data.AutoTracking
             return result.success;
         }
 
-        // Sync write — override in providers where sync is native
         public virtual bool Write(ulong startAddress, byte[] buffer)
         {
             return WriteAsync(startAddress, buffer).GetAwaiter().GetResult();
@@ -83,7 +81,6 @@ namespace EmoTracker.Data.AutoTracking
             return Write64Async(address, value).GetAwaiter().GetResult();
         }
 
-        // Async read — override in providers where async is native (e.g., SNI gRPC)
         public virtual Task<(bool success, byte[] data)> ReadAsync(ulong startAddress, int length)
         {
             byte[] buffer = new byte[length];
@@ -115,7 +112,6 @@ namespace EmoTracker.Data.AutoTracking
             return Task.FromResult((success, value));
         }
 
-        // Async write — override in providers where async is native
         public virtual Task<bool> WriteAsync(ulong startAddress, byte[] buffer)
         {
             return Task.FromResult(Write(startAddress, buffer));

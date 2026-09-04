@@ -6,10 +6,6 @@ using Serilog.Core;
 using Serilog.Events;
 using System;
 
-// Phase 6 step 11: this file is the Serilog → developer-terminal bridge —
-// pure logging, by definition app-wide. The ApplicationModel.Instance?.PrimaryState?.Scripts accesses
-// here are the documented "logging-only callsites are an acceptable
-// fallback" case from the [Obsolete] message on ApplicationModel.Instance?.PrimaryState?.Scripts.
 #pragma warning disable CS0618
 
 namespace EmoTracker.Services
@@ -18,8 +14,6 @@ namespace EmoTracker.Services
     {
         private readonly IFormatProvider mFormatProvider;
 
-        // Log messages from these subsystems are internal infrastructure concerns
-        // and should not surface in the pack developer terminal.
         private static readonly string[] sExcludedPrefixes = { "[Voice]", "[NDI]", "[MCP]", "[SNI]", "[NWA]" };
 
         public DeveloperTerminalSink(IFormatProvider formatProvider)
@@ -31,8 +25,6 @@ namespace EmoTracker.Services
         {
             var message = logEvent.RenderMessage(mFormatProvider);
 
-            // Filter out infrastructure subsystem messages that are not relevant
-            // to pack developers using the developer console.
             foreach (var prefix in sExcludedPrefixes)
             {
                 if (message.StartsWith(prefix, StringComparison.Ordinal))

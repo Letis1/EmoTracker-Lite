@@ -11,9 +11,6 @@ using Avalonia.Media;
 
 namespace EmoTracker.UI
 {
-    /// <summary>
-    /// Interaction logic for ChestListControl.axaml
-    /// </summary>
     public partial class ChestListControl : UserControl
     {
         #region --- Styled Properties ---
@@ -102,12 +99,10 @@ namespace EmoTracker.UI
 
         #endregion
 
-        // Each entry is the pre-resolved IImage for that chest slot (computed in UpdateChests).
         private readonly ObservableCollection<IImage?> mChestImages = new ObservableCollection<IImage?>();
 
         public IEnumerable<IImage?> Chests => mChestImages;
 
-        // The single image shown in compact mode.
         public static readonly StyledProperty<IImage?> CurrentCompactImageProperty =
             AvaloniaProperty.Register<ChestListControl, IImage?>(nameof(CurrentCompactImage));
 
@@ -117,26 +112,18 @@ namespace EmoTracker.UI
             private set => SetValue(CurrentCompactImageProperty, value);
         }
 
-        /// <summary>
-        /// Returns the DataTemplate to use for the ContentPresenter.
-        /// Replaces the WPF DataTrigger that switched between CompactTemplate and FullTemplate.
-        /// </summary>
         public IDataTemplate? CurrentTemplate =>
             Compact
                 ? Resources.TryGetValue("CompactTemplate", out var ct) ? ct as IDataTemplate : null
                 : Resources.TryGetValue("FullTemplate", out var ft) ? ft as IDataTemplate : null;
 
-        // Cached copies of StyledProperty values used in UpdateChests.
-        // Accessing GetValue() during popup teardown can throw because bindings transiently
-        // set values to UnsetValue, causing style-resolution traversal on a broken visual tree.
-        // We cache the values here so UpdateChests() never calls GetValue() at all.
         private IImage? _closedChest;
         private IImage? _openChest;
         private IImage? _unavailableClosedChest;
         private IImage? _unavailableOpenChest;
-        private bool    _accessible = true;  // mirrors AccessibleProperty default
-        private uint    _count      = 5u;    // mirrors CountProperty default
-        private uint    _available  = 3u;    // mirrors AvailableProperty default
+        private bool    _accessible = true;
+        private uint    _count      = 5u;
+        private uint    _available  = 3u;
 
         public ChestListControl()
         {
@@ -147,11 +134,6 @@ namespace EmoTracker.UI
         {
             base.OnPropertyChanged(change);
 
-            // Keep cached values in sync and only call UpdateChests for the properties
-            // that actually affect display. Calling it for every property change (including
-            // inherited layout/visual properties) causes crashes during popup teardown when
-            // Avalonia fires property-changed notifications while the overlay's visual root
-            // is already detached from the window.
             if      (change.Property == ClosedChestProperty)            _closedChest            = change.GetNewValue<IImage?>();
             else if (change.Property == OpenChestProperty)              _openChest              = change.GetNewValue<IImage?>();
             else if (change.Property == UnavailableClosedChestProperty) _unavailableClosedChest = change.GetNewValue<IImage?>();
@@ -179,7 +161,6 @@ namespace EmoTracker.UI
                     : (_accessible ? _openChest              : _unavailableOpenChest);
             }
 
-            // Compact mode: single image — open chest when all cleared, closed otherwise
             CurrentCompactImage = _available == 0
                 ? (_accessible ? _openChest : _unavailableOpenChest)
                 : (_accessible ? _closedChest : _unavailableClosedChest);

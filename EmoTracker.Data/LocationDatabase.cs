@@ -13,24 +13,12 @@ using System.Linq;
 
 namespace EmoTracker.Data
 {
-    /// <summary>
-    /// Phase 7.1: <see cref="LocationDatabase"/> is per-state. Each
-    /// <c>TrackerState</c> owns one. Reach via the holder's
-    /// <see cref="ModelTypeBase.OwnerState"/>, or via
-    /// <c>ApplicationModel.Instance.PrimaryState.Locations</c> /
-    /// <c>Sessions.SessionContext.ActiveState.Locations</c>.
-    /// </summary>
     public class LocationDatabase : ObservableObject, ICodeProvider
     {
-        // Phase 6 step 11: back-reference to the owning TrackerState.
         internal Sessions.TrackerState State { get; set; }
 
         public class SuspendRefreshScope : IDisposable
         {
-            // Capture the target LocationDatabase at construction so a state
-            // swap mid-scope doesn't push on one instance and pop on another.
-            // Construction always requires an explicit target — there is no
-            // ambient state slot to fall back to.
             readonly LocationDatabase mTarget;
 
             public SuspendRefreshScope(LocationDatabase target)
@@ -53,9 +41,6 @@ namespace EmoTracker.Data
         ObservableCollection<Location> mPinnedLocations = new ObservableCollection<Location>();
         ObservableCollection<Location> mVisibleLocations = new ObservableCollection<Location>();
 
-        // Depth only. This used to be a stack of captured Environment.StackTrace
-        // strings that nothing ever read, formatting the whole managed stack on
-        // every push — including one per item click.
         private int mSuspendRefreshDepth;
 
         public bool SuspendRefresh
@@ -85,7 +70,6 @@ namespace EmoTracker.Data
             }
         }
 
-
         public Location Root
         {
             get { return mRoot; }
@@ -112,23 +96,14 @@ namespace EmoTracker.Data
             get { return mPinnedLocations; }
         }
 
-        // Phase 7.2: per-state accessibility-rule cache. Lives here so it
-        // shares the LocationDatabase's lifetime (one per state) and is
-        // reachable from rule consumers via state.Locations.RuleCache.
         readonly Locations.AccessibilityRuleCache mRuleCache = new Locations.AccessibilityRuleCache();
         internal Locations.AccessibilityRuleCache RuleCache => mRuleCache;
 
         public LocationDatabase()
         {
-            // Phase 7.2: keep the per-instance cache enabled flag in sync
-            // with the process-wide AccessibilityRule.EnableCache toggle,
-            // so a unit test (or the legacy debug setting) that flips that
-            // global propagates to this state's cache.
             mRuleCache.Enabled = Locations.AccessibilityRule.EnableCache;
             Locations.AccessibilityRule.EnableCacheChanged += OnEnableCacheChanged;
 
-            // Invalidate the lazy name-index whenever the location set
-            // changes membership. Lazy-rebuilt on next FindLocation call.
             mAllLocations.CollectionChanged += (_, __) => InvalidateNameIndex();
         }
 
@@ -144,8 +119,6 @@ namespace EmoTracker.Data
             mLocationIndex.Clear();
             mPinnedLocations.Clear();
             mVisibleLocations.Clear();
-            // Stamp OwnerState + register before property setters fire so
-            // any [OnChanged] hooks resolve the owning state.
             mRoot = new Location();
             mRoot.OwnerState = this.State;
             this.State?.RegisterModel(mRoot);
@@ -182,13 +155,11 @@ namespace EmoTracker.Data
 
         public bool LegacyLoad(IGamePackage package, Sessions.TrackerState state)
         {
-            //  Do not load legacy data if we already have new-style data
             if (mAllLocations.Count > 0)
                 return true;
 
             return IncrementalLoad("locations.json", package, true, state);
         }
-
 
         internal bool IncrementalLoad(string path, IGamePackage package, bool bLegacy = false, Sessions.TrackerState state = null)
         {
@@ -257,7 +228,6 @@ namespace EmoTracker.Data
 
         public uint ProviderCountForCode(string code, out AccessibilityLevel maxAccessibilityLevel)
         {
-            //  Do all searches in lower case
             code = code.ToLower();
 
             maxAccessibilityLevel = GetAccessibilityForCode(code);
@@ -290,7 +260,6 @@ namespace EmoTracker.Data
 
         public object FindObjectForCode(string code)
         {
-            //  Do all searches in lower case
             code = code.ToLower();
 
             string[] components = code.Split('/');
@@ -309,21 +278,6 @@ namespace EmoTracker.Data
             return null;
         }
 
-        // Lazy-built case-insensitive name → Location index. Backs
-        // FindLocation, which is hammered during accessibility refresh
-        // for every @-prefixed code rule. The legacy linear scan
-        // re-fetched each Location.Name through MutableKeyValueStore +
-        // DeepCopyForStore on every call, which (per profile) burned
-        // ~62ms / 437ms (14%) of refresh time on a CodeTracker lamp
-        // toggle. The index amortizes that to one Name read per
-        // location across the index build, hit by O(1) thereafter.
-        //
-        // Invalidation: cleared whenever AllLocations changes
-        // membership (Add/Remove/Reset). Mid-session name renames
-        // without a membership change would leave the index stale; in
-        // practice Location.Name is set during pack-load and rarely
-        // mutates after that. If a future feature renames Locations
-        // dynamically it should call InvalidateNameIndex() explicitly.
         Dictionary<string, Location> mNameIndex;
 
         void EnsureNameIndex()
@@ -335,8 +289,6 @@ namespace EmoTracker.Data
                 if (location == null) continue;
                 var nm = location.Name;
                 if (string.IsNullOrEmpty(nm)) continue;
-                // Preserve "first match wins" semantics from the legacy
-                // linear scan: do not overwrite an existing entry.
                 if (!idx.ContainsKey(nm))
                     idx[nm] = location;
             }
@@ -375,34 +327,17 @@ namespace EmoTracker.Data
         bool mbInRefresh = false;
         uint mPendingRefreshCount = 0;
 
-        // Holder-aware script-manager lookup for standard-callback dispatch.
-        // Prefers mRoot's per-state ScriptManager when a pack root has been
-        // parsed; otherwise falls back to the owning state's Scripts.
-        // Returns null when this LocationDatabase has no state context
-        // (test scenarios) — callers must null-check.
         IScriptManager GetActiveScriptManager()
         {
             if (mRoot != null) return mRoot.GetScriptManager();
             return State?.Scripts;
         }
 
-        // Peer-catalog access: the State back-ref is set when this
-        // LocationDatabase is wired into a TrackerState. Returns null in
-        // test scenarios where no state is installed.
         MapDatabase ActiveMaps()
         {
             return State?.Maps;
         }
 
-        /// <summary>
-        /// Triggers an accessibility-refresh sweep over this state's
-        /// locations. Public so cross-assembly callers (ApplicationModel,
-        /// extensions) can force a refresh after operations that leave
-        /// cached values stale relative to a fresh evaluation. Pass
-        /// <c>bPendingOnly: true</c>
-        /// for the legacy "only refresh if there are pending requests"
-        /// semantics.
-        /// </summary>
         public void RefreshAccessibility(bool bPendingOnly = false)
         {
             if (!SuspendRefresh)
@@ -413,7 +348,6 @@ namespace EmoTracker.Data
                 if (!mbInRefresh)
                 {
                     bool bRefreshedAccessibility = false;
-
 
                     try
                     {
@@ -426,15 +360,9 @@ namespace EmoTracker.Data
                                 mPendingRefreshCount = 0;
                                 bRefreshedAccessibility = true;
 
-                                // Phase 7.2: per-state cache clear (was static AccessibilityRule.ClearCaches).
                                 mRuleCache.Clear();
                                 this.State?.Scripts.ClearExpressionCache();
 
-                                // Phase 5 step 5: route the standard-callback through the
-                                // holder-aware path. mRoot is a Location (ModelTypeBase),
-                                // so its GetScriptManager() override (Phase 6) returns the
-                                // owning state's ScriptManager. Falls back to the singleton
-                                // host when no pack is loaded (mRoot == null).
                                 GetActiveScriptManager()?.InvokeStandardCallback(StandardCallback.AccessibilityUpdating);
 
                                 if (mRoot != null)
@@ -442,17 +370,12 @@ namespace EmoTracker.Data
 
                                 ActiveMaps()?.MarkVisibilityDirty();
                             }
-                        } // queued PropertyChanged notifications fire here, before AccessibilityUpdated
+                        }
                     }
                     finally
                     {
                         mbInRefresh = false;
 
-                        // Do NOT clear caches here — they were built during RefreshAccessibility()
-                        // above and must survive into the AccessibilityUpdated callback so that
-                        // any rule evaluations triggered by that callback benefit from the cache.
-                        // Clearing here negated all caching, reproducing the slow-update symptom
-                        // that enable_accessibility_rule_caching was introduced to fix.
                         ActiveMaps()?.UpdateVisibilityIfNecessary();
 
                         if (bRefreshedAccessibility)
@@ -461,11 +384,9 @@ namespace EmoTracker.Data
                         }
                     }
                 }
-
             }
             else
             {
-                // Phase 7.2: per-state cache clear.
                 mRuleCache.Clear();
                 ++mPendingRefreshCount;
             }
@@ -489,9 +410,6 @@ namespace EmoTracker.Data
 
         Location LoadLocation(IGamePackage package, Location parent, JObject data, Sessions.TrackerState state)
         {
-            // Stamp OwnerState before any property setters fire so any
-            // [OnChanged] hooks (accessibility refresh, etc.) resolve the
-            // owning state on the first invocation.
             Location instance = new Location();
             instance.OwnerState = state;
             state?.RegisterModel(instance);
@@ -499,7 +417,6 @@ namespace EmoTracker.Data
             instance.ShortName = data.GetValue<string>("short_name");
             instance.Parent = parent;
 
-            //  Allow for an explicit parent override
             string parentOverride = data.GetValue<string>("parent");
             if (!string.IsNullOrWhiteSpace(parentOverride))
             {
@@ -599,18 +516,6 @@ namespace EmoTracker.Data
                     section.HostedItemCode = sectionData.GetValue<string>("hosted_item");
                     section.GateItemCode = sectionData.GetValue<string>("gate_item");
 
-                    // Phase 7.1 fix: gate on the raw HostedItemCode string
-                    // rather than the resolved HostedItem instance. Item
-                    // resolution at parse time can lag behind the location
-                    // parse (item code-index isn't built until BuildCodeIndex
-                    // runs at the end of PackageLoader.LoadInto), and per-state
-                    // OwnerState routing for HostedItemId can leave the cache
-                    // stale until the first explicit read.
-                    // The intent of the original condition was "skip empty
-                    // placeholder sections that have neither chests nor a
-                    // hosted item" — using the JSON-supplied code is the
-                    // correct invariant for that intent and resolves at
-                    // pack-author-time, not runtime.
                     if (section.ChestCount > 0 || !string.IsNullOrWhiteSpace(section.HostedItemCode))
                         instance.AddSection(section);
                 }
@@ -641,7 +546,6 @@ namespace EmoTracker.Data
                             size = size < 0 ? map.LocationSize : size;
                             bordersize = bordersize < 0 ? map.LocationBorderThickness : bordersize;
 
-                            // Stamp OwnerState + register before setters fire.
                             MapLocation mapLocation = new MapLocation();
                             mapLocation.OwnerState = state;
                             state?.RegisterModel(mapLocation);
@@ -748,7 +652,6 @@ namespace EmoTracker.Data
 
                             if (section.CapturedItem != null)
                             {
-                                // Phase 6 step 11: prefer the peer ItemDatabase from this state.
                                 var itemDb = this.State?.Items;
                                 sectionData["captured_item"] = itemDb?.GetPersistableItemReference(section.CapturedItem, allowAnyType: true);
                             }
@@ -858,7 +761,6 @@ namespace EmoTracker.Data
 
                         string capturedItemRef = sectionData.GetValue<string>("captured_item");
                         {
-                            // Phase 6 step 11: prefer the peer ItemDatabase from this state.
                             var itemDb = this.State?.Items;
                             ITrackableItem captureItem = itemDb?.ResolvePersistableItemReference(capturedItemRef);
 

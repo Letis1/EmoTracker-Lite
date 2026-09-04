@@ -10,15 +10,8 @@ using System.Globalization;
 
 namespace EmoTracker.UI
 {
-    /// <summary>
-    /// Interaction logic for NoteTakingSiteView.axaml
-    /// </summary>
     public partial class NoteTakingSiteView : UserControl
     {
-        /// <summary>
-        /// Returns <c>false</c> when the value is null, <c>true</c> otherwise.
-        /// Used to hide the Items column when <c>Items</c> is null.
-        /// </summary>
         public static readonly IValueConverter NullToFalseConverter =
             new FuncValueConverter<object?, bool>(v => v != null);
 
@@ -48,13 +41,8 @@ namespace EmoTracker.UI
                 var note = new Data.Notes.MarkdownTextWithItemsNote();
                 noteContainer.AddNote(note);
 
-                // Scroll the newly added note into view.
-                // ItemsControl doesn't expose ContainerFromItem directly in Avalonia;
-                // use the ListBox equivalent if the template is ever changed to a ListBox.
-                // For ItemsControl, we find the last visual child and bring it into view.
                 if (NotesItemsControl.ItemCount > 0)
                 {
-                    // Trigger a layout pass so the new container exists, then scroll.
                     Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                     {
                         var panel = NotesItemsControl.ItemsPanelRoot;

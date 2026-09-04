@@ -72,7 +72,6 @@ namespace EmoTracker.Providers.SNI
                 mMemoryClient = new DeviceMemory.DeviceMemoryClient(channel);
                 mControlClient = new DeviceControl.DeviceControlClient(channel);
 
-                // Verify device is reachable by attempting a mapping detect
                 var detectResponse = await mMemoryClient.MappingDetectAsync(new DetectMemoryMappingRequest
                 {
                     Uri = mUri,
@@ -127,7 +126,6 @@ namespace EmoTracker.Providers.SNI
                     case "SA1": return MemoryMapping.Sa1;
                 }
             }
-            // "Auto" — use the mapping detected during connect
             return mDetectedMapping;
         }
 
@@ -153,9 +151,6 @@ namespace EmoTracker.Providers.SNI
             }
         }
 
-        // Async read — native for gRPC
-        // All awaits use ConfigureAwait(false) to prevent deadlocks when sync
-        // wrappers call .GetAwaiter().GetResult() from the UI thread.
         public override async Task<(bool success, byte[] data)> ReadAsync(ulong startAddress, int length)
         {
             if (mMemoryClient == null || !mConnected)
@@ -246,7 +241,6 @@ namespace EmoTracker.Providers.SNI
             return (false, 0);
         }
 
-        // Async write — native for gRPC
         public override async Task<bool> WriteAsync(ulong startAddress, byte[] buffer)
         {
             if (mMemoryClient == null || !mConnected)
@@ -321,7 +315,6 @@ namespace EmoTracker.Providers.SNI
             return await WriteAsync(address, BitConverter.GetBytes(value)).ConfigureAwait(false);
         }
 
-        // Sync — blocks on async (called from 30ms timer thread via Task.Run)
         public override bool Read(ulong startAddress, byte[] buffer)
         {
             var result = ReadAsync(startAddress, buffer.Length).GetAwaiter().GetResult();

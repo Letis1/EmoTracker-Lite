@@ -11,18 +11,6 @@ using EmoTracker.Core.Services;
 
 namespace EmoTracker.UI
 {
-    /// <summary>
-    /// Temporary instrumentation for the orientation-switch freeze.
-    ///
-    /// The DataContext swap itself returns in ~10ms, but the tree is realized
-    /// on a later dispatcher pass, so bracketing the assignment measures the
-    /// wrong window. This instead measures the whole stall: a probe posted at
-    /// Background priority cannot run until the UI thread has finished the
-    /// deferred layout, render and every job queued ahead of it, so the delay
-    /// before it fires is the freeze the user actually feels.
-    ///
-    /// On in Debug builds; set EMOTRACKER_LAYOUT_TIMING=1 to force it on in Release.
-    /// </summary>
     static class LayoutRebuildDiagnostics
     {
         public static bool Enabled =>
@@ -39,8 +27,6 @@ namespace EmoTracker.UI
             "Release";
 #endif
 
-        // Subscription churn during the current swap. ItemGridView/MapView bump
-        // these so an O(n^2) re-hook shows up as a count, not a hunch.
         static int sHookPasses;
         static int sHookedObjects;
 
@@ -50,10 +36,6 @@ namespace EmoTracker.UI
             Interlocked.Add(ref sHookedObjects, objectsHooked);
         }
 
-        /// <summary>
-        /// Times the one-off construction of a per-orientation view. After the
-        /// first build of each, a flip is a visibility toggle and reports nothing.
-        /// </summary>
         public static void MeasureFirstBuild(Control target, object dataContext, string reason)
         {
             if (!Enabled)
@@ -90,7 +72,6 @@ namespace EmoTracker.UI
             target.DataContext = newDataContext;
             double assign = sw.Elapsed.TotalMilliseconds;
 
-            // First layout pass that completes after the swap.
             double layoutDoneAt = -1;
             EventHandler onLayout = null;
             onLayout = (s, e) =>
@@ -103,8 +84,6 @@ namespace EmoTracker.UI
             };
             target.LayoutUpdated += onLayout;
 
-            // Runs only once the UI thread is free again: everything the swap
-            // triggered (layout, render, queued jobs) has drained by then.
             Dispatcher.UIThread.Post(() =>
             {
                 double stall = total.Elapsed.TotalMilliseconds;

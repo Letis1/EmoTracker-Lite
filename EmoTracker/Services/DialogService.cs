@@ -18,22 +18,11 @@ namespace EmoTracker.Services
         public static void SetBackend(IDialogService service) { mInstance = service; }
     }
 
-    /// <summary>
-    /// Avalonia dialog service: in-house <see cref="MessageDialog"/> for
-    /// message boxes (replacing MsBox.Avalonia, which crashed on Ctrl+C
-    /// from a modal — issue #68) and Avalonia <see cref="IStorageProvider"/>
-    /// for file pickers.
-    /// </summary>
     public class AvaloniaDialogService : IDialogService
     {
         private static Window? GetMainWindow() =>
             (Avalonia.Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
 
-        // Sync methods are no-ops by design. The interface keeps them for API
-        // compat, but a synchronous modal would block the UI thread (and only
-        // a handful of pre-async call sites still use them). Async variants
-        // are the supported entry points; sync calls are observably no-ops
-        // exactly as they were under MsBox.Avalonia.
         public bool? ShowYesNoCancel(string title, string message) => true;
         public bool ShowYesNo(string title, string message, bool defaultYes = true) => defaultYes;
         public void ShowOK(string title, string message) { }
@@ -48,7 +37,7 @@ namespace EmoTracker.Services
             {
                 MessageDialogResult.Yes => (bool?)true,
                 MessageDialogResult.No  => false,
-                _                       => null,   // Cancel / Esc / suppressed
+                _                       => null,
             };
         }
 
@@ -74,7 +63,7 @@ namespace EmoTracker.Services
 
             IStorageFolder startFolder = null;
             try { startFolder = await topLevel.StorageProvider.TryGetFolderFromPathAsync(new Uri(initialDirectory)); }
-            catch { /* ignore invalid path */ }
+            catch { }
 
             var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
@@ -95,7 +84,7 @@ namespace EmoTracker.Services
 
             IStorageFolder startFolder = null;
             try { startFolder = await topLevel.StorageProvider.TryGetFolderFromPathAsync(new Uri(initialDirectory)); }
-            catch { /* ignore invalid path */ }
+            catch { }
 
             var file = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
@@ -106,10 +95,6 @@ namespace EmoTracker.Services
             return file?.Path.LocalPath;
         }
 
-        /// <summary>
-        /// Converts a WPF-style filter string ("Description|*.ext|Description2|*.ext2")
-        /// to a list of <see cref="FilePickerFileType"/> objects for Avalonia's StorageProvider.
-        /// </summary>
         private static IReadOnlyList<FilePickerFileType> ParseFilter(string wpfFilter)
         {
             var types = new List<FilePickerFileType>();

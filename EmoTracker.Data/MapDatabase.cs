@@ -11,16 +11,8 @@ using System.IO;
 
 namespace EmoTracker.Data
 {
-    /// <summary>
-    /// Phase 7.1: <see cref="MapDatabase"/> is per-state. Each
-    /// <c>TrackerState</c> owns one. Reach via the holder's
-    /// <see cref="ModelTypeBase.OwnerState"/>, or via
-    /// <c>ApplicationModel.Instance.PrimaryState.Maps</c> /
-    /// <c>Sessions.SessionContext.ActiveState.Maps</c>.
-    /// </summary>
     public class MapDatabase : ObservableObject
     {
-        // Phase 6 step 11: back-reference to the owning TrackerState.
         internal Sessions.TrackerState State { get; set; }
 
         ObservableCollection<Map> mMaps = new ObservableCollection<Map>();
@@ -42,7 +34,6 @@ namespace EmoTracker.Data
 
         public bool LegacyLoad(IGamePackage package, Sessions.TrackerState state)
         {
-            //  Do not load legacy data if we already have new-style data
             if (mMaps.Count > 0)
                 return true;
 
@@ -69,9 +60,6 @@ namespace EmoTracker.Data
                                 JArray maps = (JArray)JToken.ReadFrom(new JsonTextReader(reader));
                                 foreach (JObject map in maps)
                                 {
-                                    // Stamp OwnerState + register in resolver BEFORE
-                                    // setting properties so [OnChanged] hooks resolve
-                                    // the holder's state on first access.
                                     var mapObj = new Map();
                                     mapObj.OwnerState = state;
                                     state?.RegisterModel(mapObj);
@@ -134,6 +122,5 @@ namespace EmoTracker.Data
                 }
             }
         }
-
     }
 }

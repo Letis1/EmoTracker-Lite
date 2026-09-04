@@ -9,16 +9,8 @@ using System.IO;
 
 namespace EmoTracker.Data.Layout
 {
-    /// <summary>
-    /// Phase 7.1: <see cref="LayoutManager"/> is per-state. Each
-    /// <c>TrackerState</c> owns one. Reach via the holder's
-    /// <see cref="ModelTypeBase.OwnerState"/>, or via
-    /// <c>ApplicationModel.Instance.PrimaryState.Layouts</c> /
-    /// <c>Sessions.SessionContext.ActiveState.Layouts</c>.
-    /// </summary>
     public class LayoutManager : ObservableObject
     {
-        // Phase 6 step 11: back-reference to the owning TrackerState.
         internal Sessions.TrackerState State { get; set; }
 
         Dictionary<string, LayoutItem> mUidToLayoutItem = new Dictionary<string, LayoutItem>();
@@ -80,10 +72,6 @@ namespace EmoTracker.Data.Layout
 
                                         if (layout.Root != null)
                                             mKeyToLayout[name] = layout;
-                                        // Register the freshly-parsed layout in the
-                                        // owning state's resolver so cross-state
-                                        // references find it (per the construction-time
-                                        // OwnerState contract).
                                         this.State?.RegisterModel(layout);
                                     }
                                 }
@@ -130,10 +118,6 @@ namespace EmoTracker.Data.Layout
 
                                         if (layout.Root != null)
                                             mKeyToLayout[name] = layout;
-                                        // Register the freshly-parsed layout in the
-                                        // owning state's resolver so cross-state
-                                        // references find it (per the construction-time
-                                        // OwnerState contract).
                                         this.State?.RegisterModel(layout);
                                     }
                                 }
@@ -150,7 +134,6 @@ namespace EmoTracker.Data.Layout
                 }
             }
         }
-
 
         internal void RegisterLayoutItemForUID(string uid, LayoutItem layoutItem)
         {

@@ -6,21 +6,6 @@ using System;
 
 namespace EmoTracker.Extensions.LuaDebugger
 {
-    /// <summary>
-    /// Application-scoped extension that hosts the in-process
-    /// Lua DAP server. Listens on port 27126 (override via
-    /// <c>EMOTRACKER_DAP_PORT</c>). Dev-mode only — disabled
-    /// completely outside <c>UserDirectory.IsDevMode</c> the same way
-    /// the MCP server is, so production builds carry zero TCP
-    /// surface from this code path.
-    ///
-    /// <para>
-    /// The companion VS Code extension <c>emotracker-lua-debug</c>
-    /// (under <c>vscode-extensions/</c>) connects on attach and
-    /// drives breakpoints / stepping / variable inspection against
-    /// each TrackerState's interpreter.
-    /// </para>
-    /// </summary>
     public class LuaDebuggerExtension : ObservableObject, IExtension
     {
         const int DefaultPort = 27126;
@@ -43,9 +28,6 @@ namespace EmoTracker.Extensions.LuaDebugger
             private set => SetProperty(ref mStatusText, value);
         }
 
-        // No status-bar surface yet — uses the same dev-mode-only
-        // gate as MCP and stays silent until we want a green-when-
-        // attached indicator. Returning null opts out cleanly.
         public object StatusBarControl => null;
 
         LuaDebugServer mServer;
@@ -62,13 +44,6 @@ namespace EmoTracker.Extensions.LuaDebugger
                 if (!string.IsNullOrEmpty(portEnv) && int.TryParse(portEnv, out int envPort))
                     port = envPort;
 
-                // Bridge debug-layer trace output into Serilog so
-                // EMOTRACKER_DAP_TRACE=1 surfaces in the same log
-                // sink as the rest of the app (visible to a debug
-                // build via the developer terminal + Serilog file
-                // sink). Without this bridge, Console.WriteLine
-                // would be swallowed because EmoTracker is a WinExe
-                // and never attaches a console.
                 LuaDebuggee.Sink = msg => Log.Information(msg);
 
                 mServer = new LuaDebugServer(port);

@@ -12,37 +12,17 @@ using System.IO;
 
 namespace EmoTracker.Data
 {
-    /// <summary>
-    /// Phase 7.1: <see cref="ItemDatabase"/> is per-state. Each
-    /// <c>TrackerState</c> owns one. There is no global accessor — code
-    /// reaches an <c>ItemDatabase</c> via the holder's
-    /// <see cref="ModelTypeBase.OwnerState"/> (for model code) or via
-    /// <c>ApplicationModel.Instance.PrimaryState.Items</c> /
-    /// <c>Sessions.SessionContext.ActiveState.Items</c> (for app-level
-    /// code without a holder).
-    /// </summary>
     public class ItemDatabase : ICodeProvider
     {
-        // Phase 6 step 11: back-reference to the owning TrackerState.
         internal Sessions.TrackerState State { get; set; }
 
         ObservableCollection<ITrackableItem> mItems = new ObservableCollection<ITrackableItem>();
         Dictionary<ITrackableItem, int> mItemIndex = new Dictionary<ITrackableItem, int>();
 
-        // Code→provider index: maps lowercase code strings to lists of items that can provide them.
-        // LuaItems have dynamic code providers (Lua callbacks) and cannot be statically indexed,
-        // so they are kept in a separate list and brute-force checked as a fallback.
         Dictionary<string, List<ITrackableItem>> mCodeToProviders = new Dictionary<string, List<ITrackableItem>>(StringComparer.OrdinalIgnoreCase);
         List<ITrackableItem> mDynamicCodeItems = new List<ITrackableItem>();
         bool mCodeIndexBuilt = false;
 
-        // Dirty flag: set whenever something invalidates the index
-        // (item registered, item callback rebound, etc.). Read by
-        // EnsureCodeIndex() to lazily rebuild on the next code lookup.
-        // Defends against ordering bugs: even if a caller forgets to
-        // invoke BuildCodeIndex at the right moment, the next
-        // ProviderCountForCode call gets a fresh, correctly-classified
-        // index.
         bool mCodeIndexDirty = false;
 
         public IEnumerable<ITrackableItem> Items
@@ -69,11 +49,6 @@ namespace EmoTracker.Data
             mCodeIndexBuilt = false;
         }
 
-        /// <summary>
-        /// Builds the code→provider lookup index. Should be called once after all items are loaded.
-        /// Items that return null from GetAllProvidedCodes (e.g. LuaItem) are placed in the
-        /// dynamic fallback list and checked via brute-force on every query.
-        /// </summary>
         public void BuildCodeIndex()
         {
             mCodeToProviders.Clear();
@@ -86,7 +61,6 @@ namespace EmoTracker.Data
                     var codes = itemBase.GetAllProvidedCodes();
                     if (codes == null)
                     {
-                        // Dynamic code provider (e.g. LuaItem) — must be brute-force checked
                         mDynamicCodeItems.Add(item);
                     }
                     else
@@ -105,7 +79,6 @@ namespace EmoTracker.Data
                 }
                 else
                 {
-                    // Non-ItemBase implementors — treat as dynamic
                     mDynamicCodeItems.Add(item);
                 }
             }
@@ -114,63 +87,27 @@ namespace EmoTracker.Data
             mCodeIndexDirty = false;
         }
 
-        /// <summary>
-        /// Marks the code-provider index as needing a rebuild on the
-        /// next lookup. Cheap — just flips a flag; the actual rebuild
-        /// happens lazily via <see cref="EnsureCodeIndex"/> on the
-        /// next <see cref="ProviderCountForCode"/> /
-        /// <see cref="FindProvidingItemForCode"/> call. Call this
-        /// from any path that adds an item or changes an item's
-        /// advertised codes when an explicit
-        /// <see cref="BuildCodeIndex"/> at the right moment isn't
-        /// guaranteed.
-        /// </summary>
         public void InvalidateCodeIndex()
         {
             mCodeIndexDirty = true;
         }
 
-        /// <summary>
-        /// Build the index now if it's stale. The lookup hot paths
-        /// each call this on entry — keeps the index consistent
-        /// without burdening callers with explicit ordering. The
-        /// guard is a single bool read in the steady state.
-        /// </summary>
         void EnsureCodeIndex()
         {
             if (!mCodeIndexBuilt || mCodeIndexDirty) BuildCodeIndex();
         }
 
-        /// <summary>
-        /// Drops <paramref name="item"/> from every bucket in
-        /// <c>mCodeToProviders</c> and from <c>mDynamicCodeItems</c>,
-        /// then re-inserts it under whatever
-        /// <see cref="ItemBase.GetAllProvidedCodes"/> currently returns.
-        /// Used to reflect runtime changes in an item's advertised code
-        /// set (e.g. a LuaItem whose code-list callback depends on state).
-        ///
-        /// <para>
-        /// No-op if the index has not been built yet — the next
-        /// <see cref="BuildCodeIndex"/> call will pick up the item's
-        /// current codes from scratch.
-        /// </para>
-        /// </summary>
         public void ReindexItem(ITrackableItem item)
         {
             if (item == null) return;
             if (!mCodeIndexBuilt) return;
 
-            // Remove from every existing bucket. Walking each list once
-            // is acceptable because mCodeToProviders is small (one entry
-            // per provided code across the whole catalog) and items
-            // appear in only a handful of buckets each.
             foreach (var list in mCodeToProviders.Values)
             {
                 list.Remove(item);
             }
             mDynamicCodeItems.Remove(item);
 
-            // Re-classify based on the current GetAllProvidedCodes result.
             if (item is ItemBase itemBase)
             {
                 var codes = itemBase.GetAllProvidedCodes();
@@ -194,8 +131,6 @@ namespace EmoTracker.Data
             }
             else
             {
-                // Non-ItemBase implementors — treat as dynamic (matches
-                // BuildCodeIndex's branch).
                 mDynamicCodeItems.Add(item);
             }
         }
@@ -206,20 +141,15 @@ namespace EmoTracker.Data
             {
                 mItemIndex[item] = mItems.Count;
                 mItems.Add(item);
-                // The new item hasn't been classified into the
-                // code-provider index. Mark dirty so the next lookup
-                // rebuilds and picks it up.
                 mCodeIndexDirty = true;
             }
         }
 
         public bool LegacyLoad(IGamePackage package, Sessions.TrackerState state)
         {
-            //  Do not load legacy data if we already have new-style data
             if (mItems.Count > 0)
                 return true;
 
-            //  This is to support legacy-packages only
             return IncrementalLoad("items.json", package, true, state);
         }
 
@@ -248,22 +178,6 @@ namespace EmoTracker.Data
                                 {
                                     mItemIndex[instance] = mItems.Count;
                                     mItems.Add(instance);
-                                    // Invalidate the code-provider index. Items
-                                    // loaded LATER in this stream (or in a
-                                    // subsequent IncrementalLoad call from a
-                                    // different items.json) need the next
-                                    // FindProvidingItemForCode lookup to see
-                                    // them — without this flip, the lazy
-                                    // EnsureCodeIndex sees mCodeIndexBuilt=true
-                                    // (set by an earlier wrapper item's
-                                    // parse-time lookup) and skips the rebuild,
-                                    // producing a stale index that misses the
-                                    // newly-added items. Concretely: a
-                                    // toggle_badged wrapper whose base toggle
-                                    // appears AFTER the first wrapper item in
-                                    // the JSON would resolve its base_item
-                                    // against a stale index and silently end
-                                    // up with BaseItem=null.
                                     mCodeIndexDirty = true;
                                     if (instance is global::EmoTracker.Core.DataModel.ModelTypeBase mtb)
                                     {
@@ -290,7 +204,6 @@ namespace EmoTracker.Data
             EnsureCodeIndex();
             if (mCodeIndexBuilt)
             {
-                // Check indexed items
                 if (mCodeToProviders.TryGetValue(code, out var indexed))
                 {
                     foreach (var item in indexed)
@@ -300,7 +213,6 @@ namespace EmoTracker.Data
                     }
                 }
 
-                // Check dynamic items (LuaItems)
                 foreach (var item in mDynamicCodeItems)
                 {
                     if (item.ProvidesCode(code) > 0)
@@ -310,7 +222,6 @@ namespace EmoTracker.Data
                 return false;
             }
 
-            // Fallback: no index built yet
             foreach (ITrackableItem item in Items)
             {
                 if (item.ProvidesCode(code) > 0)
@@ -327,7 +238,6 @@ namespace EmoTracker.Data
 
         public uint ProviderCountForCode(string code, out AccessibilityLevel maxAccessibilityLevel)
         {
-            //  Item codes never constrain accessibility
             maxAccessibilityLevel = AccessibilityLevel.Normal;
 
             EnsureCodeIndex();
@@ -335,21 +245,18 @@ namespace EmoTracker.Data
             {
                 uint nCount = 0;
 
-                // Check indexed items first
                 if (mCodeToProviders.TryGetValue(code, out var indexed))
                 {
                     foreach (var item in indexed)
                         nCount += item.ProvidesCode(code);
                 }
 
-                // Check dynamic items (LuaItems)
                 foreach (var item in mDynamicCodeItems)
                     nCount += item.ProvidesCode(code);
 
                 return nCount;
             }
 
-            // Fallback: no index built yet
             {
                 uint nCount = 0;
                 foreach (ITrackableItem item in Items)

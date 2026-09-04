@@ -13,8 +13,6 @@ namespace EmoTracker
 {
     public partial class MainWindow : Window
     {
-        // Set to true when we cancel a close, restore the window, then re-close
-        // so we can capture the accurate normal-state bounds before saving.
         private bool mIsRestoreClosing = false;
 
         public MainWindow()
@@ -29,8 +27,6 @@ namespace EmoTracker
             ApplicationModel.Instance.PropertyChanged += OnPrimaryStateChanged;
 
             EmoTracker.Data.Sessions.PackageLoader.OnPackageLoadComplete += OnAnyPackageLoadComplete;
-            // Hook the current state's AllowResize notification up front;
-            // OnPrimaryStateChanged rebinds it whenever the tab switches.
             RebindActiveStateAllowResize();
 
             if (ApplicationSettings.Instance.InitialWidth >= 0.0)
@@ -38,7 +34,6 @@ namespace EmoTracker
             if (ApplicationSettings.Instance.InitialHeight >= 0.0)
                 Height = ApplicationSettings.Instance.InitialHeight;
 
-            // Restore window position if previously saved
             if (!double.IsNaN(ApplicationSettings.Instance.InitialX) &&
                 !double.IsNaN(ApplicationSettings.Instance.InitialY))
             {
@@ -49,14 +44,9 @@ namespace EmoTracker
             }
 
             this.Loaded += MainWindow_Loaded;
-            // Use Tunnel routing to match WPF's PreviewKeyDown — the window
-            // handles shortcuts before any child control can consume the key.
             this.AddHandler(KeyDownEvent, MainWindow_KeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
             this.PointerWheelChanged += MainWindow_PointerWheelChanged;
 
-            // The visible BroadcastView is lazy (menu / F2); the off-screen
-            // HiddenBroadcastWindow is reconciled from the background-NDI
-            // setting and whether the active tab has a broadcast layout.
             ApplicationModel.Instance.PropertyChanged += OnBroadcastLayoutChanged;
             ApplicationSettings.Instance.PropertyChanged += OnAppSettingsBroadcastChanged;
             this.Closed += (_, __) =>
@@ -69,18 +59,14 @@ namespace EmoTracker
             };
             ReconcileHiddenBroadcast();
 
-            // Set initial layout and resize mode
             RefreshTrackerLayout();
             UpdateResizeMode();
         }
 
         private void MainWindow_Loaded(object sender, RoutedEventArgs e)
         {
-            // Validate restored position is still on a visible screen
             EnsureWindowIsOnScreen();
 
-            // Restore maximized state after position/size are set so the
-            // normal-state bounds are established first
             if (ApplicationSettings.Instance.InitialMaximized)
                 WindowState = WindowState.Maximized;
 
@@ -108,7 +94,6 @@ namespace EmoTracker
             foreach (var screen in screens.All)
             {
                 var bounds = screen.WorkingArea;
-                // Check that at least part of the title bar (top-left corner + some margin) is visible
                 if (pos.X + 50 > bounds.X && pos.X < bounds.X + bounds.Width &&
                     pos.Y >= bounds.Y && pos.Y < bounds.Y + bounds.Height)
                 {
@@ -119,7 +104,6 @@ namespace EmoTracker
 
             if (!onAnyScreen)
             {
-                // Reset to center of primary screen
                 WindowStartupLocation = WindowStartupLocation.CenterScreen;
                 var primary = screens.Primary ?? screens.All[0];
                 var wa = primary.WorkingArea;
@@ -154,10 +138,6 @@ namespace EmoTracker
             if (installedMenu == null)
                 return;
 
-            // Unsubscribe old items from command events before clearing.
-            // MenuItem internally subscribes to ICommand.CanExecuteChanged when
-            // Command is assigned. Clearing the collection leaves orphaned
-            // subscriptions alive on the singleton ActivatePackCommand.
             foreach (var item in installedMenu.Items)
             {
                 if (item is MenuItem outerMi)
@@ -186,7 +166,6 @@ namespace EmoTracker
                         CommandParameter = package,
                     };
 
-                    // Add variant sub-items
                     var variants = package.AvailableVariants?.ToList();
                     if (variants != null && variants.Count > 0)
                     {
@@ -283,9 +262,6 @@ namespace EmoTracker
             return panel;
         }
 
-        /// <summary>
-        /// Check for the platform command modifier: Meta (Cmd) on macOS, Control on Windows/Linux.
-        /// </summary>
         private static bool HasCmdModifier(KeyModifiers modifiers)
         {
             return modifiers.HasFlag(KeyModifiers.Control) || modifiers.HasFlag(KeyModifiers.Meta);
@@ -376,8 +352,6 @@ namespace EmoTracker
 
         protected override void OnClosing(WindowClosingEventArgs e)
         {
-            // If closing while maximized or fullscreen, cancel this close, restore the window
-            // to normal so the OS reports accurate bounds, then re-close on the next frame.
             if (!mIsRestoreClosing && WindowState != WindowState.Normal)
             {
                 e.Cancel = true;
@@ -389,8 +363,6 @@ namespace EmoTracker
                 return;
             }
 
-            // Save window state, position, and size for next launch.
-            // At this point WindowState is Normal (either it was already, or we just restored it above).
             if (!mIsRestoreClosing)
                 ApplicationSettings.Instance.InitialMaximized = false;
             ApplicationSettings.Instance.InitialX = Position.X;
@@ -400,7 +372,6 @@ namespace EmoTracker
 
             if (ApplicationSettings.Instance.PromptOnRefreshClose)
             {
-                // For Phase 6 just close — async dialog in Phase 7
             }
 
             if (DeveloperTerminal != null)
@@ -429,9 +400,6 @@ namespace EmoTracker
             if (!allow)
             {
                 CanResize = false;
-                // Release any current SizeToContent so the dispatcher
-                // tick below re-engages it as a fresh assignment that
-                // Avalonia treats as an invalidation worth measuring.
                 SizeToContent = SizeToContent.Manual;
                 Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                 {
@@ -441,16 +409,10 @@ namespace EmoTracker
                         : ApplicationModel.Instance.AllowResize;
                     if (a2) return;
 
-                    // Clear any pinned Width/Height so the unconstrained measure below
-                    // gets the true natural size of the fixed-size pack's layout.
                     Width = double.NaN;
                     Height = double.NaN;
                     CanResize = false;
 
-                    // Avalonia's SizeToContent.WidthAndHeight measures with the current
-                    // Bounds as available size (not infinity), so locked-down content
-                    // reports a clipped DesiredSize. Drive an unconstrained measure
-                    // ourselves, then pin Width/Height before re-engaging WidthAndHeight.
                     InvalidateMeasure();
                     Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                     var nat = ((Avalonia.Layout.Layoutable)this).DesiredSize;
@@ -515,9 +477,6 @@ namespace EmoTracker
             (Width, Height) = (height, width);
         }
 
-        // One LayoutControl per Layout, built on first use and kept. Switching
-        // orientation then costs a visibility toggle instead of tearing down and
-        // rebuilding ~620 visuals to change ~16 of them.
         readonly System.Collections.Generic.Dictionary<EmoTracker.Data.Layout.Layout, UI.LayoutControl> mLayoutViews =
             new System.Collections.Generic.Dictionary<EmoTracker.Data.Layout.Layout, UI.LayoutControl>();
 
@@ -553,9 +512,6 @@ namespace EmoTracker
 
         bool mPrewarmScheduled;
 
-        // The first flip to an orientation pays the full tree build. Do it while
-        // the pack is still settling instead, at Background priority so it lands
-        // after the visible layout has been shown.
         void SchedulePrewarm(EmoTracker.Data.Layout.Layout active)
         {
             if (mPrewarmScheduled) return;
@@ -581,17 +537,11 @@ namespace EmoTracker
             TrackerLayoutHost.Children.Add(view);
             view.DataContext = other;
 
-            // Avalonia realizes ContentPresenter children during measure, and skips
-            // measure entirely for an invisible subtree — so the tree only actually
-            // gets built if we measure it while visible. Swap the extents: this is
-            // the layout for the other aspect.
             view.Measure(new Size(Bounds.Height, Bounds.Width));
             view.Arrange(new Rect(0, 0, Bounds.Height, Bounds.Width));
             view.IsVisible = false;
         }
 
-        // A pack reload replaces every Layout instance, so the cached views are
-        // dead weight bound to objects nothing else references any more.
         void ResetLayoutViews()
         {
             foreach (var view in mLayoutViews.Values)
@@ -634,12 +584,6 @@ namespace EmoTracker
                 UpdateResizeMode();
         }
 
-        // When a pack-load completes against the active state, refresh the
-        // layout (its Layouts are now populated) and snap the resize mode +
-        // size to the freshly-loaded pack's AllowResize. Without the resize
-        // update here, opening a fixed-size pack into the active tab would
-        // render the layout but leave the window at its previous
-        // (resizable) bounds.
         private void OnAnyPackageLoadComplete(object sender, EmoTracker.Data.Sessions.PackageLoader.PackageLoadEventArgs e)
         {
             if (e?.Target != null && ReferenceEquals(e.Target, ApplicationModel.Instance.PrimaryState))
@@ -649,10 +593,6 @@ namespace EmoTracker
                     ResetLayoutViews();
                     RefreshTrackerLayout();
                     UpdateResizeMode();
-                    // A reload replaces the layout instance without changing
-                    // the active state, so the PrimaryState setter's
-                    // notification never fires. This is the only trigger the
-                    // broadcast windows get.
                     ApplicationModel.Instance.RefreshBroadcastLayout();
                 });
             }
@@ -668,7 +608,6 @@ namespace EmoTracker
 
             base.OnSizeChanged(e);
         }
-
 
         public UI.DeveloperTerminal DeveloperTerminal { get; private set; }
 
@@ -686,36 +625,17 @@ namespace EmoTracker
             }
         }
 
-        // =================================================================
-        //  Broadcast (visible BroadcastView + hidden NDI window)
-        // =================================================================
-        //
-        // Both windows bind to ApplicationModel.BroadcastLayout, so
-        // switching tabs updates the broadcast feed.
-
         private UI.BroadcastView mBroadcastView;
         private Extensions.NDI.HiddenBroadcastWindow mHiddenBroadcast;
 
-        /// <summary>
-        /// The visible broadcast window, or null if the user hasn't
-        /// opened it. Exposed so the screenshot tooling can find it.
-        /// </summary>
         public UI.BroadcastView BroadcastView => mBroadcastView;
 
-        /// <summary>
-        /// Lazy-creates and shows the <see cref="UI.BroadcastView"/>, or
-        /// activates the existing one.
-        /// </summary>
         public void ShowBroadcastView()
         {
             if (mBroadcastView == null)
             {
                 mBroadcastView = new UI.BroadcastView();
                 mBroadcastView.Closing += (_, _) => mBroadcastView = null;
-                // No owner so the broadcast view is an independent
-                // top-level window — passing this as owner forces the OS
-                // to keep the broadcast view above the host window at
-                // all times, which the user almost never wants.
                 mBroadcastView.Show();
             }
             else
@@ -728,21 +648,11 @@ namespace EmoTracker
         {
             if (mBroadcastView != null)
             {
-                try { mBroadcastView.Close(); } catch { /* defensive */ }
+                try { mBroadcastView.Close(); } catch { }
                 mBroadcastView = null;
             }
         }
 
-        // -- Hidden broadcast (background NDI) ---------------------------
-
-        // Reconciliation triggered by:
-        //   * Setting flip (EnableBackgroundNdi)
-        //   * Active tab switch (BroadcastLayout fires)
-        //   * Pack load completion that populates the layout
-        //
-        // The hidden window is created when the setting is on AND the
-        // active tab has a broadcast layout with content; destroyed
-        // otherwise.
         void ReconcileHiddenBroadcast()
         {
             bool settingEnabled = ApplicationSettings.Instance.EnableBackgroundNdi;
@@ -771,7 +681,7 @@ namespace EmoTracker
         void DestroyHiddenBroadcast()
         {
             if (mHiddenBroadcast == null) return;
-            try { mHiddenBroadcast.Close(); } catch { /* defensive */ }
+            try { mHiddenBroadcast.Close(); } catch { }
             mHiddenBroadcast = null;
         }
 

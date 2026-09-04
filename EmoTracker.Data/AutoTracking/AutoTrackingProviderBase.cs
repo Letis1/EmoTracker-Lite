@@ -19,7 +19,6 @@ namespace EmoTracker.Data.AutoTracking
         public abstract IReadOnlyList<IProviderOption> Options { get; }
         public abstract IReadOnlyList<IProviderOperation> Operations { get; }
 
-        // Connection lifecycle — delegates to DefaultDevice
         public virtual Task ConnectAsync()
         {
             return DefaultDevice?.ConnectAsync() ?? Task.CompletedTask;
@@ -40,7 +39,6 @@ namespace EmoTracker.Data.AutoTracking
 
         public virtual event EventHandler AvailableDevicesChanged { add { } remove { } }
 
-        // Sync read — delegates to DefaultDevice
         public virtual bool Read(ulong startAddress, byte[] buffer)
         {
             return DefaultDevice?.Read(startAddress, buffer) ?? false;
@@ -78,7 +76,6 @@ namespace EmoTracker.Data.AutoTracking
             return false;
         }
 
-        // Sync write — delegates to DefaultDevice
         public virtual bool Write(ulong startAddress, byte[] buffer)
         {
             return DefaultDevice?.Write(startAddress, buffer) ?? false;
@@ -104,7 +101,6 @@ namespace EmoTracker.Data.AutoTracking
             return DefaultDevice?.Write64(address, value) ?? false;
         }
 
-        // Async read — delegates to DefaultDevice
         public virtual Task<(bool success, byte[] data)> ReadAsync(ulong startAddress, int length)
         {
             return DefaultDevice?.ReadAsync(startAddress, length) ?? Task.FromResult<(bool, byte[])>((false, null));
@@ -130,7 +126,6 @@ namespace EmoTracker.Data.AutoTracking
             return DefaultDevice?.Read64Async(address) ?? Task.FromResult<(bool, ulong)>((false, 0));
         }
 
-        // Async write — delegates to DefaultDevice
         public virtual Task<bool> WriteAsync(ulong startAddress, byte[] buffer)
         {
             return DefaultDevice?.WriteAsync(startAddress, buffer) ?? Task.FromResult(false);

@@ -8,12 +8,6 @@ using System.Threading.Tasks;
 
 namespace EmoTracker.Data.Debugging
 {
-    /// <summary>
-    /// One DAP client connection. Owns the socket, the read loop, and
-    /// the request → response routing. Concurrent writes are
-    /// serialized by <see cref="mWriteLock"/>; each write is a single
-    /// framed message so partial-write tearing isn't possible.
-    /// </summary>
     public sealed class LuaDebugSession : IDisposable
     {
         readonly LuaDebugServer mServer;
@@ -24,9 +18,6 @@ namespace EmoTracker.Data.Debugging
 
         bool mDisposed;
 
-        // Breakpoint state owned by the session. Lets us replay the
-        // current set onto a debuggee that registers AFTER the user
-        // already set breakpoints.
         readonly object mBreakpointStateLock = new object();
         readonly Dictionary<string, List<int>> mBreakpointState = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
         bool mBreakOnExceptionLatched;
@@ -64,11 +55,9 @@ namespace EmoTracker.Data.Debugging
                     }
                 }
             }
-            catch { /* socket closed / cancelled */ }
+            catch { }
             finally { Dispose(); }
         }
-
-        // -- Outbound ------------------------------------------------
 
         void SendResponse(DapMessage req, JObject body = null, bool success = true, string message = null)
         {
@@ -135,13 +124,6 @@ namespace EmoTracker.Data.Debugging
             SendEvent("thread", JObject.FromObject(new { reason, threadId }));
         }
 
-        /// <summary>
-        /// Replay the session's current breakpoint + exception-break
-        /// state onto a freshly-registered debuggee. Called by the
-        /// server when a new ScriptManager bootstraps mid-session:
-        /// without this, breakpoints set before that interpreter existed
-        /// wouldn't fire on it.
-        /// </summary>
         internal void ReplayStateOnto(LuaDebuggee debuggee)
         {
             if (debuggee == null) return;
@@ -163,14 +145,11 @@ namespace EmoTracker.Data.Debugging
             }
             catch
             {
-                // Socket likely closed. Tear down.
                 Dispose();
             }
         }
 
         int NextSeq() => Interlocked.Increment(ref mNextSeq);
-
-        // -- Inbound dispatch ----------------------------------------
 
         void Handle(DapMessage req)
         {
@@ -178,7 +157,7 @@ namespace EmoTracker.Data.Debugging
             switch (req.Command)
             {
                 case "initialize": OnInitialize(req); break;
-                case "launch": OnAttach(req); break;        // we don't launch the debuggee — treat as attach
+                case "launch": OnAttach(req); break;
                 case "attach": OnAttach(req); break;
                 case "configurationDone": SendResponse(req); break;
                 case "disconnect":
@@ -199,21 +178,13 @@ namespace EmoTracker.Data.Debugging
                 case "pause": OnPause(req); break;
                 case "source": OnSource(req); break;
                 default:
-                    // Reply unsupported with success=true so VS Code
-                    // doesn't surface red dots for things like
-                    // "loadedSources" or "modules" we don't implement.
                     SendResponse(req);
                     break;
             }
         }
 
-        // -- Handlers -----------------------------------------------
-
         void OnInitialize(DapMessage req)
         {
-            // Capabilities we actually support today. Set explicit
-            // false on the rest so VS Code surfaces a sensible UI
-            // (e.g. no "set value on hover" if we don't handle it).
             var caps = JObject.FromObject(new
             {
                 supportsConfigurationDoneRequest = true,
@@ -235,9 +206,6 @@ namespace EmoTracker.Data.Debugging
 
         void OnAttach(DapMessage req)
         {
-            // Echo back. The actual "attachment" is just having the
-            // socket open — debuggees were registered by their
-            // ScriptManagers when they bootstrapped.
             SendResponse(req);
         }
 
@@ -280,12 +248,6 @@ namespace EmoTracker.Data.Debugging
                 }
             }
 
-            // The DAP protocol does setBreakpoints per-source-file;
-            // we apply the same set to every debuggee so a
-            // breakpoint hits regardless of which state's hook
-            // observes it first. This matches user intent: "I want
-            // to break here, on whatever interpreter runs this
-            // file."
             lock (mBreakpointStateLock)
             {
                 if (lines.Count == 0) mBreakpointState.Remove(normalized);
@@ -371,9 +333,6 @@ namespace EmoTracker.Data.Debugging
             var d = FindDebuggeeByPause();
             if (d == null)
             {
-                // Evaluate while not paused isn't safe (we'd have to
-                // race with whatever the interpreter is doing).
-                // Surface a hint instead of silently failing.
                 SendResponse(req, JObject.FromObject(new { result = "(not paused)", variablesReference = 0 }), success: false, message: "evaluate requires a paused thread");
                 return;
             }
@@ -402,8 +361,6 @@ namespace EmoTracker.Data.Debugging
                 SendResponse(req);
                 return;
             }
-            // Drop variable handles before resuming so the next pause
-            // starts clean.
             LuaDebugInspector.ResetHandlesForResume(d);
             var dr = new DebugRequest { RequestKind = kind };
             d.SubmitRequest(dr);
@@ -420,16 +377,9 @@ namespace EmoTracker.Data.Debugging
 
         void OnSource(DapMessage req)
         {
-            // We don't synthesize sources today (all sources are
-            // file-backed). Reply empty content; VS Code will use
-            // the path field.
             SendResponse(req, JObject.FromObject(new { content = string.Empty }));
         }
 
-        // Find whichever debuggee is currently paused. For requests
-        // that don't carry an explicit threadId in some VS Code
-        // builds (older protocols) we fall back to "the only paused
-        // one" — there's typically just one.
         LuaDebuggee FindDebuggeeByPause()
         {
             foreach (var d in mServer.AllDebuggees())
