@@ -330,22 +330,9 @@ namespace EmoTracker
                 e.Handled = true;
                 return;
             }
-            else if (e.Key == Key.F10 && UI.LayoutRebuildDiagnostics.Enabled)
+            else if (e.Key == Key.F9)
             {
-                // Diagnostics: discard the current orientation's view and rebuild it,
-                // so the tree build can be profiled on its own. A normal flip is now
-                // a visibility toggle and measures nothing.
-                ForceRebuildCurrentLayout();
-                e.Handled = true;
-                return;
-            }
-            else if (e.Key == Key.F9 && UI.LayoutRebuildDiagnostics.Enabled)
-            {
-                // Diagnostics: flip the aspect ratio in one step. Dragging the
-                // window emits a stream of resize events that keeps the UI
-                // thread busy well past the swap, which contaminates any
-                // measurement of it.
-                (Width, Height) = (Height, Width);
+                SwitchOrientation();
                 e.Handled = true;
                 return;
             }
@@ -513,6 +500,21 @@ namespace EmoTracker
             ShowLayout(layout, vertical ? "-> vertical" : "-> horizontal");
         }
 
+        private void SwitchOrientationMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            SwitchOrientation();
+        }
+
+        private void SwitchOrientation()
+        {
+            double width = double.IsFinite(Width) && Width > 0 ? Width : Bounds.Width;
+            double height = double.IsFinite(Height) && Height > 0 ? Height : Bounds.Height;
+            if (width <= 0 || height <= 0)
+                return;
+
+            (Width, Height) = (height, width);
+        }
+
         // One LayoutControl per Layout, built on first use and kept. Switching
         // orientation then costs a visibility toggle instead of tearing down and
         // rebuilding ~620 visuals to change ~16 of them.
@@ -547,21 +549,6 @@ namespace EmoTracker
             TrackerLayout = view;
 
             SchedulePrewarm(layout);
-        }
-
-        void ForceRebuildCurrentLayout()
-        {
-            var layout = TrackerLayout?.DataContext as EmoTracker.Data.Layout.Layout;
-            if (layout == null || TrackerLayoutHost == null) return;
-
-            if (mLayoutViews.TryGetValue(layout, out UI.LayoutControl old))
-            {
-                old.DataContext = null;
-                TrackerLayoutHost.Children.Remove(old);
-                mLayoutViews.Remove(layout);
-            }
-            TrackerLayout = null;
-            ShowLayout(layout, "FORCED REBUILD");
         }
 
         bool mPrewarmScheduled;

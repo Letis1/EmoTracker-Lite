@@ -119,6 +119,9 @@
                                 <MenuItem Header="Manage Packages" Command="{Binding ShowPackageManagerCommand, Source={x:Static local:ApplicationModel.Instance}}" />
                             </MenuItem>
                             <MenuItem Header="Layout">
+                                <MenuItem Header="Switch Orientation"
+                                          InputGesture="F9"
+                                          Click="SwitchOrientationMenuItem_Click" />
                                 <MenuItem Header="Always On Top"
                                           ToggleType="CheckBox"
                                           IsChecked="{Binding AlwaysOnTop, Mode=TwoWay, Source={x:Static data:ApplicationSettings.Instance}}" />
