@@ -88,10 +88,7 @@ namespace EmoTracker.UI
 
         void OnOpened(object sender, EventArgs e)
         {
-            // Default to the active window's active tab.
-            var seed = ApplicationModel.Instance?.CurrentlyActiveWindowContext?.ActiveState
-                      ?? ApplicationModel.Instance?.PrimaryState;
-            BindToState(seed);
+            BindToState(ApplicationModel.Instance?.PrimaryState);
             // Focus the input so the terminal feels immediately usable.
             this.FindControl<TextBox>("InputField")?.Focus();
         }

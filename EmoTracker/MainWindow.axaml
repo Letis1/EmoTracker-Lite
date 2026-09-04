@@ -17,7 +17,7 @@
         Background="#111111"
         MinWidth="220" MinHeight="61"
         Width="1280" Height="960"
-        Title="{Binding #HostWindow.WindowContext.WindowTitle}"
+        Title="{Binding MainWindowTitle, Source={x:Static local:ApplicationModel.Instance}}"
         Topmost="{Binding AlwaysOnTop, Source={x:Static data:ApplicationSettings.Instance}}">
 
 <Grid RowDefinitions="*,Auto">
@@ -42,7 +42,7 @@
                  No-package placeholder is shown when this window's active
                  state has no pack loaded. -->
             <Grid Background="#080808" IsHitTestVisible="False" Name="NoPackagePlaceholder"
-                  IsVisible="{Binding #HostWindow.WindowContext.ActiveGamePackage, Converter={x:Static converters:NullToTrueConverter.Instance}}">
+                  IsVisible="{Binding ActiveGamePackage, Source={x:Static local:ApplicationModel.Instance}, Converter={x:Static converters:NullToTrueConverter.Instance}}">
                 <TextBlock Foreground="WhiteSmoke"
                            HorizontalAlignment="Center" VerticalAlignment="Center"
                            TextWrapping="Wrap" Margin="15"
@@ -126,10 +126,10 @@
                                 <!-- Phase 7 XAML migration: per-window active state's Settings -->
                                 <MenuItem Header="Enable Map"
                                           ToggleType="CheckBox"
-                                          IsChecked="{Binding #HostWindow.WindowContext.ActiveState.Settings.MapEnabled, Mode=TwoWay}" />
+                                          IsChecked="{Binding PrimaryState.Settings.MapEnabled, Mode=TwoWay}" />
                                 <MenuItem Header="Swap Left/Right"
                                           ToggleType="CheckBox"
-                                          IsChecked="{Binding #HostWindow.WindowContext.ActiveState.Settings.SwapLeftRight, Mode=TwoWay}" />
+                                          IsChecked="{Binding PrimaryState.Settings.SwapLeftRight, Mode=TwoWay}" />
                                 <Separator />
                                 <MenuItem Header="Map DPI Awareness"
                                           ToggleType="CheckBox"
@@ -139,27 +139,27 @@
                             </MenuItem>
                             <MenuItem Header="Tracking">
                                 <!-- Phase 7 XAML migration: the six per-state toggles route
-                                     through this window's WindowContext.ActiveState.Settings.
+                                     through ApplicationModel.PrimaryState.Settings.
                                      PromptOnRefreshClose stays app-wide (it's a UI behavior). -->
                                 <MenuItem Header="Always Allow Chest Manipulation"
                                           ToggleType="CheckBox"
-                                          IsChecked="{Binding #HostWindow.WindowContext.ActiveState.Settings.AlwaysAllowClearing, Mode=TwoWay}" />
+                                          IsChecked="{Binding PrimaryState.Settings.AlwaysAllowClearing, Mode=TwoWay}" />
                                 <MenuItem Header="Ignore All Logic"
                                           ToggleType="CheckBox"
-                                          IsChecked="{Binding #HostWindow.WindowContext.ActiveState.Settings.IgnoreAllLogic, Mode=TwoWay}" />
+                                          IsChecked="{Binding PrimaryState.Settings.IgnoreAllLogic, Mode=TwoWay}" />
                                 <MenuItem Header="Prompt When Refreshing/Closing"
                                           ToggleType="CheckBox"
                                           IsChecked="{Binding PromptOnRefreshClose, Mode=TwoWay, Source={x:Static data:ApplicationSettings.Instance}}" />
                                 <MenuItem Header="Show All Locations" InputGesture="F11"
                                           ToggleType="CheckBox"
-                                          IsChecked="{Binding #HostWindow.WindowContext.ActiveState.Settings.DisplayAllLocations, Mode=TwoWay}" />
+                                          IsChecked="{Binding PrimaryState.Settings.DisplayAllLocations, Mode=TwoWay}" />
                                 <Separator />
                                 <MenuItem Header="Pin Locations on Item Capture"
                                           ToggleType="CheckBox"
-                                          IsChecked="{Binding #HostWindow.WindowContext.ActiveState.Settings.PinLocationsOnItemCapture, Mode=TwoWay}" />
+                                          IsChecked="{Binding PrimaryState.Settings.PinLocationsOnItemCapture, Mode=TwoWay}" />
                                 <MenuItem Header="Unpin Locations when Cleared"
                                           ToggleType="CheckBox"
-                                          IsChecked="{Binding #HostWindow.WindowContext.ActiveState.Settings.AutoUnpinLocationsOnClear, Mode=TwoWay}" />
+                                          IsChecked="{Binding PrimaryState.Settings.AutoUnpinLocationsOnClear, Mode=TwoWay}" />
                                 <Separator />
                                 <MenuItem Header="Reload" Command="{Binding RefreshCommand, Source={x:Static local:ApplicationModel.Instance}}" InputGesture="F5" />
                             </MenuItem>
@@ -236,7 +236,7 @@
             <!-- Extension indicators (right). Aggregates app + window +
                  package + tracker extensions for THIS window's active tab. -->
             <ItemsControl HorizontalAlignment="Right"
-                          ItemsSource="{Binding $parent[Window].WindowContext.ActiveExtensions}"
+                          ItemsSource="{Binding ActiveExtensions, Source={x:Static local:ApplicationModel.Instance}}"
                           VerticalAlignment="Center" Margin="0,2,20,2">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>

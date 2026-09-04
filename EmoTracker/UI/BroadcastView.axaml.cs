@@ -11,50 +11,15 @@ namespace EmoTracker.UI
     public partial class BroadcastView : Window
     {
         private bool _closed;
-        private readonly WindowContext _hostContext;
 
-        // Default ctor exists for the XAML designer / legacy callers; falls
-        // back to ApplicationModel's app-wide BroadcastLayout. Production
-        // callers should use the WindowContext-bound ctor below.
-        public BroadcastView() : this(null) { }
-
-        /// <summary>
-        /// Constructs a BroadcastView whose content tracks
-        /// <paramref name="hostContext"/>'s active tab. The view's
-        /// <see cref="Window.DataContext"/> is set to that context's
-        /// <see cref="WindowContext.BroadcastLayout"/> and refreshes
-        /// when the host's active state changes (e.g. user switches
-        /// tabs in the host window).
-        ///
-        /// <para>
-        /// The NDI source name is suffixed with the host context's name
-        /// so multiple windows broadcasting simultaneously advertise as
-        /// distinct NDI sources rather than colliding on a single name.
-        /// </para>
-        /// </summary>
-        public BroadcastView(WindowContext hostContext)
+        public BroadcastView()
         {
             InitializeComponent();
-            _hostContext = hostContext;
 
-            // Wire the per-host data context. The XAML root no longer sets
-            // DataContext to ApplicationModel's app-wide BroadcastLayout;
-            // we drive it from the host WindowContext here so each window's
-            // broadcast view follows its own active tab.
-            if (hostContext != null)
-            {
-                DataContext = hostContext.BroadcastLayout;
-                hostContext.PropertyChanged += OnHostPropertyChanged;
-                NDIHost.NdiName = ResolveNdiName(hostContext);
-                Title = ResolveTitle(hostContext);
-            }
-            else
-            {
-                // Legacy / designer path: bind to app-wide layout so the
-                // view still has something to render against.
-                DataContext = ApplicationModel.Instance.BroadcastLayout;
-                NDIHost.NdiName = "EmoTracker Broadcast View";
-            }
+            DataContext = ApplicationModel.Instance.BroadcastLayout;
+            ApplicationModel.Instance.PropertyChanged += OnBroadcastLayoutChanged;
+            NDIHost.NdiName = "EmoTracker Broadcast";
+            Title = "EmoTracker: Broadcast View";
 
             // When background NDI is enabled, the hidden HiddenBroadcastWindow
             // handles NDI broadcasting on all platforms, so the visible container
@@ -88,8 +53,7 @@ namespace EmoTracker.UI
         protected override void OnClosing(WindowClosingEventArgs e)
         {
             _closed = true;
-            if (_hostContext != null)
-                _hostContext.PropertyChanged -= OnHostPropertyChanged;
+            ApplicationModel.Instance.PropertyChanged -= OnBroadcastLayoutChanged;
             if (NDIHost.NdiEnabled)
             {
                 NDIHost.Dispose();
@@ -98,15 +62,10 @@ namespace EmoTracker.UI
             base.OnClosing(e);
         }
 
-        private void OnHostPropertyChanged(object sender, PropertyChangedEventArgs e)
+        private void OnBroadcastLayoutChanged(object sender, PropertyChangedEventArgs e)
         {
-            // ActiveState change drives a BroadcastLayout PropertyChanged on
-            // the host context; refresh our DataContext so the rendered
-            // layout follows.
-            if (e.PropertyName == nameof(WindowContext.BroadcastLayout))
-            {
-                DataContext = _hostContext.BroadcastLayout;
-            }
+            if (e.PropertyName == nameof(ApplicationModel.BroadcastLayout))
+                DataContext = ApplicationModel.Instance.BroadcastLayout;
         }
 
         private void NDIHost_PropertyChanged(object sender, PropertyChangedEventArgs e)
@@ -124,40 +83,7 @@ namespace EmoTracker.UI
             if (!NDIHost.NdiEnabled)
                 return;
 
-            var extension = FindWindowNDIExtension();
-            if (extension != null)
-                extension.Active = !_closed && !NDIHost.IsSendPaused;
-        }
-
-        // Look up this window's NDIExtension instance (the per-window
-        // version). Returns null if
-        // the host context is unset (legacy ctor path) or no NDIExtension
-        // is bound to this window.
-        private NDIExtension FindWindowNDIExtension()
-        {
-            return _hostContext?.Ndi;
-        }
-
-        // --- Per-window NDI naming ---------------------------------------
-
-        // Build a per-host NDI name so multiple BroadcastView windows
-        // (one per app window) advertise as distinct sources on the
-        // network. Uses WindowContext.Sequence — a unique, sequential
-        // per-process integer — to guarantee no two windows can collide
-        // on a single NDI source name. (WindowContext.Name defaults to
-        // "primary" for every MainWindow, so naming by Name alone would
-        // produce duplicate NDI sources, which is the symptom we're
-        // fixing.)
-        static string ResolveNdiName(WindowContext host)
-        {
-            if (host == null) return "EmoTracker Broadcast";
-            return $"EmoTracker Broadcast {host.Sequence}";
-        }
-
-        static string ResolveTitle(WindowContext host)
-        {
-            if (host == null) return "EmoTracker: Broadcast View";
-            return $"EmoTracker: Broadcast View {host.Sequence}";
+            ApplicationModel.Instance.Ndi.Active = !_closed && !NDIHost.IsSendPaused;
         }
     }
 }

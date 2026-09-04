@@ -279,7 +279,6 @@ namespace EmoTracker.Extensions.DeveloperTerminal
         void CmdExtensions(TrackerState state, string args)
         {
             if (state?.Scripts == null) return;
-            var win = ApplicationModel.Instance.CurrentlyActiveWindowContext;
 
             void DumpScope(string label, IEnumerable<IExtension> exts)
             {
@@ -299,9 +298,8 @@ namespace EmoTracker.Extensions.DeveloperTerminal
                 ApplicationModel.Instance.VoiceControl,
                 ApplicationModel.Instance.LuaDebugger,
                 ApplicationModel.Instance.TwitchChat,
+                ApplicationModel.Instance.Ndi,
             });
-            state.Scripts.Output("Window (active):");
-            DumpScope("window", win != null ? new IExtension[] { win.Ndi } : null);
             state.Scripts.Output("Tracker (state):");
             DumpScope("tracker", ApplicationModel.Instance.ServicesFor(state)?.All);
             state.Scripts.Output("Terminal (state):");

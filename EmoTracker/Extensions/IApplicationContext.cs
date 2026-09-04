@@ -9,22 +9,11 @@ namespace EmoTracker.Extensions
     /// surfaces the application services need to operate without taking
     /// a hard dependency on the concrete app-model type.
     /// Implements <see cref="INotifyPropertyChanged"/> so extensions can
-    /// subscribe to high-level changes (active window, package list,
-    /// etc.).
+    /// subscribe to high-level changes.
     /// </summary>
     public interface IApplicationContext : INotifyPropertyChanged
     {
         /// <summary>Currently-loaded packages (one per active pack-load).</summary>
         IReadOnlyList<PackageInstance> PackageInstances { get; }
-
-        /// <summary>All open application windows.</summary>
-        IReadOnlyList<WindowContext> Windows { get; }
-
-        /// <summary>
-        /// The window the user most recently activated, or null if no
-        /// window has focus yet. Extensions that need to operate on
-        /// "the user's current view" route through here.
-        /// </summary>
-        WindowContext CurrentlyActiveWindowContext { get; }
     }
 }

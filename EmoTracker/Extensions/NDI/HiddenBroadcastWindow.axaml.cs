@@ -63,41 +63,24 @@ namespace EmoTracker.Extensions.NDI
 
         private TopLevel _renderDriver;
         private bool _renderLoopActive;
-        private readonly EmoTracker.WindowContext _hostContext;
         private readonly Avalonia.Controls.Window _hostWindow;
 
-        // XAML-designer / legacy ctor — no per-host wiring; the window will
-        // bind to the app-wide BroadcastLayout fallback so it still has
-        // something to render.
-        public HiddenBroadcastWindow() : this(null, null) { }
+        public HiddenBroadcastWindow() : this(null) { }
 
         /// <summary>
-        /// Constructs a hidden broadcast window bound to
-        /// <paramref name="hostContext"/>'s active tab.
-        /// <paramref name="hostWindow"/> is the visible window whose
-        /// render loop drives capture ticks (a hidden window with
-        /// <c>Opacity=0.01</c> doesn't get its own render frames).
+        /// Constructs a hidden broadcast window mirroring the active tab's
+        /// broadcast layout. <paramref name="hostWindow"/> is the visible
+        /// window whose render loop drives capture ticks (a hidden window
+        /// with <c>Opacity=0.01</c> doesn't get its own render frames).
         /// </summary>
-        public HiddenBroadcastWindow(EmoTracker.WindowContext hostContext, Avalonia.Controls.Window hostWindow)
+        public HiddenBroadcastWindow(Avalonia.Controls.Window hostWindow)
         {
             InitializeComponent();
-            _hostContext = hostContext;
             _hostWindow = hostWindow;
 
-            // Per-host data context: each window's hidden broadcaster
-            // mirrors its own active tab's broadcast layout, so multiple
-            // visible windows can each have an independent NDI feed.
-            if (hostContext != null)
-            {
-                DataContext = hostContext.BroadcastLayout;
-                hostContext.PropertyChanged += OnHostPropertyChanged;
-                NDIHost.NdiName = ResolveNdiName(hostContext);
-            }
-            else
-            {
-                DataContext = ApplicationModel.Instance.BroadcastLayout;
-                NDIHost.NdiName = "EmoTracker Broadcast View";
-            }
+            DataContext = ApplicationModel.Instance.BroadcastLayout;
+            ApplicationModel.Instance.PropertyChanged += OnBroadcastLayoutChanged;
+            NDIHost.NdiName = "EmoTracker Broadcast";
 
             NDIHost.PropertyChanged += OnNdiHostPropertyChanged;
 
@@ -108,25 +91,15 @@ namespace EmoTracker.Extensions.NDI
             Opened += OnOpened;
         }
 
-        private void OnHostPropertyChanged(object sender, PropertyChangedEventArgs e)
+        private void OnBroadcastLayoutChanged(object sender, PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(EmoTracker.WindowContext.BroadcastLayout))
-                DataContext = _hostContext?.BroadcastLayout;
+            if (e.PropertyName == nameof(ApplicationModel.BroadcastLayout))
+                DataContext = ApplicationModel.Instance.BroadcastLayout;
         }
 
-        // Per-host NDI source naming. Multiple HiddenBroadcastWindows
-        // running simultaneously must advertise distinct names or
-        // receivers see only the first. Uses WindowContext.Sequence —
-        // a unique, sequential per-process integer — for guaranteed
-        // collision-free names. Note: BroadcastView uses the same naming
-        // scheme so the visible/hidden broadcasters for one host share
-        // the source name — that's by design, since at most one of the
-        // pair is active at a time (toggled by EnableBackgroundNdi).
-        static string ResolveNdiName(EmoTracker.WindowContext host)
-        {
-            if (host == null) return "EmoTracker Broadcast";
-            return $"EmoTracker Broadcast {host.Sequence}";
-        }
+        // The visible BroadcastView advertises the same NDI source name.
+        // At most one of the pair broadcasts at a time, toggled by
+        // EnableBackgroundNdi.
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
@@ -140,8 +113,7 @@ namespace EmoTracker.Extensions.NDI
             _renderLoopActive = false;
             _renderDriver = null;
             Opened -= OnOpened;
-            if (_hostContext != null)
-                _hostContext.PropertyChanged -= OnHostPropertyChanged;
+            ApplicationModel.Instance.PropertyChanged -= OnBroadcastLayoutChanged;
             NDIHost.PropertyChanged -= OnNdiHostPropertyChanged;
             NDIHost.Dispose();
             UpdateExtensionStatus(active: false);
@@ -161,11 +133,7 @@ namespace EmoTracker.Extensions.NDI
         }
 
         private void UpdateExtensionStatus(bool active)
-        {
-            // No-op when the host context is null (legacy ctor path).
-            if (_hostContext == null) return;
-            _hostContext.Ndi.Active = active;
-        }
+            => ApplicationModel.Instance.Ndi.Active = active;
 
         // ----------------------------------------------------------------------
         // Render-driven capture loop

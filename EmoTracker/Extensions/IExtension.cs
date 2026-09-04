@@ -6,10 +6,9 @@ namespace EmoTracker.Extensions
     /// concrete classes.
     ///
     /// <para>
-    /// <c>WindowContext.ActiveExtensions</c> lists them for status-bar
-    /// display; results are grouped
-    /// by scope (app -> window -> tracker) and within each
-    /// scope sorted by <see cref="Priority"/>.
+    /// <c>ApplicationModel.ActiveExtensions</c> lists them for status-bar
+    /// display, application services before the active tab's, each group
+    /// sorted by <see cref="Priority"/>.
     /// </para>
     /// </summary>
     public interface IExtension

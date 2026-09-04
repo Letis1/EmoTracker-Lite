@@ -70,49 +70,42 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
 
     public ObservableCollection<PackageInstance> PackageInstances => mPackageInstances;
 
-    readonly ObservableCollection<WindowContext> mWindows = [];
-    public ObservableCollection<WindowContext> Windows => mWindows;
+    /// <summary>The application window, set while it is constructed.</summary>
+    internal MainWindow MainWindow { get; set; }
 
-    WindowContext mCurrentlyActiveWindowContext;
     /// <summary>
-    /// The most recently focused window's context, or null
-    /// if no window is yet active. Updated by the window's
-    /// <c>Activated</c> handler.
+    /// NDI broadcasts whatever the active tab renders, so the service
+    /// sits next to the state it follows.
     /// </summary>
-    public WindowContext CurrentlyActiveWindowContext
-    {
-        get { return mCurrentlyActiveWindowContext; }
-        internal set
-        {
-            var prev = mCurrentlyActiveWindowContext;
-            if (SetProperty(ref mCurrentlyActiveWindowContext, value))
-            {
-                // Phase 7 XAML migration: PrimaryState is dynamic (it
-                // tracks CurrentlyActiveWindowContext.ActiveState). When
-                // the active window changes, PrimaryState changes too —
-                if (prev != null)
-                    prev.PropertyChanged -= OnActiveWindowContextPropertyChanged;
-                if (value != null)
-                    value.PropertyChanged += OnActiveWindowContextPropertyChanged;
-                NotifyPropertyChanged(nameof(PrimaryState));
-                PersistLastActivePackage();
-            }
-        }
-    }
+    public Extensions.NDI.NDIExtension Ndi { get; } = new Extensions.NDI.NDIExtension();
 
-    void OnActiveWindowContextPropertyChanged(object sender, PropertyChangedEventArgs e)
+    /// <summary>
+    /// Everything the status bar can show, in display order: the
+    /// application services first, then the active tab's.
+    /// </summary>
+    public IReadOnlyList<Extensions.IExtension> ActiveExtensions
     {
-        if (e.PropertyName == nameof(WindowContext.ActiveState))
+        get
         {
-            NotifyPropertyChanged(nameof(PrimaryState));
-            PersistLastActivePackage();
+            var result = new List<Extensions.IExtension>
+            {
+                VoiceControl,
+                LuaDebugger,
+                TwitchChat,
+                Ndi,
+            };
+
+            var services = ServicesFor(PrimaryState);
+            if (services != null)
+                result.AddRange(services.All);
+
+            return result;
         }
     }
 
     void PersistLastActivePackage()
     {
-        var state = mCurrentlyActiveWindowContext?.ActiveState;
-        var pi = state?.PackageInstance;
+        var pi = PrimaryState?.PackageInstance;
         var pkg = pi?.GamePackage;
         if (pkg == null) return;
 
@@ -121,32 +114,8 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         settings.LastActivePackageVariant = pi.ActiveVariant?.UniqueID;
     }
 
-    // Called by TrackerWindow during its ctor.
-    internal void RegisterWindow(WindowContext ctx)
-    {
-        if (ctx == null) return;
-        if (!mWindows.Contains(ctx))
-        {
-            mWindows.Add(ctx);
-            ctx.Ndi.OnAttachedToWindow(ctx);
-        }
-    }
-
-    internal void UnregisterWindow(WindowContext ctx)
-    {
-        if (ctx == null) return;
-        // Detach window-scoped extensions before removing the context
-        // so OnDetachedFromWindow can still observe its host.
-        try { ctx.Ndi.OnDetachedFromWindow(ctx); }
-        catch (Exception e) { Log.Warn("NDI failed to detach: {0}", e); }
-        mWindows.Remove(ctx);
-        if (ReferenceEquals(mCurrentlyActiveWindowContext, ctx))
-            CurrentlyActiveWindowContext = mWindows.Count > 0 ? mWindows[0] : null;
-    }
-
     // ---- IApplicationContext --------------------------------------
     IReadOnlyList<PackageInstance> IApplicationContext.PackageInstances => mPackageInstances;
-    IReadOnlyList<WindowContext> IApplicationContext.Windows => mWindows;
 
     private PackageInstance mActivePackageInstance;
 
@@ -188,26 +157,37 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
     /// "adopts" the singletons populated by pack-load).
     /// </para>
     /// </summary>
+    TrackerState mPrimaryState;
+
     public TrackerState PrimaryState
     {
         get
         {
-            // Phase 7 polish: prefer the currently-active window's
-            // ActiveState so consumers (AcquireLayouts, MCP tools,
-            // the script bridge) automatically pick up the user's
-            // tab selection. Fall back to the first state in the
-            // active PackageInstance if no window is bound yet
-            // (e.g. during initial pack-load before any UI is up).
-            var ctxState = mCurrentlyActiveWindowContext?.ActiveState;
-            if (ctxState != null)
-                return ctxState;
+            // Falls back to the active package's first state during
+            // initial pack-load, before a tab has been selected.
+            if (mPrimaryState != null)
+                return mPrimaryState;
             var pi = mActivePackageInstance;
             if (pi == null) return null;
             foreach (var kvp in pi.States)
                 return kvp.Value;
             return null;
         }
+        internal set
+        {
+            if (!SetProperty(ref mPrimaryState, value)) return;
+
+            NotifyPropertyChanged(nameof(MainWindowTitle));
+            NotifyPropertyChanged(nameof(HasActiveState));
+            NotifyPropertyChanged(nameof(BroadcastLayout));
+            NotifyPropertyChanged(nameof(ActiveExtensions));
+            NotifyPropertyChanged(nameof(ActiveGamePackage));
+            NotifyPropertyChanged(nameof(ActiveGamePackageVariant));
+            PersistLastActivePackage();
+        }
     }
+
+    public bool HasActiveState => PrimaryState != null;
 
     public string MainWindowTitle
     {
@@ -229,11 +209,22 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         }
     }
 
+    Layout mLegacyBroadcastLayout;
+
+    /// <summary>
+    /// The active tab's broadcast layout, or the legacy
+    /// broadcast_layout.json fallback for packs that ship no
+    /// "tracker_broadcast" layout.
+    /// </summary>
     public Layout BroadcastLayout
-    {
-        get { return field; }
-        protected set { SetProperty(ref field, value); }
-    }
+        => PrimaryState?.Layouts?.FindLayout("tracker_broadcast") ?? mLegacyBroadcastLayout;
+
+    /// <summary>
+    /// Re-reads <see cref="BroadcastLayout"/>. A reload replaces the
+    /// layout instance without changing the active state, so nothing
+    /// else tells the broadcast windows to rebind.
+    /// </summary>
+    public void RefreshBroadcastLayout() => NotifyPropertyChanged(nameof(BroadcastLayout));
 
     public Layout TrackerLayout
     {
@@ -486,29 +477,10 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         NotifyPropertyChanged(nameof(PrimaryState));
     }
 
-    // ShowBroadcastView routes to the currently-active MainWindow,
-    // each of which owns its own per-window BroadcastView (see
-    // MainWindow.ShowBroadcastView). This is the F2 / menu entry
-    // point: the user gets a broadcast feed for the window they're
-    // currently looking at, following its active tab.
-    private void ShowBroadcastView(object obj)
-    {
-        var ctx = mCurrentlyActiveWindowContext ?? mWindows.FirstOrDefault();
-        if (ctx?.OwnerWindow is MainWindow mw)
-            mw.ShowBroadcastView();
-    }
+    private void ShowBroadcastView(object obj) => MainWindow?.ShowBroadcastView();
 
-    // Surfaces "the broadcast view to use" for callsites that don't
-    // know which window to ask (e.g., the screenshot tools). Returns
-    // the active window's broadcast view if open, null otherwise.
-    public BroadcastView BroadcastView
-    {
-        get
-        {
-            var ctx = mCurrentlyActiveWindowContext ?? mWindows.FirstOrDefault();
-            return (ctx?.OwnerWindow as MainWindow)?.BroadcastView;
-        }
-    }
+    /// <summary>The broadcast window if the user has opened it, else null.</summary>
+    public BroadcastView BroadcastView => MainWindow?.BroadcastView;
 
     private void ShowDeveloperTerminal(object obj)
     {
@@ -998,7 +970,7 @@ Failed to save progress to ```{0}```. Make sure you have available disk space an
 
     bool CanSaveAll(object obj)
     {
-        return mWindows.Any(ctx => ctx.ActiveState?.PackageInstance?.GamePackage != null);
+        return PrimaryState?.PackageInstance?.GamePackage != null;
     }
 
     async void SaveAllHandler(object obj, TaskCompletionSource<object> tcs)
@@ -1031,7 +1003,7 @@ Failed to save progress to ```{0}```. Make sure you have available disk space an
                 root.WriteTo(writer);
             }
 
-            mWindows.FirstOrDefault()?.ActiveState?.MarkClean();
+            PrimaryState?.MarkClean();
 
             PushMarkdownNotification(NotificationType.Message, string.Format(
                 @"### Workspace Saved
@@ -1058,8 +1030,7 @@ Failed to save workspace to ```{0}```.
         root["version"] = WorkspaceFormatVersion;
         root["creation_time"] = DateTime.Now.ToString();
 
-        var ctx = mWindows.FirstOrDefault();
-        if (ctx?.OwnerWindow is Window w)
+        if (MainWindow is Window w)
         {
             try
             {
@@ -1072,7 +1043,7 @@ Failed to save workspace to ```{0}```.
             catch { /* defensive */ }
         }
 
-        var state = ctx?.ActiveState;
+        var state = PrimaryState;
         var stateData = state?.SaveProgressToJObject();
         if (stateData != null)
         {
@@ -1086,9 +1057,7 @@ Failed to save workspace to ```{0}```.
     void RestoreWorkspaceFromJObject(JObject root)
     {
         // 1. Clear current state and dispose all PackageInstances.
-        var ctx = mWindows.FirstOrDefault();
-        if (ctx != null)
-            ctx.ActiveState = null;
+        PrimaryState = null;
         foreach (var pi in new List<PackageInstance>(mPackageInstances))
         {
             try { pi.Dispose(); }
@@ -1096,8 +1065,7 @@ Failed to save workspace to ```{0}```.
         }
         mPackageInstances.Clear();
 
-        if (ctx == null) return;
-        var targetWindow = ctx.OwnerWindow as MainWindow;
+        var targetWindow = MainWindow;
         if (targetWindow == null) return;
 
         // 2. Restore window geometry.
@@ -1130,13 +1098,13 @@ Failed to save workspace to ```{0}```.
             var state = RestoreStateFromJObject(root.GetValue<string>("state_name"), stateData);
             if (state != null)
             {
-                ctx.ActiveState = state;
+                PrimaryState = state;
                 state.MarkClean();
             }
         }
 
         // 4. Refresh app-wide state.
-        ActivePackageInstance = ctx.ActiveState?.PackageInstance;
+        ActivePackageInstance = PrimaryState?.PackageInstance;
         NotifyPropertyChanged(nameof(PrimaryState));
         FirePackageLoadedFanout();
     }
@@ -1329,18 +1297,14 @@ Failed to save workspace to ```{0}```.
 
         ActivePackageInstance = pi;
 
-        var ctx = mCurrentlyActiveWindowContext ?? mWindows.FirstOrDefault();
-        if (ctx != null)
+        var oldState = mPrimaryState;
+        PrimaryState = primary;
+        if (oldState != null)
         {
-            var oldState = ctx.ActiveState;
-            ctx.ActiveState = primary;
-            if (oldState != null)
-            {
-                if (oldState.PackageInstance != null)
-                    RemoveStateFromPackage(oldState);
-                else
-                    oldState.Dispose();
-            }
+            if (oldState.PackageInstance != null)
+                RemoveStateFromPackage(oldState);
+            else
+                oldState.Dispose();
         }
 
         NotifyPropertyChanged(nameof(PrimaryState));
@@ -1546,9 +1510,9 @@ Failed to save workspace to ```{0}```.
 #pragma warning disable CS0618 // legacy fallback if AcquireLayouts is called pre-RebindActivePackageInstanceFromSingletons
         layouts ??= Instance?.PrimaryState?.Layouts;
 #pragma warning restore CS0618
+        mLegacyBroadcastLayout = null;
         try
         {
-            BroadcastLayout = layouts?.FindLayout("tracker_broadcast");
             TrackerLayout = layouts?.FindLayout("tracker_default");
             TrackerHorizontalLayout = layouts?.FindLayout("tracker_horizontal");
             TrackerVerticalLayout = layouts?.FindLayout("tracker_vertical");
@@ -1580,21 +1544,24 @@ Failed to save workspace to ```{0}```.
             if (BroadcastLayout == null)
             {
                 var primary = PrimaryState;
-                BroadcastLayout = new Layout();
-                BroadcastLayout.OwnerState = primary;
-                primary?.RegisterModel(BroadcastLayout);
+                var legacy = new Layout();
+                legacy.OwnerState = primary;
+                primary?.RegisterModel(legacy);
                 var primaryScripts = primary?.Scripts;
                 primaryScripts?.OutputWarning("Loading legacy broadcast layout data");
                 using (new LoggingBlock(primaryScripts))
                 {
                     if (ActiveGamePackage != null)
-                        BroadcastLayout.Load(ActiveGamePackage.Open("broadcast_layout.json", PrimaryState?.PackageInstance?.ActiveVariant), ActiveGamePackage);
+                        legacy.Load(ActiveGamePackage.Open("broadcast_layout.json", primary?.PackageInstance?.ActiveVariant), ActiveGamePackage);
                 }
+                mLegacyBroadcastLayout = legacy;
             }
         }
         catch (Exception)
         {
         }
+
+        RefreshBroadcastLayout();
     }
 
 #endregion
