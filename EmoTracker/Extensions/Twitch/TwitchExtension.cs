@@ -93,7 +93,7 @@ namespace EmoTracker.Extensions.Twitch
             }
         }
 
-        public void Start(IApplicationContext app)
+        public void Start()
         {
             if (!string.IsNullOrWhiteSpace(ApplicationSettings.Instance.TwitchChannelName))
             {

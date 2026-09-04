@@ -50,7 +50,7 @@ namespace EmoTracker.Extensions.LuaDebugger
 
         LuaDebugServer mServer;
 
-        public void Start(IApplicationContext app)
+        public void Start()
         {
             if (!UserDirectory.IsDevMode)
                 return;

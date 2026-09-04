@@ -35,7 +35,7 @@ using System.Timers;
 
 namespace EmoTracker;
 
-public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProvider, INotificationService, IApplicationContext, IStateLifecycleObserver
+public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProvider, INotificationService, IStateLifecycleObserver
 {
     public AsyncDelegateCommand RefreshCommand { get; private set; }
     public DelegateCommand ResetUserDataCommand { get; private set; }
@@ -65,10 +65,6 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
     // of construction — rather than constructed null-state at field-
     // initializer time before any state exists.
     Layout mTrackerLayout;
-
-    readonly ObservableCollection<PackageInstance> mPackageInstances = [];
-
-    public ObservableCollection<PackageInstance> PackageInstances => mPackageInstances;
 
     /// <summary>The application window, set while it is constructed.</summary>
     internal MainWindow MainWindow { get; set; }
@@ -114,23 +110,16 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         settings.LastActivePackageVariant = pi.ActiveVariant?.UniqueID;
     }
 
-    // ---- IApplicationContext --------------------------------------
-    IReadOnlyList<PackageInstance> IApplicationContext.PackageInstances => mPackageInstances;
-
     private PackageInstance mActivePackageInstance;
 
     /// <summary>
-    /// Phase 6: the currently-active <see cref="PackageInstance"/> —
-    /// owns the definitional state and the live primary
-    /// <see cref="TrackerState"/> instances. Constructed when a pack
-    /// activates (post-load); replaced when a different pack activates;
-    /// null before any pack has been loaded.
+    /// The loaded pack and its state. Replaced when a different pack
+    /// activates; null before any pack has been loaded.
     ///
     /// <para>
-    /// Lifetime is owned by ApplicationModel, NOT by PackageManager
-    /// (per plan §6.1) — PackageManager handles pack discovery /
-    /// install / resolution; PackageInstance tracks the active
-    /// session of a pack. They communicate only via events.
+    /// Lifetime is owned by ApplicationModel, not by PackageManager,
+    /// which handles pack discovery / install / resolution. They
+    /// communicate only via events.
     /// </para>
     /// </summary>
     public PackageInstance ActivePackageInstance
@@ -144,11 +133,8 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
     }
 
     /// <summary>
-    /// Phase 6: the active primary <see cref="TrackerState"/> the UI
-    /// is bound to. Null before any pack is loaded; otherwise the
-    /// <see cref="ActivePackageInstance"/>'s state.
-    /// (Phase 6 step 7 establishes one primary; multi-primary support
-    /// is a later enhancement.)
+    /// The state the UI is bound to. Null before any pack is loaded;
+    /// otherwise the <see cref="ActivePackageInstance"/>'s state.
     ///
     /// <para>
     /// Today, <c>PrimaryState.Items</c> / <c>PrimaryState.Locations</c>
@@ -284,8 +270,6 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         // state without consulting an ambient slot. Each resolver
         // evaluates the relevant state on call rather than caching one.
         ActiveSession.PrimaryStateResolver = () => PrimaryState;
-        ActiveSession.PackageInstanceForPackageResolver = pkg =>
-            mPackageInstances.FirstOrDefault(p => ReferenceEquals(p.GamePackage, pkg));
         ApplicationSettings.ActiveSessionSettingsResolver = () => PrimaryState?.Settings;
         LayoutReferenceConverter.ActiveLayoutsResolver = () => PrimaryState?.Layouts;
 
@@ -407,11 +391,9 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
 
     void ClosePackageInstance(PackageInstance pi)
     {
-        mPackageInstances.Remove(pi);
+        if (pi == null) return;
         if (ReferenceEquals(pi, mActivePackageInstance))
-        {
-            ActivePackageInstance = mPackageInstances.Count > 0 ? mPackageInstances[0] : null;
-        }
+            ActivePackageInstance = null;
         pi.Dispose();
     }
 
@@ -836,9 +818,9 @@ Failed to create the default save directory at ```{0}```. Make sure you have ava
     void StartApplicationServices()
     {
         // A service that fails to start must not strand the ones after it.
-        try { VoiceControl.Start(this); } catch (Exception e) { Log.Warn("Voice control failed to start: {0}", e); }
-        try { LuaDebugger.Start(this); } catch (Exception e) { Log.Warn("Lua debugger failed to start: {0}", e); }
-        try { TwitchChat.Start(this); } catch (Exception e) { Log.Warn("Twitch chat failed to start: {0}", e); }
+        try { VoiceControl.Start(); } catch (Exception e) { Log.Warn("Voice control failed to start: {0}", e); }
+        try { LuaDebugger.Start(); } catch (Exception e) { Log.Warn("Lua debugger failed to start: {0}", e); }
+        try { TwitchChat.Start(); } catch (Exception e) { Log.Warn("Twitch chat failed to start: {0}", e); }
     }
 
     public void StopApplicationServices()
@@ -1022,14 +1004,12 @@ Failed to save workspace to ```{0}```.
 
     void RestoreWorkspaceFromJObject(JObject root)
     {
-        // 1. Clear current state and dispose all PackageInstances.
+        // 1. Clear the current state and its pack.
         PrimaryState = null;
-        foreach (var pi in new List<PackageInstance>(mPackageInstances))
-        {
-            try { pi.Dispose(); }
-            catch { /* defensive */ }
-        }
-        mPackageInstances.Clear();
+        var current = mActivePackageInstance;
+        ActivePackageInstance = null;
+        try { current?.Dispose(); }
+        catch { /* defensive */ }
 
         var targetWindow = MainWindow;
         if (targetWindow == null) return;
@@ -1106,9 +1086,9 @@ Failed to save workspace to ```{0}```.
         var target = PrimaryState;
         if (target == null) return false;
 
-        // Snapshot the PI before the load. TrackerState.LoadProgress creates
-        // a brand-new PackageInstance for the save's (pack, variant), leaving
-        // the old one stranded in mPackageInstances and never disposed.
+        // TrackerState.LoadProgress re-homes the state onto a new
+        // PackageInstance for the save's (pack, variant); snapshot the
+        // current one so it can be disposed once the load succeeds.
         var oldPi = target.PackageInstance;
 
         if (target.LoadProgress(path, (JObject root) =>
@@ -1126,10 +1106,7 @@ Failed to save workspace to ```{0}```.
             var newPi = target.PackageInstance;
             if (!ReferenceEquals(oldPi, newPi))
             {
-                mPackageInstances.Add(newPi);
-                if (ReferenceEquals(mActivePackageInstance, oldPi))
-                    ActivePackageInstance = newPi;
-                mPackageInstances.Remove(oldPi);
+                ActivePackageInstance = newPi;
                 oldPi?.Dispose();
             }
 
@@ -1277,31 +1254,30 @@ Failed to save workspace to ```{0}```.
     }
 
     /// <summary>
-    /// Finds the existing <see cref="PackageInstance"/> matching
-    /// <paramref name="package"/> / <paramref name="variant"/>, or
-    /// constructs a new one and runs <see cref="PackageLoader.LoadInto"/>
-    /// against its state.
+    /// Returns <see cref="ActivePackageInstance"/> if it already holds
+    /// <paramref name="package"/> / <paramref name="variant"/>, else a
+    /// fresh instance with the pack loaded into its state.
+    ///
+    /// <para>
+    /// A fresh instance is not made active here. The caller swaps it in
+    /// once the load has succeeded, so a failed load leaves the current
+    /// pack untouched.
+    /// </para>
     /// </summary>
     public PackageInstance GetOrCreatePackageInstance(IGamePackage package, IGamePackageVariant variant)
     {
         if (package == null) throw new ArgumentNullException(nameof(package));
 
-        var existing = mPackageInstances.FirstOrDefault(p =>
-            ReferenceEquals(p.GamePackage, package)
-            && ReferenceEquals(p.ActiveVariant, variant));
-        if (existing != null) return existing;
+        var current = mActivePackageInstance;
+        if (current != null
+            && ReferenceEquals(current.GamePackage, package)
+            && ReferenceEquals(current.ActiveVariant, variant))
+        {
+            return current;
+        }
 
         var pi = new PackageInstance(package, variant);
-
-        // Register BEFORE the load so PackageInstanceForPackageResolver
-        // can find it during pack parse — ImageReference factory methods
-        // stamp the back-reference by walking this collection.
-        mPackageInstances.Add(pi);
-
-        // The single canonical pack-load per (pack, variant) pair;
-        // subsequent activations publish from here rather than reloading.
         PackageLoader.LoadInto(pi.State, package, variant);
-
         return pi;
     }
 

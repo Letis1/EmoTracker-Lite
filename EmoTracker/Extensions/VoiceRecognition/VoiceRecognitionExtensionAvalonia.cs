@@ -134,7 +134,7 @@ namespace EmoTracker.Extensions.VoiceRecognition
             RefreshAudioDevices();
         }
 
-        public void Start(IApplicationContext app)
+        public void Start()
         {
             // Rebuild the command map whenever any pack is loaded. Pack
             // load fires PackageLoader.OnPackageLoadComplete; the command

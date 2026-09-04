@@ -798,15 +798,13 @@ namespace EmoTracker.UI
             var items = this.FindControl<ItemsControl>("StatePickerItems");
             if (popup == null || items == null) return;
 
-            // Build entries grouped by PackageInstance, since multiple
-            // tabs sharing a pack are visually clearer when grouped.
             var entries = new List<Control>();
-            foreach (var pi in ApplicationModel.Instance.PackageInstances)
+            var pi = ApplicationModel.Instance.ActivePackageInstance;
+            if (pi != null)
             {
-                var pkgLabel = pi.GamePackage?.DisplayName ?? "(no pack)";
                 entries.Add(new TextBlock
                 {
-                    Text = pkgLabel,
+                    Text = pi.GamePackage?.DisplayName ?? "(no pack)",
                     Foreground = new SolidColorBrush(Color.FromRgb(0x88, 0x88, 0x88)),
                     FontSize = 11,
                     Padding = new Thickness(10, 6, 10, 2),
