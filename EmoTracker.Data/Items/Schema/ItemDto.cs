@@ -1,5 +1,7 @@
 #nullable enable
+using System.Collections.Generic;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace EmoTracker.Data.Items.Schema;
 
@@ -20,11 +22,18 @@ public abstract record ItemDto
     public const string NameProperty = "name";
 
     public string? Name { get; init; }
+    public string? Type { get; init; }
     public bool? Capturable { get; init; }
     public bool? MaskInput { get; init; }
     public bool? IgnoreUserInput { get; init; }
     public string? DisabledImageFilter { get; init; }
     public string[]? PhoneticSubstitutes { get; init; }
+
+    // Packs ship keys the engine does not read for the type they are on,
+    // including misspellings. Capturing them keeps the parse a faithful
+    // record of the file rather than of the subset we model.
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? UnmodelledProperties { get; init; }
 }
 
 public sealed record ToggleItemDto : ItemDto
@@ -128,6 +137,5 @@ public sealed record BlankItemDto : ItemDto
 
 public sealed record CustomItemDto : ItemDto
 {
-    public string? Type { get; init; }
     public required JsonElement RawJson { get; init; }
 }

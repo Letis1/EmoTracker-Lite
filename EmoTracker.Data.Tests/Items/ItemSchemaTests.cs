@@ -152,6 +152,39 @@ public class ItemSchemaTests
     }
 
     [Fact]
+    public void Properties_the_engine_ignores_are_still_captured()
+    {
+        // 235 toggles across the pack library carry allow_disabled, which only
+        // ProgressiveItem reads, and three carry it misspelled.
+        const string json = """
+                            { "name": "Hookshot", "type": "toggle", "img": "h.png", "codes": "hookshot",
+                              "allow_disabled": true, "alow_disabled": false, "max_quantity": 4 }
+                            """;
+
+        var dto = Assert.IsType<ToggleItemDto>(ItemSchema.ParseItem(json));
+
+        Assert.Equal("Hookshot", dto.Name);
+        Assert.NotNull(dto.UnmodelledProperties);
+        Assert.Equal(
+            new[] { "allow_disabled", "alow_disabled", "max_quantity" },
+            dto.UnmodelledProperties!.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray());
+        Assert.Equal(4, dto.UnmodelledProperties["max_quantity"].GetInt32());
+    }
+
+    [Fact]
+    public void Modelled_properties_do_not_leak_into_the_overflow()
+    {
+        const string json = """
+                            { "name": "Bow", "type": "toggle", "img": "b.png", "codes": "bow", "loop": true }
+                            """;
+
+        var dto = Assert.IsType<ToggleItemDto>(ItemSchema.ParseItem(json));
+
+        Assert.True(dto.Loop);
+        Assert.Null(dto.UnmodelledProperties);
+    }
+
+    [Fact]
     public void All_real_tracker_item_files_parse()
     {
         string? trackers = FindTrackersDir();
