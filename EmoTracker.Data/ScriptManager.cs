@@ -331,6 +331,11 @@ function __et_func_key(f)
            info and (info.name or '') or ''
 end
 
+-- Pack callbacks receive structured data as a real Lua table. Handing
+-- them a CLR dictionary instead makes every data[key] read take NLua's
+-- member lookup path, which misses and costs megabytes per access.
+function __et_new_table() return {} end
+
 -- Safe-call wrapper: invokes a function via xpcall so that the
 -- error handler captures the Lua call stack at the point of
 -- failure. Returns:
@@ -1064,6 +1069,12 @@ end
                 Debuggee = null;
             }
 
+            if (mNewTableFunc != null)
+            {
+                try { mNewTableFunc.Dispose(); } catch { }
+                mNewTableFunc = null;
+            }
+
             if (mLua != null)
             {
                 mLua.Close();
@@ -1570,6 +1581,21 @@ end
                 if (result == null || result.Length == 0) return null;
                 return result[0] as LuaTable;
             }
+        }
+
+        LuaFunction mNewTableFunc;
+
+        /// <summary>
+        /// Allocates an empty Lua table for handing structured data to
+        /// pack callbacks.
+        /// </summary>
+        [NLua.LuaHide]
+        public LuaTable CreateTable()
+        {
+            if (mLua == null) return null;
+            mNewTableFunc ??= mLua["__et_new_table"] as LuaFunction;
+            var result = mNewTableFunc?.Call();
+            return result != null && result.Length > 0 ? result[0] as LuaTable : null;
         }
 
         public LuaItem CreateLuaItem()

@@ -410,20 +410,28 @@ namespace EmoTracker.Data.Scripting
             {
                 if (LoadFunc != null)
                 {
-                    Dictionary<string, object> dataMap = new Dictionary<string, object>();
+                    var scripts = GetCallbackScriptManager();
+
+                    // Reading a key off a CLR dictionary from Lua goes through
+                    // NLua's member lookup, which misses and costs megabytes per
+                    // access. A real Lua table indexes natively.
+                    LuaTable dataMap = scripts?.CreateTable();
+                    if (dataMap == null)
+                        return true;
+
                     foreach (var entry in data)
                     {
                         try
                         {
                             dataMap[entry.Key] = entry.Value.ToObject<object>();
-                        }                        
+                        }
                         catch (Exception e)
-                        {                        
-                            GetCallbackScriptManager()?.OutputException(e);
+                        {
+                            scripts?.OutputException(e);
                         }
                     }
 
-                    object[] results = GetCallbackScriptManager().SafeCall(LoadFunc, this, dataMap);
+                    object[] results = scripts.SafeCall(LoadFunc, this, dataMap);
                     if (results != null && results.Length > 0)
                         return Convert.ToBoolean(results.First());
 
