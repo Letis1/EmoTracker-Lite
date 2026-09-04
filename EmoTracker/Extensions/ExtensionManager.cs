@@ -59,17 +59,6 @@ namespace EmoTracker.Extensions
         //  Terminal scope
         // ------------------------------------------------------------------
 
-        readonly List<Type> mTerminalExtensionTypes = new List<Type>();
-        readonly Dictionary<TrackerState, List<ITerminalExtension>> mTerminalExtensions
-            = new Dictionary<TrackerState, List<ITerminalExtension>>();
-
-        public IReadOnlyList<ITerminalExtension> GetTerminalExtensions(TrackerState state)
-        {
-            if (state == null) return Array.Empty<ITerminalExtension>();
-            return mTerminalExtensions.TryGetValue(state, out var list)
-                ? (IReadOnlyList<ITerminalExtension>)list
-                : Array.Empty<ITerminalExtension>();
-        }
 
         // ------------------------------------------------------------------
         //  Aggregated active-extensions for status bar
@@ -109,17 +98,9 @@ namespace EmoTracker.Extensions
             typeof(NDI.NDIExtension),
         };
 
-        static readonly Type[] sTerminalExtensionTypes =
-        {
-            typeof(DeveloperTerminal.DeveloperTerminalCoreExtension),
-            typeof(DeveloperTerminal.DeveloperTerminalLuaExtension),
-            typeof(DeveloperTerminal.DeveloperTerminalPackToolsExtension),
-        };
-
         public ExtensionManager()
         {
             mWindowExtensionTypes.AddRange(sWindowExtensionTypes);
-            mTerminalExtensionTypes.AddRange(sTerminalExtensionTypes);
         }
 
         // ==================================================================
@@ -170,7 +151,6 @@ namespace EmoTracker.Extensions
                 mTrackerServices[state] = services;
                 services.Attach(state);
             }
-            AllocateTerminalExtensionsIfMissing(state);
         }
 
         public void OnStateUnregistered(TrackerState state)
@@ -181,33 +161,8 @@ namespace EmoTracker.Extensions
                 services.Detach(state);
                 mTrackerServices.Remove(state);
             }
-            if (mTerminalExtensions.TryGetValue(state, out var termList))
-            {
-                foreach (var ext in termList)
-                    try { ext.OnDetachedFromState(state); } catch { }
-                mTerminalExtensions.Remove(state);
-            }
         }
 
-        // ---- Terminal scope: allocation -----------------------------------
-
-        void AllocateTerminalExtensionsIfMissing(TrackerState state)
-        {
-            if (mTerminalExtensions.ContainsKey(state)) return;
-
-            var list = new List<ITerminalExtension>();
-            mTerminalExtensions[state] = list;
-
-            foreach (var t in mTerminalExtensionTypes)
-            {
-                if (Construct<ITerminalExtension>(t) is ITerminalExtension inst)
-                {
-                    list.Add(inst);
-                    inst.OnAttachedToState(state);
-                }
-            }
-            list.Sort((a, b) => a.Priority.CompareTo(b.Priority));
-        }
 
         // ==================================================================
         //  Helpers

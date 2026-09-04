@@ -16,7 +16,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
     /// grow independently — future additions like <c>/lua &lt;file&gt;</c>,
     /// expression dump helpers, profiling, etc. all belong here.
     /// </summary>
-    public sealed class DeveloperTerminalLuaExtension : ITerminalExtension
+    public sealed class DeveloperTerminalLuaExtension : IExtension
     {
         public string Name => "Terminal Lua Tools";
         public string UID => "emotracker_terminal_lua";

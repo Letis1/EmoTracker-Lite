@@ -20,7 +20,7 @@ namespace EmoTracker.UI
     /// Developer terminal — VS Code-styled multiline scrollback over
     /// the bound <see cref="TrackerState"/>'s <c>ScriptManager.LogOutput</c>,
     /// plus an input field that parses slash commands (dispatched
-    /// against <see cref="ITerminalExtension"/> instances on the bound
+    /// against the terminal contributors on the bound
     /// state) and Lua statements (executed via the bound state's
     /// <c>ScriptManager.ExecuteLuaString</c>).
     ///
@@ -39,7 +39,7 @@ namespace EmoTracker.UI
         //
         // Per-state history / draft live on each state's
         // DeveloperTerminalCoreExtension instance (already a per-state
-        // ITerminalExtension). The terminal UI just looks the
+        // TrackerServices). The terminal UI just looks the
         // extension up via ExtensionManager — no parallel dictionary
         // needed here, and /history reads from the same source the UI
         // writes to.
@@ -156,13 +156,7 @@ namespace EmoTracker.UI
 
         static DeveloperTerminalCoreExtension ResolveCoreExtension(TrackerState state)
         {
-            if (state == null) return null;
-            foreach (var ext in ExtensionManager.Instance.GetTerminalExtensions(state))
-            {
-                if (ext is DeveloperTerminalCoreExtension core)
-                    return core;
-            }
-            return null;
+            return ExtensionManager.Instance.ServicesFor(state)?.TerminalCore;
         }
 
         void UpdateStatePickerLabel()
@@ -406,15 +400,14 @@ namespace EmoTracker.UI
 
             string prefix = text.Substring(1);   // strip leading '/'
 
-            // Aggregate every command from every ITerminalExtension on
+            // Aggregate every slash command available on
             // the bound state, filter by the typed prefix (case-insensitive
             // StartsWith), order by name, dedupe by name.
             var seen = new System.Collections.Generic.HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
             mAutoCompleteCandidates.Clear();
-            foreach (var ext in ExtensionManager.Instance.GetTerminalExtensions(mBoundState))
             {
-                var cmds = ext.Commands;
-                if (cmds == null) continue;
+                var cmds = ExtensionManager.Instance.ServicesFor(mBoundState)?.TerminalCommands
+                           ?? System.Linq.Enumerable.Empty<TerminalCommand>();
                 foreach (var cmd in cmds)
                 {
                     if (cmd?.Name == null) continue;
@@ -669,12 +662,11 @@ namespace EmoTracker.UI
                 return;
             }
 
-            // Find the command across every ITerminalExtension on the
+            // Find the command among those available on the
             // bound state. Match case-insensitively.
-            foreach (var ext in ExtensionManager.Instance.GetTerminalExtensions(mBoundState))
             {
-                var cmds = ext.Commands;
-                if (cmds == null) continue;
+                var cmds = ExtensionManager.Instance.ServicesFor(mBoundState)?.TerminalCommands
+                           ?? System.Linq.Enumerable.Empty<TerminalCommand>();
                 foreach (var cmd in cmds)
                 {
                     if (string.Equals(cmd.Name, name, StringComparison.OrdinalIgnoreCase))

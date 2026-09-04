@@ -21,7 +21,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
     /// which keeps the per-state state in one place.
     /// </para>
     /// </summary>
-    public sealed class DeveloperTerminalCoreExtension : ITerminalExtension
+    public sealed class DeveloperTerminalCoreExtension : IExtension
     {
         public string Name => "Terminal Core";
         public string UID => "emotracker_terminal_core";
@@ -58,9 +58,8 @@ namespace EmoTracker.Extensions.DeveloperTerminal
                 {
                     if (s?.Scripts == null) return;
                     s.Scripts.Output("Available slash commands:");
-                    var all = ExtensionManager.Instance
-                        .GetTerminalExtensions(s)
-                        .SelectMany(ext => ext.Commands ?? System.Array.Empty<TerminalCommand>())
+                    var all = (ExtensionManager.Instance.ServicesFor(s)?.TerminalCommands
+                               ?? System.Linq.Enumerable.Empty<TerminalCommand>())
                         .OrderBy(c => c.Name, System.StringComparer.OrdinalIgnoreCase);
                     foreach (var cmd in all)
                     {

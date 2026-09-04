@@ -24,7 +24,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
     /// Splitting along these lines lets each surface grow independently
     /// without bloating the others.
     /// </summary>
-    public sealed class DeveloperTerminalPackToolsExtension : ITerminalExtension
+    public sealed class DeveloperTerminalPackToolsExtension : IExtension
     {
         public string Name => "Terminal Pack Tools";
         public string UID => "emotracker_terminal_pack_tools";
@@ -306,7 +306,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             state.Scripts.Output("Tracker (state):");
             DumpScope("tracker", mgr.ServicesFor(state)?.All);
             state.Scripts.Output("Terminal (state):");
-            DumpScope("terminal", mgr.GetTerminalExtensions(state));
+            DumpScope("terminal", mgr.ServicesFor(state)?.TerminalContributors);
         }
 
         // ====================================================================
