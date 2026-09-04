@@ -267,14 +267,7 @@ An error occurred while saving. This may be due to anti-virus/malware software p
                     PackageInstance.Adopt(this, package, packageVariant);
                     PackageLoader.LoadInto(this, package, packageVariant, suspendPackReadyEvent: true);
 
-                    if (!Items.Load(root)) return false;
-                    if (!Locations.Load(root)) return false;
-
-                    Settings.IgnoreAllLogic = root.GetValue<bool>("ignore_all_logic", false);
-                    Settings.DisplayAllLocations = root.GetValue<bool>("display_all_locations", false);
-                    Settings.AlwaysAllowClearing = root.GetValue<bool>("always_allow_chest_manipulation", false);
-                    Settings.AutoUnpinLocationsOnClear = root.GetValue<bool>("auto_unpin_locations_on_clear", true);
-                    Settings.PinLocationsOnItemCapture = root.GetValue<bool>("pin_locations_on_item_capture", true);
+                    if (!LoadProgressFromJObject(root)) return false;
 
                     dataAction?.Invoke(root);
                 }
@@ -313,16 +306,26 @@ An error occurred while saving. This may be due to anti-virus/malware software p
 
             try
             {
-                if (!Items.Load(root)) return false;
-                if (!Locations.Load(root)) return false;
+                bool restored;
 
-                Settings.IgnoreAllLogic = root.GetValue<bool>("ignore_all_logic", false);
-                Settings.DisplayAllLocations = root.GetValue<bool>("display_all_locations", false);
-                Settings.AlwaysAllowClearing = root.GetValue<bool>("always_allow_chest_manipulation", false);
-                Settings.AutoUnpinLocationsOnClear = root.GetValue<bool>("auto_unpin_locations_on_clear", true);
-                Settings.PinLocationsOnItemCapture = root.GetValue<bool>("pin_locations_on_item_capture", true);
+                // Restoring one item sweeps accessibility across every
+                // location, and so does each settings assignment. Suspending
+                // collapses them into the single sweep below.
+                using (new LocationDatabase.SuspendRefreshScope(Locations))
+                {
+                    restored = Items.Load(root) && Locations.Load(root);
+                    if (restored)
+                    {
+                        Settings.IgnoreAllLogic = root.GetValue<bool>("ignore_all_logic", false);
+                        Settings.DisplayAllLocations = root.GetValue<bool>("display_all_locations", false);
+                        Settings.AlwaysAllowClearing = root.GetValue<bool>("always_allow_chest_manipulation", false);
+                        Settings.AutoUnpinLocationsOnClear = root.GetValue<bool>("auto_unpin_locations_on_clear", true);
+                        Settings.PinLocationsOnItemCapture = root.GetValue<bool>("pin_locations_on_item_capture", true);
+                    }
+                }
 
-                return true;
+                Locations.RefreshAccessibility();
+                return restored;
             }
             catch (Exception ex)
             {
