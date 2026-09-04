@@ -38,7 +38,6 @@ namespace EmoTracker.Data
         bool mbInitialMaximized = false;
         double mNDIFrameRate = 30.0;
         int mNDIOutputScale = 1;
-        bool mbEnableBackgroundNdi = true;
         bool mbEnableAutoUpdateCheck = true;
         bool mbAlwaysOnTop = false;
         bool mbEnableDiscordRichPresence = false;
@@ -287,12 +286,6 @@ namespace EmoTracker.Data
             set { SetProperty(ref mNDIOutputScale, Math.Max(value, 1)); }
         }
 
-        public bool EnableBackgroundNdi
-        {
-            get { return mbEnableBackgroundNdi; }
-            set { SetProperty(ref mbEnableBackgroundNdi, value); }
-        }
-
         public bool EnableAutoUpdateCheck
         {
             get { return mbEnableAutoUpdateCheck; }
@@ -339,7 +332,6 @@ namespace EmoTracker.Data
                         InitialMaximized = root.GetValue<bool>("initial_maximized", false);
                         NdiFrameRate = root.GetValue<double>("ndi_frame_rate", 30.0);
                         NdiOutputScale = root.GetValue<int>("ndi_output_scale", 1);
-                        EnableBackgroundNdi = root.GetValue<bool>("enable_background_ndi", true);
                         EnableAutoUpdateCheck = root.GetValue<bool>("enable_auto_update_check", true);
                         AlwaysOnTop = root.GetValue<bool>("always_on_top", false);
                         EnableDiscordRichPresence = root.GetValue<bool>("discord_rich_presence", false);
@@ -445,7 +437,6 @@ namespace EmoTracker.Data
                         if (NdiOutputScale > 1)
                             root.Add("ndi_output_scale", JToken.FromObject(NdiOutputScale));
 
-                        root.Add("enable_background_ndi", JToken.FromObject(EnableBackgroundNdi));
                         root.Add("enable_auto_update_check", JToken.FromObject(EnableAutoUpdateCheck));
 
                         root.Add("always_on_top", JToken.FromObject(AlwaysOnTop));

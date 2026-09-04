@@ -72,24 +72,6 @@ namespace EmoTracker.Extensions.NDI
             set => SetValue(NdiClockToVideoProperty, value);
         }
 
-        public static readonly StyledProperty<bool> NdiEnabledProperty =
-            AvaloniaProperty.Register<NdiSendContainer, bool>(nameof(NdiEnabled), true);
-
-        public bool NdiEnabled
-        {
-            get => GetValue(NdiEnabledProperty);
-            set => SetValue(NdiEnabledProperty, value);
-        }
-
-        public static readonly StyledProperty<bool> UseExternalCaptureDriverProperty =
-            AvaloniaProperty.Register<NdiSendContainer, bool>(nameof(UseExternalCaptureDriver), false);
-
-        public bool UseExternalCaptureDriver
-        {
-            get => GetValue(UseExternalCaptureDriverProperty);
-            set => SetValue(UseExternalCaptureDriverProperty, value);
-        }
-
         protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
         {
             base.OnPropertyChanged(change);
@@ -152,15 +134,7 @@ namespace EmoTracker.Extensions.NDI
             base.OnAttachedToVisualTree(e);
             _attached = true;
 
-            Log.Debug(
-                "[NDI] NdiSendContainer attached (Enabled={Enabled}, ExternalDriver={External}, Name={Name})",
-                NdiEnabled, UseExternalCaptureDriver, NdiName);
-
-            if (!NdiEnabled)
-            {
-                Log.Debug("[NDI] Container dormant (NdiEnabled=false); skipping init.");
-                return;
-            }
+            Log.Debug("[NDI] NdiSendContainer attached (Name={Name})", NdiName);
 
             try
             {
@@ -177,6 +151,7 @@ namespace EmoTracker.Extensions.NDI
                 if (_sendInstancePtr == IntPtr.Zero)
                 {
                     Log.Warning("[NDI] NDIlib.send_create returned IntPtr.Zero for {Name}", NdiName);
+                    return;
                 }
                 else
                 {
@@ -231,20 +206,6 @@ namespace EmoTracker.Extensions.NDI
             }
         }
 
-        private const double ExternalDriverPollIntervalMs = 250.0;
-
-        private DateTime _lastMissingSenderLogUtc = DateTime.MinValue;
-        private void LogSenderMissingWarning()
-        {
-            DateTime now = DateTime.UtcNow;
-            if ((now - _lastMissingSenderLogUtc).TotalSeconds < 5) return;
-            _lastMissingSenderLogUtc = now;
-            Log.Warning(
-                "[NDI] TriggerCaptureAsync called but _sendInstancePtr is zero "
-                + "(Attached={Attached}, Enabled={Enabled}, NdiInitialized={Init}, Name={Name})",
-                _attached, NdiEnabled, _ndiInitialized, NdiName);
-        }
-
         private bool _formatWarningLogged = false;
         private void LogUnsupportedFormatWarning(Avalonia.Platform.PixelFormat? format)
         {
@@ -268,16 +229,8 @@ namespace EmoTracker.Extensions.NDI
 
         private void StartCaptureTimer()
         {
-            double intervalMs;
-            if (UseExternalCaptureDriver)
-            {
-                intervalMs = ExternalDriverPollIntervalMs;
-            }
-            else
-            {
-                double fps = NdiFrameRateNumerator / (double)NdiFrameRateDenominator;
-                intervalMs = 1000.0 / Math.Max(fps, 1.0);
-            }
+            double fps = NdiFrameRateNumerator / (double)NdiFrameRateDenominator;
+            double intervalMs = 1000.0 / Math.Max(fps, 1.0);
 
             _captureTimer = new DispatcherTimer
             {
@@ -289,19 +242,16 @@ namespace EmoTracker.Extensions.NDI
 
         private async void OnCaptureTick(object sender, EventArgs e)
         {
-            await TriggerCaptureAsync();
+            await CaptureAsync();
         }
 
-        public async Task TriggerCaptureAsync()
+        private async Task CaptureAsync()
         {
             if (_captureInProgress || _disposed)
                 return;
 
             if (_sendInstancePtr == IntPtr.Zero)
-            {
-                LogSenderMissingWarning();
                 return;
-            }
 
             bool hasReceivers = NDIlib.send_get_no_connections(_sendInstancePtr, 0) > 0;
             IsSendPaused = !hasReceivers;

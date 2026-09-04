@@ -47,17 +47,11 @@ namespace EmoTracker
             this.AddHandler(KeyDownEvent, MainWindow_KeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
             this.PointerWheelChanged += MainWindow_PointerWheelChanged;
 
-            ApplicationModel.Instance.PropertyChanged += OnBroadcastLayoutChanged;
-            ApplicationSettings.Instance.PropertyChanged += OnAppSettingsBroadcastChanged;
             this.Closed += (_, __) =>
             {
-                ApplicationModel.Instance.PropertyChanged -= OnBroadcastLayoutChanged;
                 ApplicationModel.Instance.PropertyChanged -= OnPrimaryStateChanged;
-                ApplicationSettings.Instance.PropertyChanged -= OnAppSettingsBroadcastChanged;
                 CloseBroadcastView();
-                DestroyHiddenBroadcast();
             };
-            ReconcileHiddenBroadcast();
 
             RefreshTrackerLayout();
             UpdateResizeMode();
@@ -625,7 +619,6 @@ namespace EmoTracker
         }
 
         private UI.BroadcastView mBroadcastView;
-        private Extensions.NDI.HiddenBroadcastWindow mHiddenBroadcast;
 
         public UI.BroadcastView BroadcastView => mBroadcastView;
 
@@ -652,48 +645,5 @@ namespace EmoTracker
             }
         }
 
-        void ReconcileHiddenBroadcast()
-        {
-            bool settingEnabled = ApplicationSettings.Instance.EnableBackgroundNdi;
-            bool hasContent = ApplicationModel.Instance.BroadcastLayout?.Root != null;
-            bool shouldExist = settingEnabled && hasContent;
-
-            if (shouldExist && mHiddenBroadcast == null)
-                CreateHiddenBroadcast();
-            else if (!shouldExist && mHiddenBroadcast != null)
-                DestroyHiddenBroadcast();
-        }
-
-        void CreateHiddenBroadcast()
-        {
-            try
-            {
-                mHiddenBroadcast = new Extensions.NDI.HiddenBroadcastWindow(this);
-                mHiddenBroadcast.Show();
-            }
-            catch
-            {
-                mHiddenBroadcast = null;
-            }
-        }
-
-        void DestroyHiddenBroadcast()
-        {
-            if (mHiddenBroadcast == null) return;
-            try { mHiddenBroadcast.Close(); } catch { }
-            mHiddenBroadcast = null;
-        }
-
-        void OnBroadcastLayoutChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
-        {
-            if (e.PropertyName == nameof(ApplicationModel.BroadcastLayout))
-                Avalonia.Threading.Dispatcher.UIThread.Post(ReconcileHiddenBroadcast);
-        }
-
-        void OnAppSettingsBroadcastChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
-        {
-            if (e.PropertyName == nameof(ApplicationSettings.EnableBackgroundNdi))
-                Avalonia.Threading.Dispatcher.UIThread.Post(ReconcileHiddenBroadcast);
-        }
     }
 }
