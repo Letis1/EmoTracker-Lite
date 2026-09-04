@@ -7,8 +7,8 @@ namespace EmoTracker.Data
     {
         public Guid DefinitionId { get; } = Guid.NewGuid();
 
-        public ITrackerStateContext OwnerState { get; set; }
+        public Sessions.TrackerState OwnerState { get; set; }
 
-        public virtual IScriptManager GetScriptManager() => OwnerState?.Scripts;
+        public virtual ScriptManager GetScriptManager() => OwnerState?.Scripts;
     }
 }

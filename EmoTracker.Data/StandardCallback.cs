@@ -12,9 +12,4 @@ namespace EmoTracker.Data
         LocationUpdating,
         LocationUpdated,
     }
-
-    public interface IScriptManager
-    {
-        void InvokeStandardCallback(StandardCallback callback, params object[] args);
-    }
 }

@@ -42,7 +42,7 @@ namespace EmoTracker.Data.Items
 
                 if (!string.IsNullOrWhiteSpace(mConsumedCode))
                 {
-                    var itemDb = (this.OwnerState as Sessions.TrackerState)?.Items;
+                    var itemDb = this.OwnerState?.Items;
                     ConsumableItem provider = itemDb?.FindProvidingItemForCode(mConsumedCode) as ConsumableItem;
                     if (provider != null)
                     {
@@ -118,7 +118,7 @@ namespace EmoTracker.Data.Items
         protected override void ParseDataInternal(JObject data, IGamePackage package)
         {
             string imgName = data.GetValue<string>("img");
-            var pi = (this.OwnerState as Sessions.TrackerState)?.PackageInstance;
+            var pi = this.OwnerState?.PackageInstance;
             ActiveIcon = ImageReference.FromPackRelativePath(pi, imgName, data.GetValue<string>("img_mods"));
 
             string disabledImgMods = data.GetValue<string>("disabled_img_spec", DisabledImageFilterSpec);

@@ -64,14 +64,14 @@ namespace EmoTracker.Data.Layout
         {
             _style = data.GetEnumValue<ButtonStyle>("style", ButtonStyle.Settings);
             _image = ImageReference.FromPackRelativePath(
-                (this.OwnerState as TrackerState)?.PackageInstance,
+                this.OwnerState?.PackageInstance,
                 data.GetValue<string>("image"),
                 data.GetValue<string>("image_filter"));
             _popupBackground = data.GetValue<string>("popup_background", "#ff212121");
             _maskInput = data.GetValue<bool>("mask_input", false);
             _layoutKey = data.GetValue<string>("layout");
 
-            var layouts = (this.OwnerState as TrackerState)?.Layouts;
+            var layouts = this.OwnerState?.Layouts;
             var resolved = layouts?.FindLayout(_layoutKey);
             mLayout = resolved;
             return true;

@@ -20,7 +20,7 @@ namespace EmoTracker.Data.Items
         {
         }
 
-        public CompositeToggleItem(ITrackerStateContext state)
+        public CompositeToggleItem(Sessions.TrackerState state)
         {
             OwnerState = state;
         }
@@ -85,7 +85,7 @@ namespace EmoTracker.Data.Items
 
             mProvidedCodes.AddCodes(data.GetValue<string>("codes"));
 
-            var itemDb = (this.OwnerState as TrackerState)?.Items;
+            var itemDb = this.OwnerState?.Items;
             mItemA = itemDb?.FindProvidingItemForCode(data.GetValue<string>("item_left")) as ToggleItem;
             mItemB = itemDb?.FindProvidingItemForCode(data.GetValue<string>("item_right")) as ToggleItem;
 
@@ -95,7 +95,7 @@ namespace EmoTracker.Data.Items
             foreach (JObject imageData in imageMap)
             {
                 string imgName = imageData.GetValue<string>("img");
-                var img = ImageReference.FromPackRelativePath((this.OwnerState as TrackerState)?.PackageInstance, imgName, imageData.GetValue<string>("img_mods"));
+                var img = ImageReference.FromPackRelativePath(this.OwnerState?.PackageInstance, imgName, imageData.GetValue<string>("img_mods"));
 
                 if (img != null)
                 {

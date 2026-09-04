@@ -22,7 +22,7 @@ namespace EmoTracker.Data.AutoTracking
 
         protected override void OnSegmentDataUpdated()
         {
-            var state = this.OwnerState as Sessions.TrackerState;
+            var state = this.OwnerState;
             if (state == null) return;
             var scripts = state.Scripts;
             if (scripts == null) return;

@@ -44,7 +44,7 @@ namespace EmoTracker.Data.Locations
             mNoteTakingSite.Owner = this;
         }
 
-        public Location(EmoTracker.Data.ITrackerStateContext state)
+        public Location(Sessions.TrackerState state)
         {
             mBadges.CollectionChanged += Badges_CollectionChanged;
             OwnerState = state;
@@ -144,7 +144,7 @@ namespace EmoTracker.Data.Locations
             {
                 _pinned = value;
                 NotifyPropertyChanged();
-                var locDb = (this.OwnerState as Sessions.TrackerState)?.Locations;
+                var locDb = this.OwnerState?.Locations;
                 if (value)
                     locDb?.PinLocation(this);
                 else
@@ -254,7 +254,7 @@ namespace EmoTracker.Data.Locations
             int numClearedSections = 0;
             foreach (Section s in Sections)
             {
-                bool alwaysAllow = (this.OwnerState as Sessions.TrackerState)?.Settings?.AlwaysAllowClearing
+                bool alwaysAllow = this.OwnerState?.Settings?.AlwaysAllowClearing
                                    ?? ApplicationSettings.Instance.AlwaysAllowClearing;
                 if (AlwaysAllowChestManipulation || s.AccessibilityLevel >= AccessibilityLevel.Unlockable || alwaysAllow)
                 {
@@ -299,7 +299,7 @@ namespace EmoTracker.Data.Locations
             AccessibilityLevel prevBaseAccessibility = mCachedBaseAccessibility;
             AccessibilityLevel prevAccessibility = mCachedAccessibility;
 
-            var __ruleState = this.OwnerState as Sessions.TrackerState;
+            var __ruleState = this.OwnerState;
             mCachedBaseAccessibility = AccessibilityRules.GetAccessibility(__ruleState);
             if (Parent != null)
                 mCachedBaseAccessibility = Min(mCachedBaseAccessibility, Parent.BaseAccessibilityLevel);
@@ -402,7 +402,7 @@ namespace EmoTracker.Data.Locations
                     else
                         mCachedAccessibility = localAccessibility;
 
-                    var itemDbForGates = (this.OwnerState as Sessions.TrackerState)?.Items;
+                    var itemDbForGates = this.OwnerState?.Items;
                     if (itemDbForGates != null)
                     {
                         foreach (var entry in aggregateGateRequirements)
@@ -429,7 +429,7 @@ namespace EmoTracker.Data.Locations
 
                     if (mCachedBaseAccessibility != prevBaseAccessibility)
                     {
-                        var locDbForClear = (this.OwnerState as Sessions.TrackerState)?.Locations;
+                        var locDbForClear = this.OwnerState?.Locations;
                         if (locDbForClear != null)
                             locDbForClear.LastClearedLocation = this;
                     }
@@ -498,7 +498,7 @@ namespace EmoTracker.Data.Locations
         {
             try
             {
-                var pi = (this.OwnerState as Sessions.TrackerState)?.PackageInstance
+                var pi = this.OwnerState?.PackageInstance
                     ?? Sessions.ActiveSession.Primary?.PackageInstance;
                 ImageReference badge = ImageReference.FromPackRelativePath(pi, imageRef, filterSpec);
                 if (badge == null) return null;

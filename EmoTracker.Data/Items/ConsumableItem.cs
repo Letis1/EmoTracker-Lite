@@ -42,7 +42,7 @@ namespace EmoTracker.Data.Items
                 {
                     NotifyPropertyChanged("AvailableCount");
                     UpdateBadgeAndIcon();
-                    var locDb = (this.OwnerState as Sessions.TrackerState)?.Locations;
+                    var locDb = this.OwnerState?.Locations;
                     locDb?.RefreshAccessibility();
                 }
             }
@@ -59,7 +59,7 @@ namespace EmoTracker.Data.Items
                 {
                     NotifyPropertyChanged("AvailableCount");
                     UpdateBadgeAndIcon();
-                    var locDb = (this.OwnerState as Sessions.TrackerState)?.Locations;
+                    var locDb = this.OwnerState?.Locations;
                     locDb?.RefreshAccessibility();
                 }
             }
@@ -211,7 +211,7 @@ namespace EmoTracker.Data.Items
             mCodeProvider.Clear();
             mCodeProvider.AddCodes(data.GetValue<string>("codes"));
 
-            var pi = (this.OwnerState as Sessions.TrackerState)?.PackageInstance;
+            var pi = this.OwnerState?.PackageInstance;
             mFullIcon = ImageReference.FromPackRelativePath(pi, data.GetValue<string>("img"), data.GetValue<string>("img_mods"));
 
             mEmptyIcon = ImageReference.FromPackRelativePath(pi, data.GetValue<string>("disabled_img"), data.GetValue<string>("disabled_img_mods") ?? DisabledImageFilterSpec);

@@ -76,7 +76,7 @@ namespace EmoTracker.Data.Items
             mRows.Clear();
             if (data == null) return;
 
-            var itemDb = (holder?.OwnerState as Sessions.TrackerState)?.Items;
+            var itemDb = holder?.OwnerState?.Items;
 
             foreach (JArray rowData in data)
             {

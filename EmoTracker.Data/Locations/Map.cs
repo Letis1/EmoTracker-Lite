@@ -24,7 +24,7 @@ namespace EmoTracker.Data.Locations
         {
         }
 
-        public MapLocation(EmoTracker.Data.ITrackerStateContext state)
+        public MapLocation(Sessions.TrackerState state)
         {
             OwnerState = state;
         }
@@ -203,7 +203,7 @@ namespace EmoTracker.Data.Locations
                 if (AlwaysVisible)
                     return true;
 
-                var state = this.OwnerState as Sessions.TrackerState;
+                var state = this.OwnerState;
 
                 if (!ForceVisibilityRules.Empty && ForceVisibilityRules.GetAccessibilityForVisibility(state) == AccessibilityLevel.Normal)
                     return true;
@@ -219,7 +219,7 @@ namespace EmoTracker.Data.Locations
                 if (AlwaysVisible)
                     return false;
 
-                var state = this.OwnerState as Sessions.TrackerState;
+                var state = this.OwnerState;
 
                 if (!ForceInvisibilityRules.Empty && ForceInvisibilityRules.GetAccessibilityForVisibility(state) == AccessibilityLevel.Normal)
                     return true;

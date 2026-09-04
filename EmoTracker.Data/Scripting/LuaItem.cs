@@ -103,7 +103,7 @@ namespace EmoTracker.Data.Scripting
                 if (SetProperty(ref mGetAllProvidedCodes, value))
                 {
                     DisposeObject(prevValue);
-                    var itemDb = (this.OwnerState as Sessions.TrackerState)?.Items;
+                    var itemDb = this.OwnerState?.Items;
                     itemDb?.ReindexItem(this);
                 }
             }
@@ -200,7 +200,7 @@ namespace EmoTracker.Data.Scripting
             {
                 if (OnLeftClickFunc != null)
                 {
-                    using (new LocationDatabase.SuspendRefreshScope((this.OwnerState as Sessions.TrackerState)?.Locations))
+                    using (new LocationDatabase.SuspendRefreshScope(this.OwnerState?.Locations))
                     {
                         GetCallbackScriptManager().SafeCall(OnLeftClickFunc, this);
                     }
@@ -218,7 +218,7 @@ namespace EmoTracker.Data.Scripting
             {
                 if (OnRightClickFunc != null)
                 {
-                    using (new LocationDatabase.SuspendRefreshScope((this.OwnerState as Sessions.TrackerState)?.Locations))
+                    using (new LocationDatabase.SuspendRefreshScope(this.OwnerState?.Locations))
                     {
                         GetCallbackScriptManager().SafeCall(OnRightClickFunc, this);
                     }

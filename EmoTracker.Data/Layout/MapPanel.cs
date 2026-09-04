@@ -33,7 +33,7 @@ namespace EmoTracker.Data.Layout
                 if (mMaps != null)
                     return mMaps;
 
-                var stateMaps = (this.OwnerState as Sessions.TrackerState)?.Maps;
+                var stateMaps = this.OwnerState?.Maps;
                 return stateMaps?.Maps ?? Enumerable.Empty<Map>();
             }
         }
@@ -42,14 +42,14 @@ namespace EmoTracker.Data.Layout
         {
             _orientation = data.GetEnumValue<MapOrientation>("orientation", MapOrientation.Auto);
 
-            var mapEnabled = (this.OwnerState as Sessions.TrackerState)?.Settings.MapEnabled ?? false;
+            var mapEnabled = this.OwnerState?.Settings.MapEnabled ?? false;
             if (!mapEnabled)
                 return false;
 
             JArray mapList = data.GetValue<JArray>("maps");
             if (mapList != null)
             {
-                var maps = (this.OwnerState as Sessions.TrackerState)?.Maps;
+                var maps = this.OwnerState?.Maps;
                 if (maps != null)
                 {
                     mMaps = new List<Map>();

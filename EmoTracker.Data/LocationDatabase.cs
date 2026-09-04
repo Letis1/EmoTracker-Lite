@@ -325,7 +325,7 @@ namespace EmoTracker.Data
         bool mbInRefresh = false;
         uint mPendingRefreshCount = 0;
 
-        IScriptManager GetActiveScriptManager()
+        ScriptManager GetActiveScriptManager()
         {
             if (mRoot != null) return mRoot.GetScriptManager();
             return State?.Scripts;

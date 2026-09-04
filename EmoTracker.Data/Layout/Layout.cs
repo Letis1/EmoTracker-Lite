@@ -37,7 +37,7 @@ namespace EmoTracker.Data.Layout
             }
             catch (Exception e)
             {
-                ((this.OwnerState as Sessions.TrackerState)?.Scripts)?.OutputException(e);
+                (this.OwnerState?.Scripts)?.OutputException(e);
             }
 
             return false;

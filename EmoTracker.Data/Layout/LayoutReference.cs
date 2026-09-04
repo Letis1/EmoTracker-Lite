@@ -27,7 +27,7 @@ namespace EmoTracker.Data.Layout
         protected override bool TryParseInternal(JObject data, IGamePackage package)
         {
             _key = data.GetValue<string>("key");
-            var layouts = (this.OwnerState as Sessions.TrackerState)?.Layouts;
+            var layouts = this.OwnerState?.Layouts;
             var resolved = layouts?.FindLayout(_key);
             mLayout = resolved;
             return true;

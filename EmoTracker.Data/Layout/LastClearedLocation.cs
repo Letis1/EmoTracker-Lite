@@ -30,7 +30,7 @@ namespace EmoTracker.Data.Layout
         void SubscribeToOwnerStateLocations()
         {
             UnsubscribeLocations();
-            var locations = (this.OwnerState as Sessions.TrackerState)?.Locations;
+            var locations = this.OwnerState?.Locations;
             if (locations != null)
             {
                 mSubscribedLocations = locations;
@@ -55,7 +55,7 @@ namespace EmoTracker.Data.Layout
 
         public Location Location
         {
-            get { return (this.OwnerState as Sessions.TrackerState)?.Locations.LastClearedLocation; }
+            get { return this.OwnerState?.Locations.LastClearedLocation; }
         }
 
         protected override bool TryParseInternal(JObject data, IGamePackage package)

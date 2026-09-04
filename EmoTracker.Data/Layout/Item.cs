@@ -23,7 +23,7 @@ namespace EmoTracker.Data.Layout
 
         protected override bool TryParseInternal(JObject data, IGamePackage package)
         {
-            var itemDb = (this.OwnerState as Sessions.TrackerState)?.Items;
+            var itemDb = this.OwnerState?.Items;
             var resolved = itemDb?.FindProvidingItemForCode(data.GetValue<string>("item"));
             mData = resolved;
             return true;

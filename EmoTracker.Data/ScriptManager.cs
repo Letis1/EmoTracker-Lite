@@ -227,7 +227,7 @@ namespace EmoTracker.Data
         }
     }
 
-    public class ScriptManager : ModelTypeBase, ICodeProvider, IScriptManager
+    public class ScriptManager : ModelTypeBase, ICodeProvider
     {
         public class LogLine
         {
@@ -526,7 +526,7 @@ end
                 {
                     object[] result = null;
 
-                    var variant = (this.OwnerState as Sessions.TrackerState)?.PackageInstance?.ActiveVariant;
+                    var variant = this.OwnerState?.PackageInstance?.ActiveVariant;
                     using (Stream s = package.Open(path, variant))
                     {
                         if (s != null && s.Length > 0)
@@ -692,7 +692,7 @@ end
                 mLua["io"] = null;
             }
 
-            var ownerState = this.OwnerState as Sessions.TrackerState;
+            var ownerState = this.OwnerState;
             if (ownerState == null)
                 throw new InvalidOperationException(
                     "ScriptManager.BootstrapInterpreter requires the manager's OwnerState " +
@@ -729,7 +729,7 @@ end
                     {
                         try
                         {
-                            return (this.OwnerState as Sessions.TrackerState)
+                            return this.OwnerState
                                 ?.PackageInstance?.GamePackage?.Source?.PackPath
                                 ?? mPackage?.Source?.PackPath;
                         }
@@ -747,7 +747,7 @@ end
         public void OnLuaErrorForDap(string err, string traceback)
         {
             Debugging.LuaDebuggee.Info("OnLuaErrorForDap: state='{0}' err='{1}'",
-                (this.OwnerState as Sessions.TrackerState)?.Name ?? "?",
+                this.OwnerState?.Name ?? "?",
                 err == null ? "" : (err.Length > 120 ? err.Substring(0, 120) + "…" : err));
 
             try { Debuggee?.EnterExceptionPause(err, traceback); }
@@ -1272,7 +1272,7 @@ end
         public LuaItem CreateLuaItem()
         {
             LuaItem item = new LuaItem();
-            var ownerState = this.OwnerState as Sessions.TrackerState;
+            var ownerState = this.OwnerState;
             if (ownerState != null)
             {
                 item.OwnerState = ownerState;

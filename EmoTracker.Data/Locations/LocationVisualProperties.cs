@@ -50,7 +50,7 @@ namespace EmoTracker.Data.Locations
                 var parent = VisualParent;
                 if (parent != null)
                     return parent.AutoUnpinOnClear;
-                return (this.OwnerState as Sessions.TrackerState)?.Settings?.AutoUnpinLocationsOnClear
+                return this.OwnerState?.Settings?.AutoUnpinLocationsOnClear
                        ?? ApplicationSettings.Instance.AutoUnpinLocationsOnClear;
             }
             set

@@ -26,7 +26,7 @@ namespace EmoTracker.Data.Items
                 mSubscribedSettings.PropertyChanged -= Settings_PropertyChanged;
                 mSubscribedSettings = null;
             }
-            var settings = (this.OwnerState as Sessions.TrackerState)?.Settings;
+            var settings = this.OwnerState?.Settings;
             if (settings != null)
             {
                 settings.PropertyChanged += Settings_PropertyChanged;
@@ -87,7 +87,7 @@ namespace EmoTracker.Data.Items
                 var s = Section;
                 if (s != null && s.Visible)
                 {
-                    bool alwaysAllow = (this.OwnerState as Sessions.TrackerState)?.Settings?.AlwaysAllowClearing
+                    bool alwaysAllow = this.OwnerState?.Settings?.AlwaysAllowClearing
                                        ?? ApplicationSettings.Instance.AlwaysAllowClearing;
                     if (alwaysAllow || s.AccessibilityLevel != AccessibilityLevel.None)
                         return true;
@@ -152,7 +152,7 @@ namespace EmoTracker.Data.Items
         protected override void ParseDataInternal(JObject data, IGamePackage package)
         {
             mCodeProvider.AddCodes(data.GetValue<string>("codes"));
-            var ownerState = this.OwnerState as Sessions.TrackerState;
+            var ownerState = this.OwnerState;
             Section = ownerState?.FindObjectForCode(data.GetValue<string>("section")) as Section;
             RewireSettingsSubscription();
         }

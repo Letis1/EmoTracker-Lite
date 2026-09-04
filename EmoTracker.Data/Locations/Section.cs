@@ -38,7 +38,7 @@ namespace EmoTracker.Data.Locations
             WireScriptManagerCallbacks();
         }
 
-        public Section(EmoTracker.Data.ITrackerStateContext state)
+        public Section(Sessions.TrackerState state)
         {
             WireScriptManagerCallbacks();
             OwnerState = state;
@@ -195,7 +195,7 @@ namespace EmoTracker.Data.Locations
                 if (ReferenceEquals(mGateItem, value)) return;
                 mGateItem = value;
                 NotifyPropertyChanged(nameof(GateItem));
-                var gateLocDb = (this.OwnerState as Sessions.TrackerState)?.Locations;
+                var gateLocDb = this.OwnerState?.Locations;
                 gateLocDb?.RefreshAccessibility();
             }
         }
@@ -210,7 +210,7 @@ namespace EmoTracker.Data.Locations
                 NotifyPropertyChanging(nameof(CapturedItem));
                 mCapturedItem = value;
                 NotifyPropertyChanged(nameof(CapturedItem));
-                var locDb = (this.OwnerState as Sessions.TrackerState)?.Locations;
+                var locDb = this.OwnerState?.Locations;
                 locDb?.RefreshAccessibility();
 
                 if (CaptureBadge)
@@ -254,7 +254,7 @@ namespace EmoTracker.Data.Locations
 
         void OnHostedItemCodeChanged()
         {
-            var itemDb = (this.OwnerState as Sessions.TrackerState)?.Items;
+            var itemDb = this.OwnerState?.Items;
             HostedItem = itemDb?.FindProvidingItemForCode(HostedItemCode);
         }
 
@@ -271,7 +271,7 @@ namespace EmoTracker.Data.Locations
 
         void OnGateItemCodeChanged()
         {
-            var itemDb = (this.OwnerState as Sessions.TrackerState)?.Items;
+            var itemDb = this.OwnerState?.Items;
             GateItem = itemDb?.FindProvidingItemForCode(GateItemCode);
         }
 
@@ -295,7 +295,7 @@ namespace EmoTracker.Data.Locations
 
                 if (changed)
                 {
-                    var locDb = (this.OwnerState as Sessions.TrackerState)?.Locations;
+                    var locDb = this.OwnerState?.Locations;
                     locDb?.RefreshAccessibility();
                     Owner?.AutoUnpinIfAppropriate();
                 }
@@ -347,7 +347,7 @@ namespace EmoTracker.Data.Locations
             {
                 foreach (AccessibilityRule.CodeRule code in rule.Codes)
                 {
-                    Section dependentSection = (this.OwnerState as Sessions.TrackerState)?.FindObjectForCode(code.mCode) as Section;
+                    Section dependentSection = this.OwnerState?.FindObjectForCode(code.mCode) as Section;
                     if (dependentSection != null)
                         dependentSection.ComputeGateDependencies(aggregateGateRequirements, false);
                 }
@@ -357,7 +357,7 @@ namespace EmoTracker.Data.Locations
             {
                 foreach (AccessibilityRule.CodeRule code in rule.Codes)
                 {
-                    Section dependentSection = (this.OwnerState as Sessions.TrackerState)?.FindObjectForCode(code.mCode) as Section;
+                    Section dependentSection = this.OwnerState?.FindObjectForCode(code.mCode) as Section;
                     if (dependentSection != null)
                         dependentSection.ComputeGateDependencies(aggregateGateRequirements, false);
                 }
@@ -369,7 +369,7 @@ namespace EmoTracker.Data.Locations
             var owner = Owner;
             if (owner == null) return;
 
-            var state = this.OwnerState as Sessions.TrackerState;
+            var state = this.OwnerState;
 
             if (GateItem != null)
             {

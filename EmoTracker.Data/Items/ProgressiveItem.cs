@@ -195,7 +195,7 @@ namespace EmoTracker.Data.Items
 
             string codes = "";
 
-            var pi = (this.OwnerState as Sessions.TrackerState)?.PackageInstance;
+            var pi = this.OwnerState?.PackageInstance;
             JArray stages = (JArray)data.GetValue("stages");
             foreach (JObject stageData in stages)
             {

@@ -19,7 +19,7 @@ namespace EmoTracker.Data.Items
         {
         }
 
-        public ToggleBadgedItem(global::EmoTracker.Data.ITrackerStateContext state)
+        public ToggleBadgedItem(Sessions.TrackerState state)
         {
             OwnerState = state;
         }
@@ -122,13 +122,13 @@ namespace EmoTracker.Data.Items
 
         protected override void ParseDataInternal(JObject data, IGamePackage package)
         {
-            var itemDb = (this.OwnerState as Sessions.TrackerState)?.Items;
+            var itemDb = this.OwnerState?.Items;
             BaseItem = itemDb?.FindProvidingItemForCode(data.GetValue<string>("base_item"));
 
             string disabledImgMods = data.GetValue<string>("disabled_img_spec");
             disabledImgMods = data.GetValue<string>("disabled_img_mods", disabledImgMods);
 
-            var pi = (this.OwnerState as Sessions.TrackerState)?.PackageInstance;
+            var pi = this.OwnerState?.PackageInstance;
             mInactiveIcon = ImageReference.FromPackRelativePath(pi, data.GetValue<string>("disabled_img"), disabledImgMods ?? DisabledImageFilterSpec);
             ActiveIcon = ImageReference.FromPackRelativePath(pi, data.GetValue<string>("img"), data.GetValue<string>("img_mods"));
 

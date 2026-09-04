@@ -250,7 +250,7 @@ namespace EmoTracker.Data.Layout
             _dockLocation = data.GetValue<string>("dock", null);
             _margin = data.GetValue<string>("margin", "0");
 
-            var swapLeftRight = (this.OwnerState as Sessions.TrackerState)?.Settings.SwapLeftRight ?? false;
+            var swapLeftRight = this.OwnerState?.Settings.SwapLeftRight ?? false;
             if (swapLeftRight)
             {
                 bool bModified = false;
@@ -297,7 +297,7 @@ namespace EmoTracker.Data.Layout
 
         protected virtual void RegisterUniqueID(string uniqueID)
         {
-            var layouts = (this.OwnerState as Sessions.TrackerState)?.Layouts;
+            var layouts = this.OwnerState?.Layouts;
             layouts?.RegisterLayoutItemForUID(uniqueID, this);
         }
 
@@ -316,7 +316,7 @@ namespace EmoTracker.Data.Layout
 
         protected abstract bool TryParseInternal(JObject data, IGamePackage package);
 
-        public static LayoutItem CreateLayoutItem(JObject data, IGamePackage package, EmoTracker.Data.ITrackerStateContext state)
+        public static LayoutItem CreateLayoutItem(JObject data, IGamePackage package, Sessions.TrackerState state)
         {
             if (data != null)
             {

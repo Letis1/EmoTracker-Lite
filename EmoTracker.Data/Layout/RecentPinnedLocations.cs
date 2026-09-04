@@ -27,7 +27,7 @@ namespace EmoTracker.Data.Layout
         void SubscribeToOwnerStatePinned()
         {
             UnsubscribePinned();
-            var pinned = (this.OwnerState as Sessions.TrackerState)?.Locations.PinnedLocations as INotifyCollectionChanged;
+            var pinned = this.OwnerState?.Locations.PinnedLocations as INotifyCollectionChanged;
             if (pinned != null)
             {
                 mSubscribedNcc = pinned;
@@ -77,7 +77,7 @@ namespace EmoTracker.Data.Layout
         {
             mDisplayLocations.Clear();
 
-            var pinned = (this.OwnerState as Sessions.TrackerState)?.Locations.PinnedLocations;
+            var pinned = this.OwnerState?.Locations.PinnedLocations;
             if (pinned == null)
                 return;
 

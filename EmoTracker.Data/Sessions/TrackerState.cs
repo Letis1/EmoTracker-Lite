@@ -8,7 +8,7 @@ using System.Collections.Generic;
 
 namespace EmoTracker.Data.Sessions
 {
-    public sealed partial class TrackerState : ObservableObject, ITrackerStateContext
+    public sealed partial class TrackerState : ObservableObject
     {
         readonly Guid mId = Guid.NewGuid();
         string mName;
@@ -31,7 +31,6 @@ namespace EmoTracker.Data.Sessions
 
         public ScriptManager Scripts { get; }
 
-        IScriptManager ITrackerStateContext.Scripts => Scripts;
 
         public ItemDatabase Items { get; }
 

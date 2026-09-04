@@ -78,7 +78,7 @@ namespace EmoTracker.Data.Items
             get
             {
                 if (_disabledImageFilterSpec != null) return _disabledImageFilterSpec;
-                return (this.OwnerState as Sessions.TrackerState)?.DisabledImageFilterSpec
+                return this.OwnerState?.DisabledImageFilterSpec
                     ?? Sessions.ActiveSession.Primary?.DisabledImageFilterSpec
                     ?? "grayscale, dim";
             }
@@ -106,7 +106,7 @@ namespace EmoTracker.Data.Items
 
         public void InvalidateAccessibility()
         {
-            var locDb = (this.OwnerState as Sessions.TrackerState)?.Locations;
+            var locDb = this.OwnerState?.Locations;
             locDb?.RefreshAccessibility();
         }
 
@@ -121,7 +121,7 @@ namespace EmoTracker.Data.Items
 
         public void ReindexProvidedCodes()
         {
-            var itemDb = (this.OwnerState as Sessions.TrackerState)?.Items;
+            var itemDb = this.OwnerState?.Items;
             itemDb?.ReindexItem(this);
         }
 

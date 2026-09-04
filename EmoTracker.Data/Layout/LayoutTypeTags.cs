@@ -48,7 +48,7 @@ namespace EmoTracker.Data.Layout
             }
         }
 
-        public static LayoutItem Create(string tag, ITrackerStateContext state)
+        public static LayoutItem Create(string tag, Sessions.TrackerState state)
         {
             if (string.IsNullOrWhiteSpace(tag))
                 return null;

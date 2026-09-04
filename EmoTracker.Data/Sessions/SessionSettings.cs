@@ -66,7 +66,7 @@ namespace EmoTracker.Data.Sessions
 
         protected void OnIgnoreAllLogicChanged()
         {
-            var state = OwnerState as TrackerState;
+            var state = OwnerState;
             state?.Locations.RefreshAccessibility();
         }
     }

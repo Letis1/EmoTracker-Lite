@@ -180,7 +180,7 @@ namespace EmoTracker.Data.Items
 
             uint stageIdx = 0;
 
-            var pi = (this.OwnerState as Sessions.TrackerState)?.PackageInstance;
+            var pi = this.OwnerState?.PackageInstance;
             JArray stages = (JArray)data.GetValue("stages");
             foreach (JObject stageData in stages)
             {

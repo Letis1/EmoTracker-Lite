@@ -18,7 +18,7 @@ namespace EmoTracker.Data.Notes
         }
 
         Sessions.TrackerState OwnerState
-            => mOwnerStateOverride ?? (Owner?.OwnerState as Sessions.TrackerState);
+            => mOwnerStateOverride ?? Owner?.OwnerState;
         ObservableCollection<Note> mNotes = new ObservableCollection<Note>();
 
         public IEnumerable<Note> Notes

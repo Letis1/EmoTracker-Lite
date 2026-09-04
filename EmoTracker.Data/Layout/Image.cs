@@ -18,7 +18,7 @@ namespace EmoTracker.Data.Layout
         protected override bool TryParseInternal(JObject data, IGamePackage package)
         {
             _content = ImageReference.FromPackRelativePath(
-                (this.OwnerState as Sessions.TrackerState)?.PackageInstance,
+                this.OwnerState?.PackageInstance,
                 data.GetValue<string>("image"),
                 data.GetValue<string>("image_filter"));
             return true;

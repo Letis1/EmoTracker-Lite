@@ -84,7 +84,7 @@ namespace EmoTracker.Data.AutoTracking
                 }
                 catch
                 {
-                    var scripts = (this.OwnerState as Sessions.TrackerState)?.Scripts;
+                    var scripts = this.OwnerState?.Scripts;
                     scripts?.OutputError("Address 0x{0:x} is out of range of segment '{3}' = [0x{1:x}:0x{2:x}]",
                         address, StartAddress, StartAddress + Length, Name);
                 }
@@ -114,7 +114,7 @@ namespace EmoTracker.Data.AutoTracking
                 }
                 catch
                 {
-                    var scripts = (this.OwnerState as Sessions.TrackerState)?.Scripts;
+                    var scripts = this.OwnerState?.Scripts;
                     scripts?.OutputError("Address 0x{0:x} is out of range of segment '{3}' = [0x{1:x}:0x{2:x}]",
                         address, StartAddress, StartAddress + Length, Name);
                 }
