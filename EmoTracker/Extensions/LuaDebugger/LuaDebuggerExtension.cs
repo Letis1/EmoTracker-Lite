@@ -1,18 +1,13 @@
 using EmoTracker.Core;
 using EmoTracker.Data.Debugging;
-using Newtonsoft.Json.Linq;
 using Serilog;
 using System;
 
 namespace EmoTracker.Extensions.LuaDebugger
 {
-    public class LuaDebuggerExtension : ObservableObject, IExtension
+    public class LuaDebuggerExtension : ObservableObject
     {
         const int DefaultPort = 27126;
-
-        public string Name => "Lua Debugger";
-        public string UID => "emotracker_lua_debugger";
-        public int Priority => -490;
 
         private bool mbActive;
         public bool Active
@@ -27,8 +22,6 @@ namespace EmoTracker.Extensions.LuaDebugger
             get => mStatusText;
             private set => SetProperty(ref mStatusText, value);
         }
-
-        public object StatusBarControl => null;
 
         LuaDebugServer mServer;
 
@@ -69,8 +62,5 @@ namespace EmoTracker.Extensions.LuaDebugger
             Active = false;
             StatusText = "Stopped";
         }
-
-        public JToken SerializeToJson() => null;
-        public bool DeserializeFromJson(JToken token) => true;
     }
 }

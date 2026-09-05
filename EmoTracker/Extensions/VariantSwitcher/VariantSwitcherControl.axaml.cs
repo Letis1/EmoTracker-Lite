@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using EmoTracker.Data;
+using EmoTracker.Data.Sessions;
 using System.Linq;
 
 namespace EmoTracker.Extensions.VariantSwitcher
@@ -24,17 +25,16 @@ namespace EmoTracker.Extensions.VariantSwitcher
             if (!props.IsLeftButtonPressed && !props.IsRightButtonPressed)
                 return;
 
-            PopulateVariantsMenu(menu, DataContext as VariantSwitcherExtension);
+            PopulateVariantsMenu(menu, DataContext as TrackerState);
             menu.PlacementTarget = control;
             menu.Open(control);
             e.Handled = true;
         }
 
-        private static void PopulateVariantsMenu(ContextMenu menu, VariantSwitcherExtension extension)
+        private static void PopulateVariantsMenu(ContextMenu menu, TrackerState state)
         {
             menu.Items.Clear();
 
-            var state = extension?.State;
             var pi = state?.PackageInstance;
             var pkg = pi?.GamePackage;
             var variants = pkg?.AvailableVariants?.ToList();

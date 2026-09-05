@@ -9,12 +9,8 @@ using System.Reflection;
 
 namespace EmoTracker.Extensions.DeveloperTerminal
 {
-    public sealed class DeveloperTerminalPackToolsExtension : IExtension
+    public sealed class DeveloperTerminalPackToolsExtension
     {
-        public string Name => "Terminal Pack Tools";
-        public string UID => "emotracker_terminal_pack_tools";
-        public int Priority => -900;
-
         TrackerState mState;
         readonly List<TerminalCommand> mCommands = new();
 
@@ -64,12 +60,6 @@ namespace EmoTracker.Extensions.DeveloperTerminal
                 Name = "locations",
                 Description = "List locations in the bound state's catalog. Usage: /locations [filter]",
                 Execute = CmdLocations,
-            });
-            mCommands.Add(new TerminalCommand
-            {
-                Name = "extensions",
-                Description = "List extensions across all four scopes (app/window/package/tracker) for the bound state.",
-                Execute = CmdExtensions,
             });
 
             mCommands.Add(new TerminalCommand
@@ -237,35 +227,6 @@ namespace EmoTracker.Extensions.DeveloperTerminal
                 }
             }
             state.Scripts.Output($"({shown} location{(shown == 1 ? "" : "s")})");
-        }
-
-        void CmdExtensions(TrackerState state, string args)
-        {
-            if (state?.Scripts == null) return;
-
-            void DumpScope(string label, IEnumerable<IExtension> exts)
-            {
-                var list = exts?.ToList();
-                if (list == null || list.Count == 0)
-                {
-                    state.Scripts.Output($"  [{label}] (none)");
-                    return;
-                }
-                foreach (var e in list.OrderBy(x => x.Priority))
-                    state.Scripts.Output($"  [{label}] prio={e.Priority,5}  {e.Name}  ({e.UID})");
-            }
-
-            state.Scripts.Output("Application:");
-            DumpScope("application", new IExtension[]
-            {
-                ApplicationModel.Instance.LuaDebugger,
-                ApplicationModel.Instance.TwitchChat,
-                ApplicationModel.Instance.Ndi,
-            });
-            state.Scripts.Output("Tracker (state):");
-            DumpScope("tracker", ApplicationModel.Instance.ServicesFor(state)?.All);
-            state.Scripts.Output("Terminal (state):");
-            DumpScope("terminal", ApplicationModel.Instance.ServicesFor(state)?.TerminalContributors);
         }
 
         void CmdReload(TrackerState state, string args)

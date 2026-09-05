@@ -80,24 +80,7 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
 
     public Extensions.NDI.NDIExtension Ndi { get; } = new Extensions.NDI.NDIExtension();
 
-    public IReadOnlyList<Extensions.IExtension> ActiveExtensions
-    {
-        get
-        {
-            var result = new List<Extensions.IExtension>
-            {
-                LuaDebugger,
-                TwitchChat,
-                Ndi,
-            };
-
-            var services = ServicesFor(PrimaryState);
-            if (services != null)
-                result.AddRange(services.All);
-
-            return result;
-        }
-    }
+    public Extensions.TrackerServices PrimaryServices => ServicesFor(PrimaryState);
 
     void PersistLastActivePackage()
     {
@@ -141,7 +124,7 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
             NotifyPropertyChanged(nameof(MainWindowTitle));
             NotifyPropertyChanged(nameof(HasActiveState));
             NotifyPropertyChanged(nameof(BroadcastLayout));
-            NotifyPropertyChanged(nameof(ActiveExtensions));
+            NotifyPropertyChanged(nameof(PrimaryServices));
             NotifyPropertyChanged(nameof(ActiveGamePackage));
             NotifyPropertyChanged(nameof(ActiveGamePackageVariant));
             PersistLastActivePackage();
@@ -298,7 +281,6 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         StateLifecycle.Observer = this;
 
         LuaDebugger = new Extensions.LuaDebugger.LuaDebuggerExtension();
-        TwitchChat = new Extensions.Twitch.TwitchExtension();
         StartApplicationServices();
 
         NotifyPropertyChanged("MainWindowTitle");
@@ -692,17 +674,14 @@ Failed to create the default save directory at ```{0}```. Make sure you have ava
     }
 
     public Extensions.LuaDebugger.LuaDebuggerExtension LuaDebugger { get; private set; }
-    public Extensions.Twitch.TwitchExtension TwitchChat { get; private set; }
 
     void StartApplicationServices()
     {
         try { LuaDebugger.Start(); } catch (Exception e) { Log.Warn("Lua debugger failed to start: {0}", e); }
-        try { TwitchChat.Start(); } catch (Exception e) { Log.Warn("Twitch chat failed to start: {0}", e); }
     }
 
     public void StopApplicationServices()
     {
-        try { TwitchChat?.Stop(); } catch (Exception e) { Log.Warn("Twitch chat failed to stop: {0}", e); }
         try { LuaDebugger?.Stop(); } catch (Exception e) { Log.Warn("Lua debugger failed to stop: {0}", e); }
     }
 

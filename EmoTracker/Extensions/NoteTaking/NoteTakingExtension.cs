@@ -7,12 +7,8 @@ using System.ComponentModel;
 
 namespace EmoTracker.Extensions.NoteTaking
 {
-    public sealed class NoteTakingExtension : ObservableObject, IExtension
+    public sealed class NoteTakingExtension : ObservableObject
     {
-        public string Name => "Note Taking";
-        public string UID => "emotracker_note_taking";
-        public int Priority => -300;
-
         TrackerState mState;
         public TrackerState State => mState;
 
@@ -22,8 +18,6 @@ namespace EmoTracker.Extensions.NoteTaking
         {
             ((INotifyPropertyChanged)Site).PropertyChanged += OnSitePropertyChanged;
         }
-
-        public object StatusBarControl => new NoteTakingStatusBarIndicator { DataContext = Site };
 
         public bool Empty => Site.Empty;
 

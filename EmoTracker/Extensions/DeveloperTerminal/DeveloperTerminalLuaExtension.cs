@@ -9,12 +9,8 @@ using System.Text;
 
 namespace EmoTracker.Extensions.DeveloperTerminal
 {
-    public sealed class DeveloperTerminalLuaExtension : IExtension
+    public sealed class DeveloperTerminalLuaExtension
     {
-        public string Name => "Terminal Lua Tools";
-        public string UID => "emotracker_terminal_lua";
-        public int Priority => -950;
-
         TrackerState mState;
         readonly List<TerminalCommand> mCommands = new();
 

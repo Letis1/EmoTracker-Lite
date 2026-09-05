@@ -4,12 +4,8 @@ using System.Linq;
 
 namespace EmoTracker.Extensions.DeveloperTerminal
 {
-    public sealed class DeveloperTerminalCoreExtension : IExtension
+    public sealed class DeveloperTerminalCoreExtension
     {
-        public string Name => "Terminal Core";
-        public string UID => "emotracker_terminal_core";
-        public int Priority => -1000;
-
         TrackerState mState;
         readonly List<TerminalCommand> mCommands = new();
 

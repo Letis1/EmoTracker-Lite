@@ -5,7 +5,10 @@
         xmlns:local="clr-namespace:EmoTracker"
         xmlns:data="clr-namespace:EmoTracker.Data;assembly=EmoTracker.Data"
         xmlns:packages="clr-namespace:EmoTracker.Data.Packages;assembly=EmoTracker.Data"
-        xmlns:extensions="clr-namespace:EmoTracker.Extensions"
+        xmlns:autotracker="clr-namespace:EmoTracker.Extensions.AutoTracker"
+        xmlns:ndi="clr-namespace:EmoTracker.Extensions.NDI"
+        xmlns:notetaking="clr-namespace:EmoTracker.Extensions.NoteTaking"
+        xmlns:variantswitcher="clr-namespace:EmoTracker.Extensions.VariantSwitcher"
         xmlns:ui="clr-namespace:EmoTracker.UI"
         xmlns:controls="clr-namespace:EmoTracker.UI.Controls;assembly=EmoTracker.UI"
         xmlns:media_utility="clr-namespace:EmoTracker.UI.Media.Utility;assembly=EmoTracker.UI"
@@ -236,29 +239,25 @@
                 </Button>
             </StackPanel>
 
-            <!-- Extension indicators (right). Aggregates app + window +
-                 package + tracker extensions for THIS window's active tab. -->
-            <ItemsControl HorizontalAlignment="Right"
-                          ItemsSource="{Binding ActiveExtensions, Source={x:Static local:ApplicationModel.Instance}}"
-                          VerticalAlignment="Center" Margin="0,2,20,2">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <WrapPanel Orientation="Horizontal"/>
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <!-- Collapse the wrapper entirely when the extension
-                             returns null from StatusBarControl (e.g. NDI
-                             when not broadcasting, Twitch when channel name
-                             not configured) so
-                             unused slots don't consume WrapPanel width. -->
-                        <ContentControl Content="{Binding StatusBarControl}"
-                                        IsVisible="{Binding StatusBarControl, Converter={x:Static ObjectConverters.IsNotNull}}"
-                                        VerticalAlignment="Center" Margin="3,2" MaxHeight="18"/>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                        VerticalAlignment="Center" Margin="0,2,20,2">
+                <ndi:NDIStatusIndicator
+                        VerticalAlignment="Center" Margin="3,2" MaxHeight="18"
+                        DataContext="{Binding Ndi, Source={x:Static local:ApplicationModel.Instance}}"
+                        IsVisible="{Binding Ndi.Active, Source={x:Static local:ApplicationModel.Instance}, FallbackValue=False}"/>
+                <notetaking:NoteTakingStatusBarIndicator
+                        VerticalAlignment="Center" Margin="3,2" MaxHeight="18"
+                        DataContext="{Binding PrimaryServices.Notes.Site, Source={x:Static local:ApplicationModel.Instance}}"
+                        IsVisible="{Binding HasActiveState, Source={x:Static local:ApplicationModel.Instance}, FallbackValue=False}"/>
+                <variantswitcher:VariantSwitcherControl
+                        VerticalAlignment="Center" Margin="3,2" MaxHeight="18"
+                        DataContext="{Binding PrimaryState, Source={x:Static local:ApplicationModel.Instance}}"
+                        IsVisible="{Binding HasActiveState, Source={x:Static local:ApplicationModel.Instance}, FallbackValue=False}"/>
+                <autotracker:AutoTrackerExtensionView
+                        VerticalAlignment="Center" Margin="3,2" MaxHeight="18"
+                        DataContext="{Binding PrimaryServices.AutoTracker, Source={x:Static local:ApplicationModel.Instance}}"
+                        IsVisible="{Binding PrimaryServices.AutoTracker.Active, Source={x:Static local:ApplicationModel.Instance}, FallbackValue=False}"/>
+            </StackPanel>
 
             <!-- Resize grip (bottom-right) -->
             <Canvas Name="ResizeGrip"

@@ -170,7 +170,6 @@ namespace EmoTracker.Data
         }
 
         string mServiceBaseURL = "https://emotracker-community.github.io/EmoTracker-Service/service/";
-        string mTwitchChannelName;
         string mLastActivePackage;
         string mLastActivePackageVariant;
         string mCommandLinePackage;
@@ -262,12 +261,6 @@ namespace EmoTracker.Data
             get { return mNoAsyncImages; }
             set { SetProperty(ref mNoAsyncImages, value); }
         }
-
-        public string TwitchChannelName
-        {
-            get { return mTwitchChannelName; }
-            set { SetProperty(ref mTwitchChannelName, value); }
-        }
         public double NdiFrameRate
         {
             get { return mNDIFrameRate; }
@@ -331,7 +324,6 @@ namespace EmoTracker.Data
                         PromptOnRefreshClose = root.GetValue<bool>("prompt_on_refresh_close", false);
                         LastActivePackage = root.GetValue<string>("last_active_package");
                         LastActivePackageVariant = root.GetValue<string>("last_active_package_variant");
-                        TwitchChannelName = root.GetValue<string>("twitch_channel");
                         ServiceBaseURL = root.GetValue<string>("service_base_url", ServiceBaseURL);
 
                         IgnoreAllLogic = root.GetValue<bool>("tracking_ignore_all_logic", false);
@@ -444,8 +436,6 @@ namespace EmoTracker.Data
                         if (!string.IsNullOrWhiteSpace(LastActivePackageVariant))
                             root.Add("last_active_package_variant", JToken.FromObject(LastActivePackageVariant));
 
-                        if (!string.IsNullOrWhiteSpace(TwitchChannelName))
-                            root.Add("twitch_channel", JToken.FromObject(TwitchChannelName));
 
                         root.Add("tracking_ignore_all_logic", JToken.FromObject(IgnoreAllLogic));
                         root.Add("tracking_always_allow_clearing_locations", JToken.FromObject(AlwaysAllowClearing));

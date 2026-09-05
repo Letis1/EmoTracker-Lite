@@ -15,12 +15,8 @@ using System.Threading.Tasks;
 
 namespace EmoTracker.Extensions.AutoTracker
 {
-    public class AutoTrackerExtension : ObservableObject, IExtension, IDisposable
+    public class AutoTrackerExtension : ObservableObject, IDisposable
     {
-        public string Name => "Auto Tracking";
-        public string UID => "emotracker_auto_tracking";
-        public int Priority => -100;
-
         TrackerState mState;
         public TrackerState State => mState;
 
@@ -50,7 +46,6 @@ namespace EmoTracker.Extensions.AutoTracker
             BootTimer();
 
             NotifyPropertyChanged(nameof(Active));
-            NotifyPropertyChanged(nameof(StatusBarControl));
         }
 
         public void OnDetachedFromState(TrackerState state)
@@ -81,9 +76,6 @@ namespace EmoTracker.Extensions.AutoTracker
             mApplicableProviders.Clear();
         }
 
-        public object StatusBarControl
-            => Active ? new AutoTrackerExtensionView { DataContext = this } : null;
-
         void OnAnyPackageLoadStarting(object sender, EmoTracker.Data.Sessions.PackageLoader.PackageLoadEventArgs e)
         {
             if (e == null) return;
@@ -93,7 +85,6 @@ namespace EmoTracker.Extensions.AutoTracker
             Clear();
 
             NotifyPropertyChanged(nameof(Active));
-            NotifyPropertyChanged(nameof(StatusBarControl));
         }
 
         void OnAnyPackageLoadComplete(object sender, EmoTracker.Data.Sessions.PackageLoader.PackageLoadEventArgs e)
@@ -107,7 +98,6 @@ namespace EmoTracker.Extensions.AutoTracker
                 ActivePlatform = default;
 
             NotifyPropertyChanged(nameof(Active));
-            NotifyPropertyChanged(nameof(StatusBarControl));
         }
 
         void OnScriptsPropertyChanged(object sender, PropertyChangedEventArgs e)
@@ -116,7 +106,6 @@ namespace EmoTracker.Extensions.AutoTracker
                 || e.PropertyName == nameof(ScriptManager.MemoryTimers))
             {
                 NotifyPropertyChanged(nameof(Active));
-                NotifyPropertyChanged(nameof(StatusBarControl));
             }
         }
 
@@ -164,7 +153,6 @@ namespace EmoTracker.Extensions.AutoTracker
                     }
                     NotifyPropertyChanged(nameof(ApplicableProviders));
                     NotifyPropertyChanged(nameof(Active));
-                    NotifyPropertyChanged(nameof(StatusBarControl));
                 }
             }
         }
