@@ -8,6 +8,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <ApplicationIcon>emohead_icon_transparent_7h3_icon.ico</ApplicationIcon>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <PublishReadyToRun>true</PublishReadyToRun>
   </PropertyGroup>
 
   <!-- PluginManager.cs is intentionally excluded from compilation -->
