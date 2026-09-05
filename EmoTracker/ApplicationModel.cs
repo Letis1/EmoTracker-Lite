@@ -86,7 +86,6 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         {
             var result = new List<Extensions.IExtension>
             {
-                VoiceControl,
                 LuaDebugger,
                 TwitchChat,
                 Ndi,
@@ -300,7 +299,6 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
 
         LuaDebugger = new Extensions.LuaDebugger.LuaDebuggerExtension();
         TwitchChat = new Extensions.Twitch.TwitchExtension();
-        VoiceControl = new Extensions.VoiceRecognition.VoiceRecognitionExtension();
         StartApplicationServices();
 
         NotifyPropertyChanged("MainWindowTitle");
@@ -695,11 +693,9 @@ Failed to create the default save directory at ```{0}```. Make sure you have ava
 
     public Extensions.LuaDebugger.LuaDebuggerExtension LuaDebugger { get; private set; }
     public Extensions.Twitch.TwitchExtension TwitchChat { get; private set; }
-    public Extensions.VoiceRecognition.VoiceRecognitionExtension VoiceControl { get; private set; }
 
     void StartApplicationServices()
     {
-        try { VoiceControl.Start(); } catch (Exception e) { Log.Warn("Voice control failed to start: {0}", e); }
         try { LuaDebugger.Start(); } catch (Exception e) { Log.Warn("Lua debugger failed to start: {0}", e); }
         try { TwitchChat.Start(); } catch (Exception e) { Log.Warn("Twitch chat failed to start: {0}", e); }
     }
@@ -708,7 +704,6 @@ Failed to create the default save directory at ```{0}```. Make sure you have ava
     {
         try { TwitchChat?.Stop(); } catch (Exception e) { Log.Warn("Twitch chat failed to stop: {0}", e); }
         try { LuaDebugger?.Stop(); } catch (Exception e) { Log.Warn("Lua debugger failed to stop: {0}", e); }
-        try { VoiceControl?.Stop(); } catch (Exception e) { Log.Warn("Voice control failed to stop: {0}", e); }
     }
 
     readonly Dictionary<TrackerState, TrackerServices> mTrackerServices

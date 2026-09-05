@@ -14,7 +14,7 @@ namespace EmoTracker.Services
     {
         private readonly IFormatProvider mFormatProvider;
 
-        private static readonly string[] sExcludedPrefixes = { "[Voice]", "[NDI]", "[MCP]", "[SNI]", "[NWA]" };
+        private static readonly string[] sExcludedPrefixes = { "[NDI]", "[MCP]", "[SNI]", "[NWA]" };
 
         public DeveloperTerminalSink(IFormatProvider formatProvider)
         {

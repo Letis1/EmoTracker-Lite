@@ -250,8 +250,8 @@
                     <DataTemplate>
                         <!-- Collapse the wrapper entirely when the extension
                              returns null from StatusBarControl (e.g. NDI
-                             when not broadcasting, Voice when disabled,
-                             Twitch when channel name not configured) so
+                             when not broadcasting, Twitch when channel name
+                             not configured) so
                              unused slots don't consume WrapPanel width. -->
                         <ContentControl Content="{Binding StatusBarControl}"
                                         IsVisible="{Binding StatusBarControl, Converter={x:Static ObjectConverters.IsNotNull}}"

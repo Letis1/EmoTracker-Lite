@@ -42,7 +42,6 @@ namespace EmoTracker.Data
         bool mbAlwaysOnTop = false;
         bool mbEnableDiscordRichPresence = false;
         bool mbPromptOnRefreshClose = false;
-        string mbVoiceInputDeviceName;
 
         bool mbSeedDisplayAllLocations = Sessions.SessionSettings.DefaultDisplayAllLocations;
         bool mbSeedIgnoreAllLogic = Sessions.SessionSettings.DefaultIgnoreAllLogic;
@@ -216,12 +215,6 @@ namespace EmoTracker.Data
             set { SetProperty(ref mbAlwaysOnTop, value); }
         }
 
-        public string VoiceInputDeviceName
-        {
-            get { return mbVoiceInputDeviceName; }
-            set { SetProperty(ref mbVoiceInputDeviceName, value); }
-        }
-
         public bool PromptOnRefreshClose
         {
             get { return mbPromptOnRefreshClose; }
@@ -335,7 +328,6 @@ namespace EmoTracker.Data
                         EnableAutoUpdateCheck = root.GetValue<bool>("enable_auto_update_check", true);
                         AlwaysOnTop = root.GetValue<bool>("always_on_top", false);
                         EnableDiscordRichPresence = root.GetValue<bool>("discord_rich_presence", false);
-                        VoiceInputDeviceName = root.GetValue<string>("voice_input_device_name");
                         PromptOnRefreshClose = root.GetValue<bool>("prompt_on_refresh_close", false);
                         LastActivePackage = root.GetValue<string>("last_active_package");
                         LastActivePackageVariant = root.GetValue<string>("last_active_package_variant");
@@ -441,8 +433,6 @@ namespace EmoTracker.Data
 
                         root.Add("always_on_top", JToken.FromObject(AlwaysOnTop));
                         root.Add("discord_rich_presence", JToken.FromObject(EnableDiscordRichPresence));
-                        if (!string.IsNullOrWhiteSpace(VoiceInputDeviceName))
-                            root.Add("voice_input_device_name", JToken.FromObject(VoiceInputDeviceName));
                         root.Add("prompt_on_refresh_close", JToken.FromObject(PromptOnRefreshClose));
 
                         if (!string.IsNullOrWhiteSpace(ServiceBaseURL))

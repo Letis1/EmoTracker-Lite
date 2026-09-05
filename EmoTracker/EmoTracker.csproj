@@ -40,8 +40,6 @@
     <PackageReference Include="NetSparkleUpdater.SparkleUpdater" Version="3.0.4" />
     <PackageReference Include="NetSparkleUpdater.UI.Avalonia" Version="3.0.4" />
     <PackageReference Include="Markdig" Version="0.38.0" />
-    <PackageReference Include="Vosk" Version="0.3.38" />
-    <PackageReference Include="PortAudioSharp" Version="0.3.0" />
   </ItemGroup>
 
   <!-- Shared packages -->

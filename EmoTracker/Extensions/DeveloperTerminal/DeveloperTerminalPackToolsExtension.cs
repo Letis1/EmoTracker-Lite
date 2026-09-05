@@ -258,7 +258,6 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             state.Scripts.Output("Application:");
             DumpScope("application", new IExtension[]
             {
-                ApplicationModel.Instance.VoiceControl,
                 ApplicationModel.Instance.LuaDebugger,
                 ApplicationModel.Instance.TwitchChat,
                 ApplicationModel.Instance.Ndi,
