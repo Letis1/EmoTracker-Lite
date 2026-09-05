@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using EmoTracker.Data;
 using EmoTracker.Data.Layout;
+using EmoTracker.Data.Scripting;
 using EmoTracker.Services.Updates;
 using System;
 using System.ComponentModel;
@@ -26,6 +27,7 @@ namespace EmoTracker
             ApplicationModel.Instance.PropertyChanged += OnPrimaryStateChanged;
 
             EmoTracker.Data.Sessions.PackageLoader.OnPackageLoadComplete += OnAnyPackageLoadComplete;
+            EmoTracker.UI.UiStallMonitor.Start();
             mStateBackingLayoutViews = ApplicationModel.Instance.PrimaryState;
             RebindActiveStateAllowResize();
 
@@ -57,8 +59,9 @@ namespace EmoTracker
             UpdateResizeMode();
         }
 
-        private void MainWindow_Loaded(object sender, RoutedEventArgs e)
+        private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
         {
+            Loaded -= MainWindow_Loaded;
             EnsureWindowIsOnScreen();
 
             if (ApplicationSettings.Instance.InitialMaximized)
@@ -69,6 +72,10 @@ namespace EmoTracker
 
             if (this.FindControl<MenuItem>("CheckForUpdatesMenuItem") is MenuItem checkUpdatesItem)
                 checkUpdatesItem.Click += CheckForUpdatesMenuItem_Click;
+
+            var (_, message) = await ApplicationModel.Instance.LoadDefaultPackageAsync();
+            if (!string.IsNullOrWhiteSpace(message))
+                ApplicationModel.Instance.PushMarkdownNotification(NotificationType.Error, message);
 
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
@@ -275,6 +282,12 @@ namespace EmoTracker
 
         private void MainWindow_KeyDown(object sender, KeyEventArgs e)
         {
+            if (ApplicationModel.Instance.IsPackageLoading)
+            {
+                e.Handled = true;
+                return;
+            }
+
             if (e.Key == Key.F1)
             {
                 if (ApplicationModel.Instance.OpenPackageDocumentationCommand.CanExecute(null))
@@ -582,9 +595,12 @@ namespace EmoTracker
             {
                 Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                 {
-                    ResetLayoutViews();
-                    RefreshTrackerLayout();
-                    UpdateResizeMode();
+                    if (!e.IsCandidateActivation)
+                    {
+                        ResetLayoutViews();
+                        RefreshTrackerLayout();
+                        UpdateResizeMode();
+                    }
                     ApplicationModel.Instance.RefreshBroadcastLayout();
                 });
             }

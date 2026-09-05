@@ -273,5 +273,20 @@
             </Canvas>
         </Grid>
 
+        <Grid Grid.RowSpan="2"
+              ZIndex="1000"
+              Background="#f0080808"
+              IsVisible="{Binding IsPackageLoading, Source={x:Static local:ApplicationModel.Instance}}">
+            <StackPanel Width="320"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Spacing="12">
+                <TextBlock Text="{Binding PackageLoadStatus, Source={x:Static local:ApplicationModel.Instance}}"
+                           Foreground="WhiteSmoke"
+                           HorizontalAlignment="Center" />
+                <ProgressBar IsIndeterminate="True" Height="5" />
+            </StackPanel>
+        </Grid>
+
     </Grid>
 </Window>

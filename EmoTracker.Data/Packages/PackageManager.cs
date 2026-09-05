@@ -10,6 +10,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Threading.Tasks;
 
 namespace EmoTracker.Data.Packages
 {
@@ -357,6 +358,24 @@ namespace EmoTracker.Data.Packages
             Directory.CreateDirectory(PackInstallPath);
             ScanForInstalledPackages();
 
+            InitializeRepositories();
+        }
+
+        public async Task InitializeAsync()
+        {
+            var packages = await Task.Run(() =>
+            {
+                Directory.CreateDirectory(PackInstallPath);
+                return DiscoverInstalledPackages();
+            });
+
+            ReplaceInstalledPackages(packages);
+            InitializeRepositories();
+        }
+
+        void InitializeRepositories()
+        {
+
             foreach (string url in ApplicationSettings.Instance.AdditionalRepositories)
             {
                 AddRepository(new PackageRepository(url));
@@ -571,26 +590,37 @@ namespace EmoTracker.Data.Packages
 
         void ScanForInstalledPackages()
         {
-            mInstalledPackages.Clear();
-            NotifyPropertyChanged("AnyPackagesInstalled");
+            ReplaceInstalledPackages(DiscoverInstalledPackages());
+        }
+
+        List<GamePackage> DiscoverInstalledPackages()
+        {
+            var packages = new List<GamePackage>();
 
             foreach (string folder in Directory.GetDirectories(PackInstallPath))
             {
-                GamePackage package = new GamePackage(new DirectoryPackageSource(folder));
+                var package = new GamePackage(new DirectoryPackageSource(folder));
                 if (package.IsValid)
-                {
-                    AddInstalledPackage(package);
-                }
+                    packages.Add(package);
             }
 
             foreach (string archive in Directory.GetFiles(PackInstallPath, "*.zip"))
             {
-                GamePackage package = new GamePackage(new ZipPackageSource(archive));
+                var package = new GamePackage(new ZipPackageSource(archive));
                 if (package.IsValid)
-                {
-                    AddInstalledPackage(package);
-                }
+                    packages.Add(package);
             }
+
+            return packages;
+        }
+
+        void ReplaceInstalledPackages(IEnumerable<GamePackage> packages)
+        {
+            mInstalledPackages.Clear();
+            NotifyPropertyChanged("AnyPackagesInstalled");
+
+            foreach (var package in packages)
+                AddInstalledPackage(package);
         }
 
         void AddInstalledPackage(GamePackage package, bool bOverride = false)

@@ -17,12 +17,18 @@ namespace EmoTracker.Data.Sessions
             public TrackerState Target { get; }
             public IGamePackage Package { get; }
             public IGamePackageVariant Variant { get; }
+            public bool IsCandidateActivation { get; }
 
-            public PackageLoadEventArgs(TrackerState target, IGamePackage package, IGamePackageVariant variant)
+            public PackageLoadEventArgs(
+                TrackerState target,
+                IGamePackage package,
+                IGamePackageVariant variant,
+                bool isCandidateActivation = false)
             {
                 Target = target;
                 Package = package;
                 Variant = variant;
+                IsCandidateActivation = isCandidateActivation;
             }
         }
 
@@ -40,6 +46,42 @@ namespace EmoTracker.Data.Sessions
             IGamePackage package,
             IGamePackageVariant variant,
             bool suspendPackReadyEvent = false)
+            => LoadIntoCore(target, package, variant, suspendPackReadyEvent, null, true, true);
+
+        internal static void LoadCandidateInto(
+            TrackerState target,
+            IGamePackage package,
+            IGamePackageVariant variant,
+            IProgress<string> progress,
+            bool suspendPackReadyEvent = false)
+            => LoadIntoCore(target, package, variant, suspendPackReadyEvent, progress, false, false);
+
+        internal static void RaiseCandidateLoadStarting(
+            TrackerState target,
+            IGamePackage package,
+            IGamePackageVariant variant)
+            => OnPackageLoadStarting?.Invoke(
+                null,
+                new PackageLoadEventArgs(target, package, variant, isCandidateActivation: true));
+
+        internal static void RaiseCandidateLoadComplete(
+            TrackerState target,
+            IGamePackage package,
+            IGamePackageVariant variant)
+            => LoadPhaseTiming.Fanout(
+                "CandidateLoadComplete",
+                OnPackageLoadComplete,
+                null,
+                new PackageLoadEventArgs(target, package, variant, isCandidateActivation: true));
+
+        static void LoadIntoCore(
+            TrackerState target,
+            IGamePackage package,
+            IGamePackageVariant variant,
+            bool suspendPackReadyEvent,
+            IProgress<string> progress,
+            bool raiseLifecycleEvents,
+            bool reloadApplicationColors)
         {
             if (target == null) throw new ArgumentNullException(nameof(target));
 
@@ -51,11 +93,14 @@ namespace EmoTracker.Data.Sessions
 
             try
             {
+                progress?.Report("Preparing tracker…");
+                LoadPhaseTiming.NoteMemory("before pack load");
                 target.Locations.PushSuspendRefresh();
 
                 target.Locations.RuleCache.Clear();
 
-                OnPackageLoadStarting?.Invoke(null, evtArgs);
+                if (raiseLifecycleEvents)
+                    OnPackageLoadStarting?.Invoke(null, evtArgs);
 
                 ResetPackageSettings(target);
 
@@ -67,7 +112,8 @@ namespace EmoTracker.Data.Sessions
 
                 FlushImageCaches(target.PackageInstance);
 
-                ApplicationColors.Instance.LoadColors();
+                if (reloadApplicationColors)
+                    ApplicationColors.Instance.LoadColors();
 
                 if (package != null)
                 {
@@ -78,19 +124,27 @@ namespace EmoTracker.Data.Sessions
                         if (variant != null)
                             target.Scripts.Output(string.Format("Variant: {0}", variant.UniqueID));
 
-                        LoadPackageSettings(target, package);
+                        progress?.Report("Loading settings…");
+                        LoadPhaseTiming.Time("load: settings", () => LoadPackageSettings(target, package));
 
-                        target.Scripts.Load(package);
+                        progress?.Report("Running pack scripts…");
+                        LoadPhaseTiming.Time("load: scripts", () => target.Scripts.Load(package));
 
-                        target.Items.LegacyLoad(package, target);
-                        target.Maps.LegacyLoad(package, target);
-                        target.Locations.LegacyLoad(package, target);
+                        LoadPhaseTiming.NoteMemory("after scripts");
+                        progress?.Report("Loading items…");
+                        LoadPhaseTiming.Time("load: items", () => target.Items.LegacyLoad(package, target));
+                        progress?.Report("Loading maps…");
+                        LoadPhaseTiming.Time("load: maps", () => target.Maps.LegacyLoad(package, target));
+                        progress?.Report("Loading locations…");
+                        LoadPhaseTiming.Time("load: locations", () => target.Locations.LegacyLoad(package, target));
                     }
                     target.Scripts.Output("Package Load Finished");
                 }
             }
             finally
             {
+                progress?.Report("Finalizing tracker…");
+                LoadPhaseTiming.NoteMemory("after pack load");
                 try { target.Locations.RuleCache.Clear(); }
                 catch (Exception e) { target.Scripts?.OutputException(e); }
 
@@ -101,7 +155,8 @@ namespace EmoTracker.Data.Sessions
 
                 mInProgress = false;
 
-                OnPackageLoadComplete?.Invoke(null, evtArgs);
+                if (raiseLifecycleEvents)
+                    OnPackageLoadComplete?.Invoke(null, evtArgs);
 
                 if (!suspendPackReadyEvent)
                 {

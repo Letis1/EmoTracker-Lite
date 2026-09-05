@@ -40,7 +40,7 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
     public AsyncDelegateCommand RefreshCommand { get; private set; }
     public DelegateCommand ResetUserDataCommand { get; private set; }
     public DelegateCommand OpenPackOverrideFolderCommand { get; private set; }
-    public DelegateCommand ActivatePackCommand { get; private set; }
+    public AsyncDelegateCommand ActivatePackCommand { get; private set; }
     public DelegateCommand ShowPackageManagerCommand { get; private set; }
     public DelegateCommand ExportPackageOverrideCommand { get; private set; }
     public DelegateCommand ShowBroadcastViewCommand { get; private set; }
@@ -61,6 +61,20 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
     public DelegateCommand UninstallPackageCommand { get; private set; }
 
     Layout mTrackerLayout;
+
+    bool mIsPackageLoading;
+    public bool IsPackageLoading
+    {
+        get => mIsPackageLoading;
+        private set => SetProperty(ref mIsPackageLoading, value);
+    }
+
+    string mPackageLoadStatus;
+    public string PackageLoadStatus
+    {
+        get => mPackageLoadStatus;
+        private set => SetProperty(ref mPackageLoadStatus, value);
+    }
 
     internal MainWindow MainWindow { get; set; }
 
@@ -211,7 +225,6 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         InitializeNotifications();
 
         PackageManager.CreateInstance();
-        PackageManager.Instance.Initialize();
 
         InitializePackageManagerViews();
 
@@ -227,7 +240,7 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         RefreshCommand = new AsyncDelegateCommand(RefreshHandler);
         ResetUserDataCommand = new DelegateCommand(ResetUserDataHandler);
         OpenPackOverrideFolderCommand = new DelegateCommand(OpenPackOverrideFolderHandler);
-        ActivatePackCommand = new DelegateCommand(ActivatePackHandler);
+        ActivatePackCommand = new AsyncDelegateCommand(ActivatePackHandler);
         ShowPackageManagerCommand = new DelegateCommand(ShowPackManagerHandler);
         ExportPackageOverrideCommand = new DelegateCommand(ExportPackageOverrideHandler);
         SaveCommand = new AsyncDelegateCommand(SaveHandler, CanSave);
@@ -289,16 +302,6 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         TwitchChat = new Extensions.Twitch.TwitchExtension();
         VoiceControl = new Extensions.VoiceRecognition.VoiceRecognitionExtension();
         StartApplicationServices();
-
-        bool success;
-        string msg;
-
-        (success, msg) = LoadDefaultPackage();
-
-        if (!string.IsNullOrWhiteSpace(msg))
-        {
-            PushMarkdownNotification(NotificationType.Error, msg);
-        }
 
         NotifyPropertyChanged("MainWindowTitle");
     }
@@ -489,7 +492,7 @@ Make sure you have available disk space and permissions for the selected locatio
                     return;
             }
 
-            Reload();
+            await ReloadFromUiAsync();
             WindowService.Instance.FocusMainWindow();
         }
         finally
@@ -511,28 +514,28 @@ Make sure you have available disk space and permissions for the selected locatio
             }
 
             ActiveGamePackage.ResetUserOverrides();
-            Reload();
+            await ReloadFromUiAsync();
         }
 
         WindowService.Instance.FocusMainWindow();
     }
 
-    private void ActivatePackHandler(object obj)
+    private async void ActivatePackHandler(object obj, TaskCompletionSource<object> tcs)
     {
-        Dispatch.BeginInvoke(() =>
+        try
         {
             IGamePackage package = obj as IGamePackage;
             IGamePackageVariant variant = obj as IGamePackageVariant;
 
             if (variant != null)
-            {
-                ActivatePackage(variant.Package, variant);
-            }
+                await ActivatePackageFromUiAsync(variant.Package, variant);
             else if (package != null)
-            {
-                ActivatePackage(package, null);
-            }
-        });
+                await ActivatePackageFromUiAsync(package, null);
+        }
+        finally
+        {
+            tcs?.TrySetResult(null);
+        }
     }
 
         #region -- Visual Adjustments --
@@ -599,10 +602,8 @@ Successfully restored workspace from ```{0}```",
                         "Failed to load the requested workspace save file.\n\n" + ex.Message);
                 }
             }
-            else if (!LoadProgress(filename))
+            else if (!await LoadProgressFromUiAsync(filename))
             {
-                Reload();
-
                 await DialogService.Instance.ShowOKAsync("Failed to load save data...",
                     "Failed to load the requested save file. Possible reasons include:\n\n" +
                     "• The original pack or variant no longer exists\n" +
@@ -974,6 +975,74 @@ Failed to save workspace to ```{0}```.
         return false;
     }
 
+    async Task<bool> LoadProgressFromUiAsync(string path)
+    {
+        if (IsPackageLoading) return false;
+
+        JObject root;
+        try
+        {
+            root = await Task.Run(() =>
+            {
+                using var reader = new StreamReader(path);
+                return (JObject)JToken.ReadFrom(new JsonTextReader(reader));
+            });
+        }
+        catch (Exception e)
+        {
+            Log.Error("Failed to read save file {0}: {1}", path, e);
+            return false;
+        }
+
+        string packageUID = root.GetValue<string>("package_uid");
+        string packageVariantUID = root.GetValue<string>("package_variant_uid");
+        if (string.IsNullOrWhiteSpace(packageUID)) return false;
+
+        if (!Version.TryParse(root.GetValue<string>("package_version"), out var packVersion))
+            return false;
+
+        var package = PackageManager.Instance.FindInstalledPackage(packageUID);
+        if (package == null || package.Version != packVersion) return false;
+
+        var variant = package.FindVariant(packageVariantUID);
+        if (!string.IsNullOrWhiteSpace(packageVariantUID) && variant == null)
+            return false;
+
+        return await LoadAndActivateCandidateAsync(
+            package,
+            variant,
+            $"save file {path}",
+            null,
+            (state, progress) =>
+            {
+                progress.Report("Restoring saved progress…");
+                state.Scripts?.Output("Loading save game \"{0}\"", path);
+                state.Scripts?.InvokeStandardCallback(StandardCallback.StartLoadingSaveFile);
+
+                bool restored;
+                try
+                {
+                    restored = state.LoadProgressFromJObject(root);
+                }
+                finally
+                {
+                    state.Scripts?.InvokeStandardCallback(StandardCallback.FinishLoadingSaveFile);
+                    state.Scripts?.InvokeStandardCallback(StandardCallback.PackReady);
+                    state.Scripts?.Output("Finished loading save game \"{0}\"", path);
+                }
+
+                if (!restored)
+                    throw new InvalidDataException("The saved tracker state could not be restored.");
+            },
+            state =>
+            {
+                WindowService.Instance.MainWindowWidth = root.GetValue<double>("main_window_width", WindowService.Instance.MainWindowWidth);
+                WindowService.Instance.MainWindowHeight = root.GetValue<double>("main_window_height", WindowService.Instance.MainWindowHeight);
+                ServicesFor(state)?.LoadNotes(root["tracker_notes"]);
+                state.MarkClean();
+            });
+    }
+
         #endregion
 
         #region -- Assistance --
@@ -1053,10 +1122,128 @@ Failed to save workspace to ```{0}```.
         PrimaryState?.Reload();
     }
 
+    async Task ReloadFromUiAsync()
+    {
+        var pi = PrimaryState?.PackageInstance;
+        var package = pi?.GamePackage;
+        if (package == null || IsPackageLoading) return;
+
+        ExpireAllNotifications();
+        await LoadAndActivateCandidateAsync(
+            package,
+            pi.ActiveVariant,
+            $"package {package.UniqueID} during refresh",
+            $"### Couldn't refresh tracker\n\n`{package.DisplayName}` could not be reloaded. The previous tracker is still open.");
+    }
+
     public void ActivatePackage(IGamePackage package, IGamePackageVariant variant = null)
     {
         if (package == null) return;
 
+        variant = SelectPackageVariant(package, variant);
+
+        var pi = GetOrCreatePackageInstance(package, variant);
+
+        ActivateLoadedPackage(package, variant, pi);
+    }
+
+    async Task ActivatePackageFromUiAsync(IGamePackage package, IGamePackageVariant variant)
+    {
+        if (package == null || IsPackageLoading) return;
+
+        variant = SelectPackageVariant(package, variant);
+        var current = mActivePackageInstance;
+        if (current != null
+            && ReferenceEquals(current.GamePackage, package)
+            && ReferenceEquals(current.ActiveVariant, variant))
+        {
+            ActivateLoadedPackage(package, variant, current);
+            return;
+        }
+
+        await LoadAndActivateCandidateAsync(
+            package,
+            variant,
+            $"package {package.UniqueID}",
+            $"### Couldn't load package\n\n`{package.DisplayName}` could not be loaded. The previous tracker is still open.");
+    }
+
+    async Task<bool> LoadAndActivateCandidateAsync(
+        IGamePackage package,
+        IGamePackageVariant variant,
+        string logContext,
+        string failureNotification,
+        Action<TrackerState, IProgress<string>> restoreState = null,
+        Action<TrackerState> afterActivation = null)
+    {
+        if (package == null || IsPackageLoading) return false;
+
+        IsPackageLoading = true;
+        PackageLoadStatus = "Preparing tracker…";
+        EmoTracker.Data.Settings.ApplicationColors.Instance.LoadColors();
+
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+        PackageInstance candidate = null;
+        try
+        {
+            var progress = new Progress<string>(status => PackageLoadStatus = status);
+            candidate = await Task.Run(() => new PackageInstance(package, variant));
+            await Dispatcher.UIThread.InvokeAsync(
+                () => PackageLoader.RaiseCandidateLoadStarting(candidate.State, package, variant));
+
+            var candidateToLoad = candidate;
+            await Task.Run(() =>
+            {
+                PackageLoader.LoadCandidateInto(
+                    candidateToLoad.State,
+                    package,
+                    variant,
+                    progress,
+                    suspendPackReadyEvent: restoreState != null);
+                restoreState?.Invoke(candidateToLoad.State, progress);
+            });
+
+            PackageLoadStatus = "Building interface…";
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                LoadPhaseTiming.Time("UI activation (total)", () =>
+                {
+                    ActivateLoadedPackage(package, variant, candidate, firePackageLoadedFanout: false);
+                    LoadPhaseTiming.Time("afterActivation", () => afterActivation?.Invoke(candidate.State));
+                    PackageLoader.RaiseCandidateLoadComplete(candidate.State, package, variant);
+                });
+            });
+
+            // Assigning PrimaryState only invalidates measure. Avalonia runs the
+            // measure pass on a later frame, so dropping the overlay here would
+            // uncover a UI that is about to stall building the tracker.
+            await LoadPhaseTiming.TimeAsync("waiting out first layout pass", () =>
+                Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background).GetTask());
+
+            candidate = null;
+            return true;
+        }
+        catch (Exception e)
+        {
+            candidate?.Dispose();
+            Log.Error("Failed to load {0}: {1}", logContext, e);
+            if (!string.IsNullOrWhiteSpace(failureNotification))
+                PushMarkdownNotification(NotificationType.Error, failureNotification);
+            return false;
+        }
+        finally
+        {
+            PackageLoadStatus = null;
+            IsPackageLoading = false;
+            LoadPhaseTiming.Mark("overlay dismissed");
+        }
+    }
+
+    static IGamePackageVariant SelectPackageVariant(IGamePackage package, IGamePackageVariant variant)
+    {
         if (variant != null && package.AvailableVariants != null
             && !package.AvailableVariants.Contains(variant))
         {
@@ -1064,25 +1251,34 @@ Failed to save workspace to ```{0}```.
         }
         if (variant == null && package.AvailableVariants != null)
             variant = package.AvailableVariants.FirstOrDefault();
+        return variant;
+    }
 
-        var pi = GetOrCreatePackageInstance(package, variant);
+    void ActivateLoadedPackage(
+        IGamePackage package,
+        IGamePackageVariant variant,
+        PackageInstance pi,
+        bool firePackageLoadedFanout = true)
+    {
 
         ApplicationSettings.Instance.LastActivePackage = package.UniqueID;
         ApplicationSettings.Instance.LastActivePackageVariant = variant?.UniqueID;
-        PackageManager.Instance.RefreshActiveState();
+        LoadPhaseTiming.Time("RefreshActiveState", () => PackageManager.Instance.RefreshActiveState());
 
-        var primary = pi.Publish(package.UniqueID);
+        TrackerState primary = null;
+        LoadPhaseTiming.Time("PackageInstance.Publish", () => primary = pi.Publish(package.UniqueID));
 
         ActivePackageInstance = pi;
 
         var oldState = mPrimaryState;
-        PrimaryState = primary;
+        LoadPhaseTiming.Time("PrimaryState assign (layout rebuild)", () => PrimaryState = primary);
         // Re-activating the pack that is already open hands back the same
         // state; tearing it down here would dispose the live one.
         if (oldState != null && !ReferenceEquals(oldState, primary))
-            CloseState(oldState);
+            LoadPhaseTiming.Time("CloseState (previous pack)", () => CloseState(oldState));
 
-        FirePackageLoadedFanout(primary);
+        if (firePackageLoadedFanout)
+            FirePackageLoadedFanout(primary);
     }
 
     public PackageInstance GetOrCreatePackageInstance(IGamePackage package, IGamePackageVariant variant)
@@ -1116,8 +1312,26 @@ Failed to save workspace to ```{0}```.
 
     public event EventHandler PackageLoadComplete;
 
-    public (bool, string) LoadDefaultPackage()
+    public async Task<(bool, string)> LoadDefaultPackageAsync()
     {
+        IsPackageLoading = true;
+        PackageLoadStatus = "Scanning installed packs…";
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        try
+        {
+            await PackageManager.Instance.InitializeAsync();
+        }
+        catch (Exception e)
+        {
+            Log.Error("Failed to initialize installed packages: {0}", e);
+            return (false, "### Installed packages could not be scanned");
+        }
+        finally
+        {
+            PackageLoadStatus = null;
+            IsPackageLoading = false;
+        }
+
         string loadpack = string.IsNullOrEmpty(ApplicationSettings.Instance.CommandLinePackage)
             ? ApplicationSettings.Instance.LastActivePackage
             : ApplicationSettings.Instance.CommandLinePackage;
@@ -1149,7 +1363,13 @@ Failed to save workspace to ```{0}```.
                 variant = package.AvailableVariants.FirstOrDefault();
         }
 
-        ActivatePackage(package, variant);
+        bool loaded = await LoadAndActivateCandidateAsync(
+            package,
+            variant,
+            $"default package {package.UniqueID}",
+            $"### Couldn't load package\n\n`{package.DisplayName}` could not be loaded.");
+        if (!loaded)
+            return (false, $"### Package {loadpack} could not be loaded");
 
         if (!found && !string.IsNullOrWhiteSpace(loadvar))
         {
