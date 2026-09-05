@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Input;
 using Avalonia.Markup.Xaml;
+using Avalonia.Metadata;
 using System;
 
 namespace EmoTracker.UI

@@ -146,7 +146,7 @@
                          FontFamily="Cascadia Mono,Consolas,Menlo,monospace"
                          FontSize="13"
                          AcceptsReturn="False"
-                         Watermark="Type a Lua statement, or /help for slash commands"
+                         PlaceholderText="Type a Lua statement, or /help for slash commands"
                          KeyDown="OnInputKeyDown"
                          TextChanged="OnInputTextChanged">
                     <!-- Avalonia's default TextBox styles a focused-input

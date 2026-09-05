@@ -40,14 +40,9 @@ namespace EmoTracker.UI
 
         public Popup PopupInstance => NotesPopup;
 
-        private void OpenNotesButton_Checked(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        private void OpenNotesButton_IsCheckedChanged(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
         {
-            NotesPopup.IsOpen = true;
-        }
-
-        private void OpenNotesButton_Unchecked(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
-        {
-            NotesPopup.IsOpen = false;
+            NotesPopup.IsOpen = OpenNotesButton.IsChecked == true;
         }
 
         private void NotesPopup_Closed(object? sender, EventArgs e)

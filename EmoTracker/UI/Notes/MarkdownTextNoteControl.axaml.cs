@@ -35,7 +35,7 @@ namespace EmoTracker.UI.Notes
                 MarkdownViewerControl.IsVisible = !value;
 
                 if (!value && MarkdownSourceEditor.IsFocused)
-                    TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
+                    TopLevel.GetTopLevel(this)?.FocusManager?.Focus(null);
 
                 UpdateEditButtonVisibility();
             }
