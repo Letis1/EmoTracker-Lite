@@ -28,11 +28,12 @@ public static class V1ItemSchema
     }
 
     public static IReadOnlyList<ItemDto> ParseItemList(string json)
-        => JsonSerializer.Deserialize<List<ItemDto>>(json, Options) ?? new List<ItemDto>();
+        => LenientJson.Parse(json, text =>
+            JsonSerializer.Deserialize<List<ItemDto>>(text, Options) ?? new List<ItemDto>());
 
     public static IReadOnlyList<ItemDto> ParseItemList(Stream stream)
-        => JsonSerializer.Deserialize<List<ItemDto>>(stream, Options) ?? new List<ItemDto>();
+        => ParseItemList(new StreamReader(stream).ReadToEnd());
 
     public static ItemDto? ParseItem(string json)
-        => JsonSerializer.Deserialize<ItemDto>(json, Options);
+        => LenientJson.Parse(json, text => JsonSerializer.Deserialize<ItemDto>(text, Options));
 }

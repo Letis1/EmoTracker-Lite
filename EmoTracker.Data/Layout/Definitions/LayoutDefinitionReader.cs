@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json;
+using EmoTracker.Data.Items.Schema;
 using EmoTracker.Data.Layout.Schema;
 
 namespace EmoTracker.Data.Layout.Definitions;
@@ -24,11 +25,14 @@ internal static class LayoutDefinitionReader
 
     public static IReadOnlyDictionary<string, LayoutElementDefinition> ReadNestedLayouts(string json, string rootProperty)
     {
-        using JsonDocument document = JsonDocument.Parse(json, LayoutSchema.DocumentOptions);
-        if (!document.RootElement.TryGetProperty(rootProperty, out JsonElement nested))
-            return new Dictionary<string, LayoutElementDefinition>();
+        return LenientJson.Parse(json, text =>
+        {
+            using JsonDocument document = JsonDocument.Parse(text, LayoutSchema.DocumentOptions);
+            if (!document.RootElement.TryGetProperty(rootProperty, out JsonElement nested))
+                return (IReadOnlyDictionary<string, LayoutElementDefinition>)new Dictionary<string, LayoutElementDefinition>();
 
-        return ReadLayouts(nested.GetRawText());
+            return ReadLayouts(nested.GetRawText());
+        });
     }
 
     internal static LayoutElementDefinition? Normalize(LayoutElementDto dto)

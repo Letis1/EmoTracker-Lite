@@ -32,9 +32,10 @@ public static class LayoutSchema
     }
 
     public static IReadOnlyDictionary<string, LayoutElementDto> ParseLayouts(string json)
-        => JsonSerializer.Deserialize<Dictionary<string, LayoutElementDto>>(json, Options)
-           ?? new Dictionary<string, LayoutElementDto>();
+        => LenientJson.Parse(json, text =>
+            JsonSerializer.Deserialize<Dictionary<string, LayoutElementDto>>(text, Options)
+            ?? new Dictionary<string, LayoutElementDto>());
 
     public static LayoutElementDto? ParseElement(string json)
-        => JsonSerializer.Deserialize<LayoutElementDto>(json, Options);
+        => LenientJson.Parse(json, text => JsonSerializer.Deserialize<LayoutElementDto>(text, Options));
 }

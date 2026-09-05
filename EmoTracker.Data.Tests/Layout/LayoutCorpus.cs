@@ -6,13 +6,11 @@ using System.Linq;
 
 namespace EmoTracker.Data.Tests.Layout;
 
-static class LayoutCorpus
+public static class LayoutCorpus
 {
     public static readonly IReadOnlyDictionary<string, string> KnownMalformedFiles =
         new Dictionary<string, string>
         {
-            ["/candycrystal_tmcr_tracker/layouts/standard_broadcast.json"] = "contains raw control character 0x09 (tab) inside a JSON string",
-            ["/candycrystal_tmcr_tracker/items_only/layouts/tracker.json"] = "contains raw control character 0x09 (tab) inside a JSON string",
             ["/mmr_overworldmap_bladefangft_tekky/layouts/capture.json"] = "multiple root-level JSON values (invalid JSON structure)",
             ["/mmr_overworldmap_bladefangft_tekky/layouts/shared.json"] = "multiple root-level JSON values (invalid JSON structure)",
             ["/ootrando_raikaru/advanced/layouts/tracker.json"] = "multiple root-level JSON values (invalid JSON structure)",

@@ -27,6 +27,11 @@ public sealed class ItemDtoConverter : JsonConverter<ItemDto>
         using JsonDocument doc = JsonDocument.ParseValue(ref reader);
         JsonElement element = doc.RootElement;
 
+        // Packs occasionally leave a stray array or literal among the item objects. The
+        // Newtonsoft loader kept everything ahead of it and abandoned the rest of the file.
+        if (element.ValueKind != JsonValueKind.Object)
+            return new CustomItemDto { RawJson = element.Clone() };
+
         string? tag = ReadString(element, ItemDto.TypeProperty);
         if (tag != null && KnownTypes.TryGetValue(tag, out Type? clrType))
             return (ItemDto)element.Deserialize(clrType, options)!;
