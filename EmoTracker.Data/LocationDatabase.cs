@@ -1,5 +1,6 @@
 using EmoTracker.Core;
 using EmoTracker.Data.JSON;
+using EmoTracker.Data.Locations.Definitions;
 using EmoTracker.Data.Locations;
 using EmoTracker.Data.Media;
 using Newtonsoft.Json;
@@ -179,10 +180,9 @@ namespace EmoTracker.Data
                         {
                             using (StreamReader reader = new StreamReader(s))
                             {
-                                JArray locations = (JArray)JToken.ReadFrom(new JsonTextReader(reader));
-                                foreach (JObject location in locations)
+                                foreach (LocationDefinition definition in LocationDefinitionReader.Read(reader.ReadToEnd()))
                                 {
-                                    Location child = LoadLocation(package, mRoot, location, state);
+                                    Location child = LoadLocation(mRoot, definition, state);
                                     if (child != null)
                                         mRoot.AddChild(child);
                                 }
@@ -390,235 +390,160 @@ namespace EmoTracker.Data
             }
         }
 
-        void LoadLocationList(IGamePackage package, Location parent, JArray locationNodes, Sessions.TrackerState state)
+        void LoadLocationList(Location parent, IEnumerable<LocationDefinition> definitions, Sessions.TrackerState state)
         {
-            if (locationNodes != null)
+            foreach (LocationDefinition definition in definitions)
             {
-                foreach (JObject location in locationNodes)
-                {
-                    //  NOTE: We do not assume that the parent that was passed in
-                    //  is the parent that we ulimately attach to. This can be 
-                    //  overriden by a `parent` attribute
-                    Location child = LoadLocation(package, parent, location, state);
-                    if (child != null && child.Parent != null)
-                        child.Parent.AddChild(child);
-                }
+                // A definition can name its own parent, so the location we attach to is not
+                // necessarily the one passed in.
+                Location child = LoadLocation(parent, definition, state);
+                if (child != null && child.Parent != null)
+                    child.Parent.AddChild(child);
             }
         }
 
-        Location LoadLocation(IGamePackage package, Location parent, JObject data, Sessions.TrackerState state)
+        Location LoadLocation(Location parent, LocationDefinition definition, Sessions.TrackerState state)
         {
             Location instance = new Location();
             instance.OwnerState = state;
-            instance.Name = data.GetValue<string>("name");
-            instance.ShortName = data.GetValue<string>("short_name");
+            instance.Name = definition.Name;
+            instance.ShortName = definition.ShortName;
             instance.Parent = parent;
 
-            string parentOverride = data.GetValue<string>("parent");
-            if (!string.IsNullOrWhiteSpace(parentOverride))
+            if (definition.ParentCode != null)
             {
-                Location newParent = FindObjectForCode(parentOverride) as Location;
+                Location newParent = FindObjectForCode(definition.ParentCode) as Location;
                 if (newParent != null)
                     instance.Parent = newParent;
             }
 
-            ParseLocationVisualProperties(data, instance, package);
+            ApplyVisualProperties(definition.Visual, instance);
 
-            string color = data.GetValue<string>("color");
-            if (!string.IsNullOrWhiteSpace(color))
-                instance.Color = color;
+            if (definition.Color != null)
+                instance.Color = definition.Color;
 
-            JArray rules = data.GetValue<JArray>("access_rules");
-            if (rules != null)
+            foreach (string rule in definition.AccessRules)
+                instance.AccessibilityRules.AddRule(rule);
+
+            foreach (SectionDefinition sectionDefinition in definition.Sections)
             {
-                foreach (var entry in rules)
+                Section section = new Section(instance);
+                section.OwnerState = state;
+                ApplyVisualProperties(sectionDefinition.Visual, section);
+
+                section.Name = sectionDefinition.Name;
+                section.ItemCaptureLayout = sectionDefinition.ItemCaptureLayout;
+                section.ShortName = sectionDefinition.ShortName;
+                section.ChestCount = section.AvailableChestCount = sectionDefinition.ChestCount;
+                section.ClearAsGroup = sectionDefinition.ClearAsGroup;
+                section.CaptureItem = sectionDefinition.CaptureItem;
+
+                if (sectionDefinition.CaptureBadge)
                 {
-                    instance.AccessibilityRules.AddRule(entry.Value<string>());
+                    section.CaptureBadge = true;
+                    section.CaptureBadgeOffsetX = sectionDefinition.CaptureBadgeOffsetX;
+                    section.CaptureBadgeOffsetY = sectionDefinition.CaptureBadgeOffsetY;
                 }
-            }
 
-            JArray sections = data.GetValue<JArray>("sections");
-            if (sections != null)
-            {
-                foreach (JObject sectionData in sections)
-                {
-                    Section section = new Section(instance);
-                    section.OwnerState = state;
-                    ParseLocationVisualProperties(sectionData, section, package);
+                section.ClearOnCapture = sectionDefinition.ClearOnCapture;
+                section.CapturePersist = sectionDefinition.CapturePersist;
+                section.ShowGateItem = sectionDefinition.ShowGateItem;
 
-                    section.Name = sectionData.GetValue<string>("name");
-                    section.ItemCaptureLayout = sectionData.GetValue<string>("capture_item_layout");
-                    section.ShortName = sectionData.GetValue<string>("short_name");
-                    section.ChestCount = section.AvailableChestCount = sectionData.GetValue<uint>("item_count", 0);
-                    section.ClearAsGroup = sectionData.GetValue<bool>("clear_as_group", true);
-                    section.CaptureItem = sectionData.GetValue<bool>("capture_item", false);
-                    string captureBadgeOffset = sectionData.GetValue<string>("capture_badge_offset");
-                    if (captureBadgeOffset != null)
-                    {
-                        string[] parts = captureBadgeOffset.Split(',');
-                        if (parts.Length == 2 &&
-                            double.TryParse(parts[0].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double ox) &&
-                            double.TryParse(parts[1].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double oy))
-                        {
-                            section.CaptureBadge = true;
-                            section.CaptureBadgeOffsetX = ox;
-                            section.CaptureBadgeOffsetY = oy;
-                        }
-                    }
-                    section.ClearOnCapture = sectionData.GetValue<bool>("clear_on_capture", false);
-                    section.CapturePersist = sectionData.GetValue<bool>("capture_persist", false);
-                    section.ShowGateItem = sectionData.GetValue<bool>("show_gate_item", true);
+                foreach (string rule in sectionDefinition.AccessRules)
+                    section.AccessibilityRules.AddRule(rule);
 
-                    JArray sectionRules = sectionData.GetValue<JArray>("access_rules");
-                    if (sectionRules != null)
-                    {
-                        foreach (var entry in sectionRules)
-                        {
-                            section.AccessibilityRules.AddRule(entry.Value<string>());
-                        }
-                    }
+                foreach (string rule in sectionDefinition.VisibilityRules)
+                    section.VisibilityRules.AddRule(rule);
 
-                    JArray sectionVisRules = sectionData.GetValue<JArray>("visibility_rules");
-                    if (sectionVisRules != null)
-                    {
-                        foreach (var entry in sectionVisRules)
-                        {
-                            section.VisibilityRules.AddRule(entry.Value<string>());
-                        }
-                    }
+                foreach (string rule in sectionDefinition.GateAccessRules)
+                    section.GateAccessibilityRules.AddRule(rule);
 
-                    JArray gateRules = sectionData.GetValue<JArray>("gate_access_rules");
-                    if (gateRules != null)
-                    {
-                        foreach (var entry in gateRules)
-                        {
-                            section.GateAccessibilityRules.AddRule(entry.Value<string>());
-                        }
-                    }
+                foreach (string rule in sectionDefinition.GateBypassRules)
+                    section.GateBypassRules.AddRule(rule);
 
-                    JArray gateBypassRules = sectionData.GetValue<JArray>("gate_bypass_rules");
-                    if (gateBypassRules != null)
-                    {
-                        foreach (var entry in gateBypassRules)
-                        {
-                            section.GateBypassRules.AddRule(entry.Value<string>());
-                        }
-                    }
+                if (sectionDefinition.Thumbnail != null)
+                    section.Thumbnail = ImageReference.FromPackRelativePath(this.State?.PackageInstance, sectionDefinition.Thumbnail);
 
-                    string thumbnailPath = sectionData.GetValue<string>("thumbnail");
-                    if (!string.IsNullOrWhiteSpace(thumbnailPath))
-                        section.Thumbnail = ImageReference.FromPackRelativePath(this.State?.PackageInstance, thumbnailPath);
+                section.HostedItemCode = sectionDefinition.HostedItemCode;
+                section.GateItemCode = sectionDefinition.GateItemCode;
 
-                    section.HostedItemCode = sectionData.GetValue<string>("hosted_item");
-                    section.GateItemCode = sectionData.GetValue<string>("gate_item");
-
-                    if (section.ChestCount > 0 || !string.IsNullOrWhiteSpace(section.HostedItemCode))
-                        instance.AddSection(section);
-                }
+                if (section.ChestCount > 0 || !string.IsNullOrWhiteSpace(section.HostedItemCode))
+                    instance.AddSection(section);
             }
 
             if (instance.HasLocalItems)
             {
                 mVisibleLocations.Add(instance);
 
-                if (instance.Group != null)
-                    instance.Group.AddLocation(instance);
-
-                JArray mapEntries = data.GetValue<JArray>("map_locations");
-                if (mapEntries != null)
+                foreach (MapLocationDefinition mapDefinition in definition.MapLocations)
                 {
-                    foreach (JObject entry in mapEntries)
+                    Map map = ActiveMaps()?.FindMap(mapDefinition.MapName);
+                    if (map == null)
+                        continue;
+
+                    MapLocation mapLocation = new MapLocation();
+                    mapLocation.OwnerState = state;
+                    mapLocation.X = mapDefinition.X;
+                    mapLocation.Y = mapDefinition.Y;
+                    mapLocation.Size = mapDefinition.Size < 0 ? map.LocationSize : mapDefinition.Size;
+                    mapLocation.BorderThickness = mapDefinition.BorderThickness < 0
+                        ? map.LocationBorderThickness
+                        : mapDefinition.BorderThickness;
+                    mapLocation.Location = instance;
+                    mapLocation.AlwaysVisible = mapDefinition.AlwaysVisible;
+                    mapLocation.EnableBadgeHitTest = mapDefinition.EnableBadgeHitTest;
+
+                    if (mapDefinition.BadgeSize >= 0)
                     {
-                        //  TODO: We need to improve referencing to support late binding
-                        Map map = ActiveMaps()?.FindMap(entry.GetValue<string>("map"));
-                        if (map != null)
-                        {
-                            double x = entry.GetValue<double>("x");
-                            double y = entry.GetValue<double>("y");
-                            double size = entry.GetValue<double>("size",-1);
-                            double bordersize = entry.GetValue<double>("border_thickness",-1);
-                            double badgesize = entry.GetValue<double>("badge_size", -1);
-
-                            size = size < 0 ? map.LocationSize : size;
-                            bordersize = bordersize < 0 ? map.LocationBorderThickness : bordersize;
-
-                            MapLocation mapLocation = new MapLocation();
-                            mapLocation.OwnerState = state;
-                            mapLocation.X = x;
-                            mapLocation.Y = y;
-                            mapLocation.Size = size;
-                            mapLocation.BorderThickness = bordersize;
-                            mapLocation.Location = instance;
-
-                            mapLocation.AlwaysVisible = entry.GetValue<bool>("always_visible", false);
-                            mapLocation.EnableBadgeHitTest = entry.GetValue<bool>("enable_badge_hit_test", false);
-
-                            if (badgesize >= 0)
-                            {
-                                mapLocation.OverrideBadgeSize = true;
-                                mapLocation.BadgeSize = badgesize;
-                            }
-
-                            string badgealignment = entry.GetValue<string>("badge_alignment");
-                            if (!string.IsNullOrEmpty(badgealignment))
-                            {
-                                if (System.Enum.TryParse<EmoTracker.Data.Layout.ContentAlignment>(badgealignment, ignoreCase: true, out var alignment))
-                                    mapLocation.BadgeAlignment = alignment;
-                            }
-
-                            string badgeoffset = entry.GetValue<string>("badge_offset");
-                            if (!string.IsNullOrEmpty(badgeoffset))
-                            {
-                                var parts = badgeoffset.Split(',');
-                                if (parts.Length >= 2 &&
-                                    double.TryParse(parts[0].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double ox) &&
-                                    double.TryParse(parts[1].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double oy))
-                                {
-                                    mapLocation.BadgeOffsetX = ox;
-                                    mapLocation.BadgeOffsetY = oy;
-                                }
-                            }
-
-                            JArray visibilityRules = entry.GetValue<JArray>("restrict_visibility_rules", entry.GetValue<JArray>("visibility_rules"));
-                            if (visibilityRules != null)
-                            {
-                                foreach (var rule in visibilityRules)
-                                {
-                                    mapLocation.RestrictVisibilityRules.AddRule(rule.Value<string>());
-                                }
-                            }
-
-                            JArray forceVisibilityRules = entry.GetValue<JArray>("force_visibility_rules");
-                            if (forceVisibilityRules != null)
-                            {
-                                foreach (var rule in forceVisibilityRules)
-                                {
-                                    mapLocation.ForceVisibilityRules.AddRule(rule.Value<string>());
-                                }
-                            }
-
-                            JArray forceInvisibilityRules = entry.GetValue<JArray>("force_invisibility_rules");
-                            if (forceInvisibilityRules != null)
-                            {
-                                foreach (var rule in forceInvisibilityRules)
-                                {
-                                    mapLocation.ForceInvisibilityRules.AddRule(rule.Value<string>());
-                                }
-                            }
-
-                            map.AddLocation(mapLocation);
-                        }
+                        mapLocation.OverrideBadgeSize = true;
+                        mapLocation.BadgeSize = mapDefinition.BadgeSize;
                     }
+
+                    if (mapDefinition.BadgeAlignment.HasValue)
+                        mapLocation.BadgeAlignment = mapDefinition.BadgeAlignment.Value;
+
+                    if (mapDefinition.BadgeOffsetX.HasValue)
+                    {
+                        mapLocation.BadgeOffsetX = mapDefinition.BadgeOffsetX.Value;
+                        mapLocation.BadgeOffsetY = mapDefinition.BadgeOffsetY.Value;
+                    }
+
+                    foreach (string rule in mapDefinition.RestrictVisibilityRules)
+                        mapLocation.RestrictVisibilityRules.AddRule(rule);
+
+                    foreach (string rule in mapDefinition.ForceVisibilityRules)
+                        mapLocation.ForceVisibilityRules.AddRule(rule);
+
+                    foreach (string rule in mapDefinition.ForceInvisibilityRules)
+                        mapLocation.ForceInvisibilityRules.AddRule(rule);
+
+                    map.AddLocation(mapLocation);
                 }
             }
 
             mLocationIndex[instance] = mAllLocations.Count;
             mAllLocations.Add(instance);
 
-            var children = data.GetValue<JArray>("children");
-            LoadLocationList(package, instance, children, state);
+            LoadLocationList(instance, definition.Children, state);
 
             return instance;
+        }
+
+        void ApplyVisualProperties(VisualDefinition visual, LocationVisualProperties target)
+        {
+            ImageReference openImage = ImageReference.FromPackRelativePath(this.State?.PackageInstance, visual.OpenChestImage);
+            if (openImage != null)
+                target.OpenChestImage = openImage;
+
+            ImageReference closedImage = ImageReference.FromPackRelativePath(this.State?.PackageInstance, visual.ClosedChestImage);
+            if (closedImage != null)
+                target.ClosedChestImage = closedImage;
+
+            if (visual.AlwaysAllowChestManipulation.HasValue)
+                target.AlwaysAllowChestManipulation = visual.AlwaysAllowChestManipulation.Value;
+
+            if (visual.AutoUnpinOnClear.HasValue && !ReferenceEquals(target, Root))
+                target.AutoUnpinOnClear = visual.AutoUnpinOnClear.Value;
         }
 
         #region -- Save/Load --

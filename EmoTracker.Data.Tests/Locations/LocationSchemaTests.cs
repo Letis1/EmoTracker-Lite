@@ -67,7 +67,6 @@ public class LocationSchemaTests
         {
             ["/mmrando_pink/locations/overworld.json"] = "multiple root-level JSON values (invalid JSON structure)",
             ["/mmrando_pink/var_accessible/locations/overworld.json"] = "access_rules is a bare string, not an array",
-            ["/mmr_overworldmap_bladefangft_tekky/locations/overworld.json"] = "contains raw control character 0x1F inside a JSON string",
             ["/r&crando_itemtracker_myth_duke/locations/overworld.json"] = "access_rules is a bare string, not an array",
             ["/r&crando_itemtracker_myth_duke/maps/maps.json"] = "map_locations is an integer, not an array",
         };

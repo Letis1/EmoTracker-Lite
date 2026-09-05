@@ -160,7 +160,7 @@ public sealed record TabbedLayoutDto : LayoutElementDto
     public string? Orientation { get; init; }
     public string? Style { get; init; }
     public string? TabstripHAlignment { get; init; }
-    public TabDto[] Tabs { get; init; } = [];
+    public TabDto[]? Tabs { get; init; }
 }
 
 public sealed record TextLayoutDto : LayoutElementDto

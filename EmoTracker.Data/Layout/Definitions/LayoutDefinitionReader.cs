@@ -123,7 +123,7 @@ internal static class LayoutDefinitionReader
                 return new TabbedLayoutDefinition(
                     common,
                     ParseEnum(element.TabstripHAlignment, HorizontalAlignment.Center),
-                    element.Tabs
+                    (element.Tabs ?? [])
                         .Select(tab => new TabDefinition(
                             tab.Title,
                             tab.Icon,
