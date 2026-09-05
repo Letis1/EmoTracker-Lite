@@ -47,8 +47,6 @@ namespace EmoTracker.UI.Media.Utility
         private sealed class AlphaMaskEntry { public bool[] Pixels; public int Width, Height; }
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IImage, AlphaMaskEntry> sAlphaMasks = new();
 
-        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IImage, byte[]> sPngCache = new();
-
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, IImage?> sHttpCache = new();
         private static readonly System.Net.Http.HttpClient sHttpClient = new();
 
@@ -134,23 +132,16 @@ namespace EmoTracker.UI.Media.Utility
                 return null;
             try
             {
-                Stream pngStream;
-                if (sPngCache.TryGetValue(avBitmap, out byte[] cachedBytes))
                 {
-                    pngStream = new MemoryStream(cachedBytes, writable: false);
-                }
-                else
-                {
-                    var ms = new MemoryStream();
-                    avBitmap.Save(ms);
-                    ms.Position = 0;
-                    pngStream = ms;
-                }
-
-                using (pngStream)
-                {
-                    SKBitmap decoded = SKBitmap.Decode(pngStream);
-                    if (decoded == null) return null;
+                    var info = new SKImageInfo(
+                        avBitmap.PixelSize.Width, avBitmap.PixelSize.Height,
+                        SKColorType.Bgra8888, SKAlphaType.Premul);
+                    var decoded = new SKBitmap(info);
+                    avBitmap.CopyPixels(
+                        new Avalonia.PixelRect(0, 0, info.Width, info.Height),
+                        decoded.GetPixels(),
+                        info.BytesSize,
+                        decoded.RowBytes);
 
                     if (decoded.ColorType != SKColorType.Bgra8888 || decoded.AlphaType == SKAlphaType.Opaque)
                     {
@@ -203,14 +194,28 @@ namespace EmoTracker.UI.Media.Utility
 
         private static Avalonia.Media.Imaging.Bitmap SkToAvaloniaCore(SKBitmap bmp)
         {
-            using var skImg = SKImage.FromBitmap(bmp);
-            using var encoded = skImg.Encode(SKEncodedImageFormat.Png, 100);
-            byte[] pngBytes = encoded.ToArray();
-            var avBitmap = new Avalonia.Media.Imaging.Bitmap(new MemoryStream(pngBytes));
+            SKBitmap source = bmp;
+            SKBitmap? converted = null;
+            if (bmp.ColorType != SKColorType.Bgra8888 || bmp.AlphaType != SKAlphaType.Premul)
+            {
+                converted = bmp.Copy(SKColorType.Bgra8888);
+                if (converted != null) source = converted;
+            }
 
-            sPngCache.AddOrUpdate(avBitmap, pngBytes);
-
-            return avBitmap;
+            try
+            {
+                return new Avalonia.Media.Imaging.Bitmap(
+                    Avalonia.Platform.PixelFormat.Bgra8888,
+                    Avalonia.Platform.AlphaFormat.Premul,
+                    source.GetPixels(),
+                    new Avalonia.PixelSize(source.Width, source.Height),
+                    new Avalonia.Vector(96, 96),
+                    source.RowBytes);
+            }
+            finally
+            {
+                converted?.Dispose();
+            }
         }
 
         private static SKBitmap ApplyColorMatrix(SKBitmap src, float[] matrix)
