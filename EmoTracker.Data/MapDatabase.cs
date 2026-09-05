@@ -1,9 +1,7 @@
 using EmoTracker.Core;
-using EmoTracker.Data.JSON;
 using EmoTracker.Data.Locations;
+using EmoTracker.Data.Locations.Definitions;
 using EmoTracker.Data.Media;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -57,16 +55,15 @@ namespace EmoTracker.Data
                         {
                             using (StreamReader reader = new StreamReader(s))
                             {
-                                JArray maps = (JArray)JToken.ReadFrom(new JsonTextReader(reader));
-                                foreach (JObject map in maps)
+                                foreach (MapDefinition definition in MapDefinitionReader.Read(reader.ReadToEnd()))
                                 {
-                                    var mapObj = new Map();
-                                    mapObj.OwnerState = state;
-                                    mapObj.Name = map.GetValue<string>("name");
-                                    mapObj.LocationSize = map.GetValue<double>("location_size", 70);
-                                    mapObj.LocationBorderThickness = map.GetValue<double>("location_border_thickness", 8);
-                                    mapObj.Image = ImageReference.FromPackRelativePath(state?.PackageInstance, map.GetValue<string>("img"), map.GetValue<string>("img_mods"));
-                                    mMaps.Add(mapObj);
+                                    Map map = new Map();
+                                    map.OwnerState = state;
+                                    map.Name = definition.Name;
+                                    map.LocationSize = definition.LocationSize;
+                                    map.LocationBorderThickness = definition.LocationBorderThickness;
+                                    map.Image = ImageReference.FromPackRelativePath(state?.PackageInstance, definition.Image, definition.ImageMods);
+                                    mMaps.Add(map);
                                 }
                             }
                         }
