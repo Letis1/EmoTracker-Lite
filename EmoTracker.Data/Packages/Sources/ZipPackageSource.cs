@@ -125,21 +125,22 @@ namespace EmoTracker.Data.Packages
         {
             ReleaseStorage();
 
+            FileStream stream = null;
             try
             {
-                using (Stream src = File.OpenRead(mPath))
-                {
-                    MemoryStream stream = new MemoryStream();
-                    src.CopyTo(stream);
-                    stream.Seek(0, SeekOrigin.Begin);
-
-                    mArchive = new ZipArchive(stream, ZipArchiveMode.Read, false);
-
-                    src.Close();
-                }
+                // Keep the archive file-backed. Copying every installed pack to
+                // memory made startup read and retain the full pack collection.
+                stream = new FileStream(
+                    mPath,
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete);
+                mArchive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
             }
             catch
             {
+                stream?.Dispose();
+                mArchive = null;
             }
         }
 
