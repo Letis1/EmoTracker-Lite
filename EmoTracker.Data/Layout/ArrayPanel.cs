@@ -1,7 +1,4 @@
 using EmoTracker.Core;
-using EmoTracker.Data.JSON;
-using Newtonsoft.Json.Linq;
-using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 
@@ -50,22 +47,14 @@ namespace EmoTracker.Data.Layout
             set => SetProperty(ref _style, value);
         }
 
-        protected override bool TryParseInternal(JObject data, IGamePackage package)
+        internal void InitializePack(Orientation orientation, PanelStyle style, IEnumerable<LayoutItem> children)
         {
-            string orientationVal = data.GetValue<string>("orientation");
-            _orientation = (!string.IsNullOrEmpty(orientationVal) && string.Equals(orientationVal, "horizontal", StringComparison.OrdinalIgnoreCase))
-                ? Orientation.Horizontal
-                : Orientation.Vertical;
-
-            string styleVal = data.GetValue<string>("style");
-            _style = (!string.IsNullOrEmpty(styleVal) && string.Equals(styleVal, "wrap", StringComparison.OrdinalIgnoreCase))
-                ? PanelStyle.Wrap
-                : PanelStyle.Stack;
+            _orientation = orientation;
+            _style = style;
 
             mChildren.Clear();
-            ParseLayoutItemList(data.GetValue<JArray>("content"), mChildren, package);
-
-            return true;
+            foreach (LayoutItem child in children)
+                mChildren.Add(child);
         }
 
         public override IEnumerable<LayoutItem> EnumerateChildren()

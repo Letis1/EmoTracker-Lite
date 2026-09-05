@@ -9,7 +9,9 @@ public abstract record LayoutElementDto
 {
     public const string TypeProperty = "type";
 
+    public string? Uid { get; init; }
     public string? Background { get; init; }
+    public string? Foreground { get; init; }
     public string? Dock { get; init; }
     [JsonConverter(typeof(FlexibleStringConverter))]
     public string? Margin { get; init; }
@@ -28,8 +30,9 @@ public abstract record LayoutElementDto
     public string? MaxHeight { get; init; }
     public double? CanvasLeft { get; init; }
     public double? CanvasTop { get; init; }
-    public int? CanvasDepth { get; init; }
+    public double? CanvasDepth { get; init; }
     public bool? Dropshadow { get; init; }
+    public bool? BroadcastShadow { get; init; }
     public bool? HitTestVisible { get; init; }
 }
 
@@ -63,6 +66,7 @@ public sealed record CanvasLayoutDto : LayoutElementDto
 public sealed record ContainerLayoutDto : LayoutElementDto
 {
     public const string Key = "container";
+    public const string GridKey = "grid";
     [JsonConverter(typeof(LayoutContentConverter))]
     public LayoutElementDto[] Content { get; init; } = [];
 }
@@ -109,6 +113,12 @@ public sealed record ItemGridLayoutDto : LayoutElementDto
     public string[][]? Rows { get; init; }
 }
 
+public sealed record LastClearedLocationDto : LayoutElementDto
+{
+    public const string Key = "last_cleared_location";
+    public bool? Compact { get; init; }
+}
+
 public sealed record LayoutReferenceDto : LayoutElementDto
 {
     public const string Key = "layout";
@@ -119,17 +129,20 @@ public sealed record LayoutReferenceDto : LayoutElementDto
 public sealed record MapLayoutDto : LayoutElementDto
 {
     public const string Key = "map";
-    public string[] Maps { get; init; } = [];
+    public string[]? Maps { get; init; }
     public string? Orientation { get; init; }
 }
 
 public sealed record RecentPinsLayoutDto : LayoutElementDto
 {
     public const string Key = "recentpins";
+    public const string UnderscoreKey = "recent_pins";
     public bool? Compact { get; init; }
     public int? NumItems { get; init; }
     public string? Orientation { get; init; }
     public string? Style { get; init; }
+    [JsonConverter(typeof(LayoutContentConverter))]
+    public LayoutElementDto[] Content { get; init; } = [];
 }
 
 public sealed record ScrollLayoutDto : LayoutElementDto
@@ -146,6 +159,7 @@ public sealed record TabbedLayoutDto : LayoutElementDto
     public const string Key = "tabbed";
     public string? Orientation { get; init; }
     public string? Style { get; init; }
+    public string? TabstripHAlignment { get; init; }
     public TabDto[] Tabs { get; init; } = [];
 }
 
@@ -153,8 +167,14 @@ public sealed record TextLayoutDto : LayoutElementDto
 {
     public const string Key = "text";
     public string? Text { get; init; }
-    public string? Foreground { get; init; }
     public double? FontSize { get; init; }
+}
+
+public sealed record ViewBoxLayoutDto : LayoutElementDto
+{
+    public const string Key = "viewbox";
+    [JsonConverter(typeof(LayoutContentConverter))]
+    public LayoutElementDto[] Content { get; init; } = [];
 }
 
 public sealed record CustomLayoutDto : LayoutElementDto

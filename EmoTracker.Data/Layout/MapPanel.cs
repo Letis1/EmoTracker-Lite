@@ -1,8 +1,5 @@
 using EmoTracker.Core;
-using EmoTracker.Data;
-using EmoTracker.Data.JSON;
 using EmoTracker.Data.Locations;
-using Newtonsoft.Json.Linq;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -38,33 +35,10 @@ namespace EmoTracker.Data.Layout
             }
         }
 
-        protected override bool TryParseInternal(JObject data, IGamePackage package)
+        internal void InitializePack(MapOrientation orientation, List<Map> maps)
         {
-            _orientation = data.GetEnumValue<MapOrientation>("orientation", MapOrientation.Auto);
-
-            var mapEnabled = this.OwnerState?.Settings.MapEnabled ?? false;
-            if (!mapEnabled)
-                return false;
-
-            JArray mapList = data.GetValue<JArray>("maps");
-            if (mapList != null)
-            {
-                var maps = this.OwnerState?.Maps;
-                if (maps != null)
-                {
-                    mMaps = new List<Map>();
-                    foreach (string mapName in mapList)
-                    {
-                        Map instance = maps.FindMap(mapName);
-                        if (instance != null)
-                        {
-                            mMaps.Add(instance);
-                        }
-                    }
-                }
-            }
-
-            return true;
+            _orientation = orientation;
+            mMaps = maps;
         }
     }
 }

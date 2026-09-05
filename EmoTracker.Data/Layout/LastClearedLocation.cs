@@ -1,8 +1,5 @@
 using EmoTracker.Core;
-using EmoTracker.Data;
-using EmoTracker.Data.JSON;
 using EmoTracker.Data.Locations;
-using Newtonsoft.Json.Linq;
 
 namespace EmoTracker.Data.Layout
 {
@@ -58,11 +55,10 @@ namespace EmoTracker.Data.Layout
             get { return this.OwnerState?.Locations.LastClearedLocation; }
         }
 
-        protected override bool TryParseInternal(JObject data, IGamePackage package)
+        internal void InitializePack(bool compactDisplay)
         {
-            _compactDisplay = data.GetValue<bool>("compact", true);
+            _compactDisplay = compactDisplay;
             SubscribeToOwnerStateLocations();
-            return true;
         }
     }
 }

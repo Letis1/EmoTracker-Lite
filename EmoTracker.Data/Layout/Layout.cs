@@ -1,7 +1,6 @@
 using EmoTracker.Core;
-using EmoTracker.Data;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
+using EmoTracker.Data.Layout.Definitions;
+using EmoTracker.Data.Layout.Schema;
 using System;
 using System.IO;
 
@@ -31,8 +30,11 @@ namespace EmoTracker.Data.Layout
             {
                 using (StreamReader reader = new StreamReader(stream))
                 {
-                    JObject root = (JObject)JToken.ReadFrom(new JsonTextReader(reader));
-                    return Load(root, package) && Root != null;
+                    LayoutElementDto element = LayoutSchema.ParseElement(reader.ReadToEnd());
+                    if (element == null)
+                        return false;
+
+                    return Load(LayoutDefinitionReader.Normalize(element), package) && Root != null;
                 }
             }
             catch (Exception e)
@@ -43,16 +45,12 @@ namespace EmoTracker.Data.Layout
             return false;
         }
 
-        public bool Load(JObject root, IGamePackage package)
+        internal bool Load(LayoutElementDefinition definition, IGamePackage package)
         {
-            try
-            {
-                Root = LayoutItem.CreateLayoutItem(root, package, this.OwnerState);
-            }
-            catch
-            {
-            }
+            if (definition == null)
+                return false;
 
+            Root = LayoutMaterializer.Materialize(definition, package, this.OwnerState);
             return Root != null;
         }
 

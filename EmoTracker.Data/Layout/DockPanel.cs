@@ -1,7 +1,4 @@
 using EmoTracker.Core;
-using EmoTracker.Data;
-using EmoTracker.Data.JSON;
-using Newtonsoft.Json.Linq;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 
@@ -23,19 +20,11 @@ namespace EmoTracker.Data.Layout
             base.Dispose();
         }
 
-        protected bool TryParsePanelConfiguration(JObject data)
+        internal void InitializePack(IEnumerable<LayoutItem> children)
         {
-            return true;
-        }
-
-        protected override bool TryParseInternal(JObject data, IGamePackage package)
-        {
-            TryParsePanelConfiguration(data);
-
             mChildren.Clear();
-            ParseLayoutItemList(data.GetValue<JArray>("content"), mChildren, package);
-
-            return true;
+            foreach (LayoutItem child in children)
+                mChildren.Add(child);
         }
 
         public override IEnumerable<LayoutItem> EnumerateChildren()

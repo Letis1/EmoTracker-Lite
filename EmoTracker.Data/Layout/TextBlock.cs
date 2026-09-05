@@ -1,8 +1,4 @@
 using EmoTracker.Core;
-using EmoTracker.Data;
-using EmoTracker.Data.JSON;
-using EmoTracker.Data.Media;
-using Newtonsoft.Json.Linq;
 
 namespace EmoTracker.Data.Layout
 {
@@ -22,11 +18,10 @@ namespace EmoTracker.Data.Layout
             set => SetProperty(ref _fontSize, value);
         }
 
-        protected override bool TryParseInternal(JObject data, IGamePackage package)
+        internal void InitializePack(string text, double fontSize)
         {
-            _text = data.GetValue<string>("text");
-            _fontSize = data.GetValue<double>("font_size", -1.0);
-            return true;
+            _text = text;
+            _fontSize = fontSize;
         }
     }
 }

@@ -1,8 +1,5 @@
 using EmoTracker.Core;
-using EmoTracker.Data;
-using EmoTracker.Data.JSON;
 using EmoTracker.Data.Media;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -98,34 +95,15 @@ namespace EmoTracker.Data.Layout
             base.Dispose();
         }
 
-        protected override bool TryParseInternal(JObject data, IGamePackage package)
+        internal void InitializePack(HorizontalAlignment tabStripHorizontalAlignment, IEnumerable<Tab> tabs)
         {
-            _tabStripHorizontalAlignment = data.GetEnumValue<HorizontalAlignment>("tabstrip_h_alignment", HorizontalAlignment.Center);
+            _tabStripHorizontalAlignment = tabStripHorizontalAlignment;
 
             mTabs.Clear();
+            foreach (Tab tab in tabs)
+                mTabs.Add(tab);
 
-            JArray tabList = data.GetValue<JArray>("tabs");
-            if (tabList != null)
-            {
-                foreach (JObject entry in tabList)
-                {
-                    LayoutItem layout = CreateLayoutItem(entry.GetValue<JObject>("content"), package, this.OwnerState);
-                    if (layout != null)
-                    {
-                        var tab = new Tab();
-                        tab.OwnerState = this.OwnerState;
-                        tab.SeedDefinition(
-                            entry.GetValue<string>("title"),
-                            ImageReference.FromPackRelativePath(this.OwnerState?.PackageInstance, entry.GetValue<string>("icon"), entry.GetValue<string>("icon_image_spec")),
-                            layout);
-                        mTabs.Add(tab);
-                    }
-                }
-
-                CurrentTab = mTabs.FirstOrDefault();
-            }
-
-            return true;
+            CurrentTab = mTabs.FirstOrDefault();
         }
 
         public override IEnumerable<LayoutItem> EnumerateChildren()

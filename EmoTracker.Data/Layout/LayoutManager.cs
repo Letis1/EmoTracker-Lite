@@ -1,8 +1,5 @@
-﻿using EmoTracker.Core;
-using EmoTracker.Data;
-using EmoTracker.Data.JSON;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
+using EmoTracker.Core;
+using EmoTracker.Data.Layout.Definitions;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -19,7 +16,7 @@ namespace EmoTracker.Data.Layout
         public Layout FindLayout(string key)
         {
             Layout result = null;
-            if (mKeyToLayout.TryGetValue(key, out result))
+            if (key != null && mKeyToLayout.TryGetValue(key, out result))
                 return result;
 
             return null;
@@ -51,85 +48,54 @@ namespace EmoTracker.Data.Layout
             this.State?.Scripts.Output("Loading Layouts: {0}", path);
             using (new LoggingBlock(this.State?.Scripts))
             {
-                try
-                {
-                    using (StreamReader reader = new StreamReader(package.Open(path, this.State?.PackageInstance?.ActiveVariant)))
-                    {
-                        JObject root = (JObject)JToken.ReadFrom(new JsonTextReader(reader));
-                        if (root != null)
-                        {
-                            foreach (var key in root.Properties())
-                            {
-                                string name = key.Name;
-                                if (!mKeyToLayout.ContainsKey(name))
-                                {
-                                    JObject content = root.GetValue<JObject>(name);
-                                    if (content != null)
-                                    {
-                                        Layout layout = new Layout();
-                                        layout.OwnerState = this.State;
-                                        layout.Load(content, package);
-
-                                        if (layout.Root != null)
-                                            mKeyToLayout[name] = layout;
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    return true;
-                }
-                catch (Exception e)
-                {
-                    this.State?.Scripts.OutputException(e);
-                    return false;
-                }
+                return LoadLayouts(path, package);
             }
         }
 
         public bool LegacyLoad(IGamePackage package)
         {
-            if(package == null) { return false; }
+            if (package == null) { return false; }
 
             this.State?.Scripts.OutputWarning("Loading legacy layout data");
             using (new LoggingBlock(this.State?.Scripts))
             {
-                try
-                {
-                    using (StreamReader reader = new StreamReader(package.Open("tracker_layout.json", this.State?.PackageInstance?.ActiveVariant)))
-                    {
-                        JObject root = (JObject)JToken.ReadFrom(new JsonTextReader(reader));
-                        JObject layouts = root.GetValue<JObject>("layouts");
-                        if (layouts != null)
-                        {
-                            foreach (var key in layouts.Properties())
-                            {
-                                string name = key.Name;
-                                if (!mKeyToLayout.ContainsKey(name))
-                                {
-                                    JObject content = layouts.GetValue<JObject>(name);
-                                    if (content != null)
-                                    {
-                                        Layout layout = new Layout();
-                                        layout.OwnerState = this.State;
-                                        layout.Load(content, package);
+                return LoadLayouts("tracker_layout.json", package, "layouts");
+            }
+        }
 
-                                        if (layout.Root != null)
-                                            mKeyToLayout[name] = layout;
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    return true;
-                }
-                catch (Exception e)
+        bool LoadLayouts(string path, IGamePackage package, string rootProperty = null)
+        {
+            try
+            {
+                string json;
+                using (StreamReader reader = new StreamReader(package.Open(path, this.State?.PackageInstance?.ActiveVariant)))
                 {
-                    this.State?.Scripts.OutputException(e);
-                    return false;
+                    json = reader.ReadToEnd();
                 }
+
+                var definitions = rootProperty != null
+                    ? LayoutDefinitionReader.ReadNestedLayouts(json, rootProperty)
+                    : LayoutDefinitionReader.ReadLayouts(json);
+
+                foreach (var entry in definitions)
+                {
+                    if (mKeyToLayout.ContainsKey(entry.Key))
+                        continue;
+
+                    Layout layout = new Layout();
+                    layout.OwnerState = this.State;
+                    layout.Load(entry.Value, package);
+
+                    if (layout.Root != null)
+                        mKeyToLayout[entry.Key] = layout;
+                }
+
+                return true;
+            }
+            catch (Exception e)
+            {
+                this.State?.Scripts.OutputException(e);
+                return false;
             }
         }
 

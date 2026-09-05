@@ -181,14 +181,7 @@ public class LayoutSchemaTests
     [Fact]
     public void All_real_tracker_layout_files_parse()
     {
-        string? trackers = FindTrackersDir();
-        if (trackers == null)
-            return;
-
-        string[] files = Directory.GetFiles(trackers, "*.json", SearchOption.AllDirectories)
-            .Where(f => f.Replace('\\', '/').Contains("/layouts/"))
-            .ToArray();
-
+        string[] files = LayoutCorpus.Files();
         if (files.Length == 0)
             return;
 
@@ -197,7 +190,7 @@ public class LayoutSchemaTests
         var malformedStillBad = new System.Collections.Generic.HashSet<string>();
         foreach (string file in files)
         {
-            string rel = file.Substring(trackers.Length).Replace('\\', '/');
+            string rel = LayoutCorpus.Relative(file);
             string json = File.ReadAllText(file);
             if (json.TrimStart().FirstOrDefault() != '{')
                 continue;
@@ -209,7 +202,7 @@ public class LayoutSchemaTests
             }
             catch (Exception e)
             {
-                if (KnownMalformedFiles.ContainsKey(rel))
+                if (LayoutCorpus.KnownMalformedFiles.ContainsKey(rel))
                     malformedStillBad.Add(rel);
                 else
                     unexpectedFailures.Add($"{rel}: {e.Message}");
@@ -219,41 +212,11 @@ public class LayoutSchemaTests
         Assert.True(unexpectedFailures.Count == 0,
             $"{unexpectedFailures.Count} unexpected parse failure(s):\n" + string.Join("\n", unexpectedFailures));
 
-        var stale = KnownMalformedFiles.Keys.Where(k => !malformedStillBad.Contains(k)).ToArray();
+        var stale = LayoutCorpus.KnownMalformedFiles.Keys.Where(k => !malformedStillBad.Contains(k)).ToArray();
         Assert.True(stale.Length == 0,
-            "These files are listed as malformed but now parse — remove them from KnownMalformedFiles:\n"
+            "These files are listed as malformed but now parse - remove them from LayoutCorpus.KnownMalformedFiles:\n"
             + string.Join("\n", stale));
 
         Assert.True(total > 0, "Expected to parse at least one layout.");
-    }
-
-    static readonly System.Collections.Generic.IReadOnlyDictionary<string, string> KnownMalformedFiles =
-        new System.Collections.Generic.Dictionary<string, string>
-        {
-            ["/candycrystal_tmcr_tracker/layouts/standard_broadcast.json"] = "contains raw control character 0x09 (tab) inside a JSON string",
-            ["/candycrystal_tmcr_tracker/items_only/layouts/tracker.json"] = "contains raw control character 0x09 (tab) inside a JSON string",
-            ["/mmr_overworldmap_bladefangft_tekky/layouts/capture.json"] = "multiple root-level JSON values (invalid JSON structure)",
-            ["/mmr_overworldmap_bladefangft_tekky/layouts/shared.json"] = "multiple root-level JSON values (invalid JSON structure)",
-            ["/ootrando_raikaru/advanced/layouts/tracker.json"] = "multiple root-level JSON values (invalid JSON structure)",
-            ["/ootrando_raikaru/atz_compact/layouts/tracker.json"] = "multiple root-level JSON values (invalid JSON structure)",
-            ["/ootrando_raikaru/atz_compact_keysanity/layouts/tracker.json"] = "multiple root-level JSON values (invalid JSON structure)",
-            ["/ootrando_raikaru/keysanity/layouts/tracker.json"] = "multiple root-level JSON values (invalid JSON structure)",
-            ["/ootrando_raikaru/NoHit/layouts/tracker.json"] = "multiple root-level JSON values (invalid JSON structure)",
-            ["/ootrando_raikaru/standard/layouts/tracker.json"] = "multiple root-level JSON values (invalid JSON structure)",
-            ["/r&crando_itemtracker_myth_duke/layouts/tracker.json"] = "invalid JSON syntax (malformed property separator)",
-            ["/smrpg_star_locations_key_items_beenieweenie/layouts/tracker.json"] = "multiple root-level JSON values (invalid JSON structure)",
-            ["/z2rando_dududedude/layouts/tracker.json"] = "unquoted property name (JSON5-like syntax, not valid JSON)",
-        };
-
-    static string? FindTrackersDir()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        for (int i = 0; i < 8 && dir != null; i++, dir = dir.Parent)
-        {
-            string candidate = Path.Combine(dir.FullName, "trackers");
-            if (Directory.Exists(candidate))
-                return candidate;
-        }
-        return null;
     }
 }

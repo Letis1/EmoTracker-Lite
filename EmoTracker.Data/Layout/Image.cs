@@ -1,8 +1,5 @@
 using EmoTracker.Core;
-using EmoTracker.Data;
-using EmoTracker.Data.JSON;
 using EmoTracker.Data.Media;
-using Newtonsoft.Json.Linq;
 
 namespace EmoTracker.Data.Layout
 {
@@ -15,13 +12,9 @@ namespace EmoTracker.Data.Layout
             set => SetProperty(ref _content, value);
         }
 
-        protected override bool TryParseInternal(JObject data, IGamePackage package)
+        internal void InitializePack(ImageReference content)
         {
-            _content = ImageReference.FromPackRelativePath(
-                this.OwnerState?.PackageInstance,
-                data.GetValue<string>("image"),
-                data.GetValue<string>("image_filter"));
-            return true;
+            _content = content;
         }
     }
 }

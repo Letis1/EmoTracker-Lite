@@ -10,6 +10,12 @@ public static class LayoutSchema
 {
     public static readonly JsonSerializerOptions Options = BuildOptions();
 
+    public static readonly JsonDocumentOptions DocumentOptions = new()
+    {
+        CommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+    };
+
     static JsonSerializerOptions BuildOptions()
     {
         var o = new JsonSerializerOptions

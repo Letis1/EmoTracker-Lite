@@ -1,7 +1,4 @@
 using EmoTracker.Core;
-using EmoTracker.Data;
-using EmoTracker.Data.JSON;
-using Newtonsoft.Json.Linq;
 
 namespace EmoTracker.Data.Layout
 {
@@ -24,13 +21,10 @@ namespace EmoTracker.Data.Layout
             }
         }
 
-        protected override bool TryParseInternal(JObject data, IGamePackage package)
+        internal void InitializePack(string key, Layout layout)
         {
-            _key = data.GetValue<string>("key");
-            var layouts = this.OwnerState?.Layouts;
-            var resolved = layouts?.FindLayout(_key);
-            mLayout = resolved;
-            return true;
+            _key = key;
+            mLayout = layout;
         }
     }
 }

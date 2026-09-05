@@ -1,7 +1,5 @@
 using EmoTracker.Core;
-using EmoTracker.Data;
-using EmoTracker.Data.JSON;
-using Newtonsoft.Json.Linq;
+using System.Collections.Generic;
 
 namespace EmoTracker.Data.Layout
 {
@@ -29,15 +27,12 @@ namespace EmoTracker.Data.Layout
             set => SetProperty(ref _verticalScrollBarVisibility, value);
         }
 
-        protected override bool TryParseInternal(JObject data, IGamePackage package)
+        internal void InitializePack(ScrollBarVisibility horizontal, ScrollBarVisibility vertical, IEnumerable<LayoutItem> children)
         {
-            if (!base.TryParseInternal(data, package))
-                return false;
+            base.InitializePack(children);
 
-            _horizontalScrollBarVisibility = data.GetEnumValue<ScrollBarVisibility>("horizontal_scrollbar_visibility", ScrollBarVisibility.Auto);
-            _verticalScrollBarVisibility = data.GetEnumValue<ScrollBarVisibility>("vertical_scrollbar_visibility", ScrollBarVisibility.Auto);
-
-            return true;
+            _horizontalScrollBarVisibility = horizontal;
+            _verticalScrollBarVisibility = vertical;
         }
     }
 }

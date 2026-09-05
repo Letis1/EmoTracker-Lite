@@ -1,7 +1,5 @@
 using EmoTracker.Core;
 using EmoTracker.Data;
-using EmoTracker.Data.JSON;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 
@@ -236,63 +234,31 @@ namespace EmoTracker.Data.Layout
         {
         }
 
-        protected bool TryParse(JObject data, IGamePackage package)
+        internal void InitializePack(Definitions.LayoutCommonDefinition common)
         {
-            if (data == null)
-                return false;
+            _uniqueID = common.UniqueId;
+            _background = common.Background;
+            _foreground = common.Foreground;
+            _dockLocation = common.DockLocation;
+            _margin = common.Margin;
+            _horizontalAlignment = common.HorizontalAlignment;
+            _verticalAlignment = common.VerticalAlignment;
+            _scale = common.Scale;
+            _width = common.Width;
+            _height = common.Height;
+            _minWidth = common.MinWidth;
+            _minHeight = common.MinHeight;
+            _maxWidth = common.MaxWidth;
+            _maxHeight = common.MaxHeight;
+            _canvasX = common.CanvasX;
+            _canvasY = common.CanvasY;
+            _canvasDepth = common.CanvasDepth;
+            _dropShadow = common.DropShadow;
+            _broadcastShadow = common.BroadcastShadow;
+            _hitTestVisible = common.HitTestVisible;
 
-            string uniqueID = data.GetValue<string>("uid", null);
-            if (!string.IsNullOrWhiteSpace(uniqueID))
-                _uniqueID = uniqueID;
-
-            _background = data.GetValue<string>("background", null);
-            _foreground = data.GetValue<string>("foreground", null);
-            _dockLocation = data.GetValue<string>("dock", null);
-            _margin = data.GetValue<string>("margin", "0");
-
-            var swapLeftRight = this.OwnerState?.Settings.SwapLeftRight ?? false;
-            if (swapLeftRight)
-            {
-                bool bModified = false;
-                if (string.Equals(_dockLocation, "left", StringComparison.OrdinalIgnoreCase))
-                {
-                    _dockLocation = "right";
-                    bModified = true;
-                }
-                else if (string.Equals(_dockLocation, "right", StringComparison.OrdinalIgnoreCase))
-                {
-                    _dockLocation = "left";
-                    bModified = true;
-                }
-
-                if (bModified && !string.IsNullOrWhiteSpace(_margin))
-                {
-                    string[] tokens = _margin.Split(',');
-                    if (tokens.Length == 4)
-                        _margin = string.Format("{0},{1},{2},{3}", tokens[2], tokens[1], tokens[0], tokens[3]);
-                }
-            }
-
-            _horizontalAlignment = data.GetEnumValue<HorizontalAlignment>("h_alignment", HorizontalAlignment.Stretch);
-            _verticalAlignment = data.GetEnumValue<VerticalAlignment>("v_alignment", VerticalAlignment.Stretch);
-            _scale = data.GetValue<double>("scale", -1.0);
-            _width = data.GetValue<double>("width", -1.0);
-            _height = data.GetValue<double>("height", -1.0);
-            _minWidth = data.GetValue<double>("min_width", -1.0);
-            _minHeight = data.GetValue<double>("min_height", -1.0);
-            _maxWidth = data.GetValue<double>("max_width", -1.0);
-            _maxHeight = data.GetValue<double>("max_height", -1.0);
-            _canvasX = data.GetValue<double>("canvas_left", -1.0);
-            _canvasY = data.GetValue<double>("canvas_top", -1.0);
-            _canvasDepth = data.GetValue<double>("canvas_depth", -1.0);
-            _dropShadow = data.GetValue<bool>("dropshadow", false);
-            _broadcastShadow = data.GetValue<bool>("broadcast_shadow", false);
-            _hitTestVisible = data.GetValue<bool>("hit_test_visible", true);
-
-            if (!string.IsNullOrWhiteSpace(uniqueID))
-                RegisterUniqueID(uniqueID);
-
-            return TryParseInternal(data, package);
+            if (_uniqueID != null)
+                RegisterUniqueID(_uniqueID);
         }
 
         protected virtual void RegisterUniqueID(string uniqueID)
@@ -301,35 +267,7 @@ namespace EmoTracker.Data.Layout
             layouts?.RegisterLayoutItemForUID(uniqueID, this);
         }
 
-        protected void ParseLayoutItemList(JArray list, ICollection<LayoutItem> destination, IGamePackage package)
-        {
-            if (list != null)
-            {
-                foreach (JObject entry in list)
-                {
-                    LayoutItem item = CreateLayoutItem(entry, package, this.OwnerState);
-                    if (item != null)
-                        destination.Add(item);
-                }
-            }
-        }
-
-        protected abstract bool TryParseInternal(JObject data, IGamePackage package);
-
-        public static LayoutItem CreateLayoutItem(JObject data, IGamePackage package, Sessions.TrackerState state)
-        {
-            if (data != null)
-            {
-                LayoutItem instance = LayoutTypeTags.Create(data.GetValue<string>("type"), state);
-
-                if (instance != null && instance.TryParse(data, package))
-                    return instance;
-            }
-
-            return null;
-        }
-
-        public virtual System.Collections.Generic.IEnumerable<LayoutItem> EnumerateChildren()
+        public virtual IEnumerable<LayoutItem> EnumerateChildren()
         {
             yield break;
         }

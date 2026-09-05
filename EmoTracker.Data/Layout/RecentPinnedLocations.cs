@@ -1,8 +1,5 @@
 using EmoTracker.Core;
-using EmoTracker.Data;
-using EmoTracker.Data.JSON;
 using EmoTracker.Data.Locations;
-using Newtonsoft.Json.Linq;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
@@ -91,14 +88,13 @@ namespace EmoTracker.Data.Layout
             }
         }
 
-        protected override bool TryParseInternal(JObject data, IGamePackage package)
+        internal void InitializePack(bool compactDisplay, int numItems, Orientation orientation, PanelStyle style, IEnumerable<LayoutItem> children)
         {
-            _compactDisplay = data.GetValue<bool>("compact", true);
-            _numItems = data.GetValue<int>("num_items", 0);
+            _compactDisplay = compactDisplay;
+            _numItems = numItems;
 
-            base.TryParseInternal(data, package);
+            base.InitializePack(orientation, style, children);
             SubscribeToOwnerStatePinned();
-            return true;
         }
     }
 }

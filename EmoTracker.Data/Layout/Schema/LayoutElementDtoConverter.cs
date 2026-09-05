@@ -11,21 +11,25 @@ public sealed class LayoutElementDtoConverter : JsonConverter<LayoutElementDto>
     static readonly IReadOnlyDictionary<string, Type> KnownTypes =
         new Dictionary<string, Type>(StringComparer.OrdinalIgnoreCase)
         {
-            [ArrayLayoutDto.Key]      = typeof(ArrayLayoutDto),
-            [ButtonPopupLayoutDto.Key] = typeof(ButtonPopupLayoutDto),
-            [CanvasLayoutDto.Key]     = typeof(CanvasLayoutDto),
-            [ContainerLayoutDto.Key]  = typeof(ContainerLayoutDto),
-            [DockLayoutDto.Key]       = typeof(DockLayoutDto),
-            [GroupLayoutDto.Key]      = typeof(GroupLayoutDto),
-            [ImageLayoutDto.Key]      = typeof(ImageLayoutDto),
-            [ItemLayoutDto.Key]       = typeof(ItemLayoutDto),
-            [ItemGridLayoutDto.Key]   = typeof(ItemGridLayoutDto),
-            [LayoutReferenceDto.Key]  = typeof(LayoutReferenceDto),
-            [MapLayoutDto.Key]        = typeof(MapLayoutDto),
-            [RecentPinsLayoutDto.Key] = typeof(RecentPinsLayoutDto),
-            [ScrollLayoutDto.Key]     = typeof(ScrollLayoutDto),
-            [TabbedLayoutDto.Key]     = typeof(TabbedLayoutDto),
-            [TextLayoutDto.Key]       = typeof(TextLayoutDto),
+            [ArrayLayoutDto.Key]                = typeof(ArrayLayoutDto),
+            [ButtonPopupLayoutDto.Key]          = typeof(ButtonPopupLayoutDto),
+            [CanvasLayoutDto.Key]               = typeof(CanvasLayoutDto),
+            [ContainerLayoutDto.Key]            = typeof(ContainerLayoutDto),
+            [ContainerLayoutDto.GridKey]        = typeof(ContainerLayoutDto),
+            [DockLayoutDto.Key]                 = typeof(DockLayoutDto),
+            [GroupLayoutDto.Key]                = typeof(GroupLayoutDto),
+            [ImageLayoutDto.Key]                = typeof(ImageLayoutDto),
+            [ItemLayoutDto.Key]                 = typeof(ItemLayoutDto),
+            [ItemGridLayoutDto.Key]             = typeof(ItemGridLayoutDto),
+            [LastClearedLocationDto.Key]        = typeof(LastClearedLocationDto),
+            [LayoutReferenceDto.Key]            = typeof(LayoutReferenceDto),
+            [MapLayoutDto.Key]                  = typeof(MapLayoutDto),
+            [RecentPinsLayoutDto.Key]           = typeof(RecentPinsLayoutDto),
+            [RecentPinsLayoutDto.UnderscoreKey] = typeof(RecentPinsLayoutDto),
+            [ScrollLayoutDto.Key]               = typeof(ScrollLayoutDto),
+            [TabbedLayoutDto.Key]               = typeof(TabbedLayoutDto),
+            [TextLayoutDto.Key]                 = typeof(TextLayoutDto),
+            [ViewBoxLayoutDto.Key]              = typeof(ViewBoxLayoutDto),
         };
 
     public override LayoutElementDto Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
@@ -37,7 +41,7 @@ public sealed class LayoutElementDtoConverter : JsonConverter<LayoutElementDto>
         if (element.TryGetProperty(LayoutElementDto.TypeProperty, out JsonElement typeProp))
             tag = typeProp.GetString();
 
-        if (tag != null && KnownTypes.TryGetValue(tag, out Type? clrType))
+        if (tag != null && KnownTypes.TryGetValue(tag.Trim(), out Type? clrType))
             return (LayoutElementDto)element.Deserialize(clrType, options)!;
 
         return new CustomLayoutDto

@@ -1,6 +1,4 @@
 using EmoTracker.Core;
-using EmoTracker.Data.JSON;
-using Newtonsoft.Json.Linq;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 
@@ -15,9 +13,6 @@ namespace EmoTracker.Data.Items
         readonly ObservableCollection<ItemList> mRows = new ObservableCollection<ItemList>();
 
         public IEnumerable<ItemList> Rows => mRows;
-
-        readonly List<List<string>> mRowCodes = new List<List<string>>();
-        internal IReadOnlyList<IReadOnlyList<string>> RowCodes => mRowCodes;
 
         string mLegacyMargin;
         public string LegacyMargin
@@ -57,40 +52,23 @@ namespace EmoTracker.Data.Items
         public void Clear()
         {
             mRows.Clear();
-            mRowCodes.Clear();
         }
 
-        public void Load(JObject data, ModelTypeBase holder)
+        internal void InitializePack(string itemMargin, double itemWidth, double itemHeight, double badgeFontSize, IEnumerable<IEnumerable<ITrackableItem>> rows)
         {
-            ItemMargin = data.GetValue<string>("item_margin", "5");
-            ItemWidth = mItemHeight = data.GetValue<double>("item_size", 32.0f);
-            ItemWidth = data.GetValue<double>("item_width", ItemWidth);
-            ItemHeight = data.GetValue<double>("item_height", ItemHeight);
-            BadgeFontSize = data.GetValue<double>("badge_font_size", 12.0);
-            LoadRows(data.GetValue<JArray>("rows"), holder);
-        }
+            ItemMargin = itemMargin;
+            ItemWidth = itemWidth;
+            ItemHeight = itemHeight;
+            BadgeFontSize = badgeFontSize;
 
-        void LoadRows(JArray data, ModelTypeBase holder)
-        {
-            mRowCodes.Clear();
             mRows.Clear();
-            if (data == null) return;
-
-            var itemDb = holder?.OwnerState?.Items;
-
-            foreach (JArray rowData in data)
+            foreach (var row in rows)
             {
-                var rowCodes = new List<string>(rowData.Count);
-                var rowResolved = new ItemList();
+                var resolved = new ItemList();
+                foreach (ITrackableItem item in row)
+                    resolved.Add(item);
 
-                foreach (string code in rowData)
-                {
-                    rowCodes.Add(code);
-                    rowResolved.Add(itemDb?.FindProvidingItemForCode(code));
-                }
-
-                mRowCodes.Add(rowCodes);
-                mRows.Add(rowResolved);
+                mRows.Add(resolved);
             }
         }
     }

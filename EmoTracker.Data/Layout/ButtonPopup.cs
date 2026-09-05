@@ -1,8 +1,5 @@
 using EmoTracker.Core;
-using EmoTracker.Data.JSON;
 using EmoTracker.Data.Media;
-using EmoTracker.Data.Sessions;
-using Newtonsoft.Json.Linq;
 
 namespace EmoTracker.Data.Layout
 {
@@ -60,21 +57,14 @@ namespace EmoTracker.Data.Layout
             }
         }
 
-        protected override bool TryParseInternal(JObject data, IGamePackage package)
+        internal void InitializePack(ButtonStyle style, ImageReference image, string popupBackground, bool maskInput, string layoutKey, Layout layout)
         {
-            _style = data.GetEnumValue<ButtonStyle>("style", ButtonStyle.Settings);
-            _image = ImageReference.FromPackRelativePath(
-                this.OwnerState?.PackageInstance,
-                data.GetValue<string>("image"),
-                data.GetValue<string>("image_filter"));
-            _popupBackground = data.GetValue<string>("popup_background", "#ff212121");
-            _maskInput = data.GetValue<bool>("mask_input", false);
-            _layoutKey = data.GetValue<string>("layout");
-
-            var layouts = this.OwnerState?.Layouts;
-            var resolved = layouts?.FindLayout(_layoutKey);
-            mLayout = resolved;
-            return true;
+            _style = style;
+            _image = image;
+            _popupBackground = popupBackground;
+            _maskInput = maskInput;
+            _layoutKey = layoutKey;
+            mLayout = layout;
         }
     }
 }
