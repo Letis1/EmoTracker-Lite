@@ -8,7 +8,7 @@ namespace EmoTracker.Data.Layout.Schema;
 
 public sealed class LayoutElementDtoConverter : JsonConverter<LayoutElementDto>
 {
-    static readonly IReadOnlyDictionary<string, Type> KnownTypes =
+    internal static readonly IReadOnlyDictionary<string, Type> KnownTypes =
         new Dictionary<string, Type>(StringComparer.OrdinalIgnoreCase)
         {
             [ArrayLayoutDto.Key]                = typeof(ArrayLayoutDto),
