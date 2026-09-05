@@ -4,7 +4,7 @@ using EmoTracker.Core.Services;
 
 namespace EmoTracker.Data.Sessions
 {
-    static class LoadPhaseTiming
+    public static class LoadPhaseTiming
     {
         public static bool Enabled =>
 #if DEBUG
@@ -53,6 +53,18 @@ namespace EmoTracker.Data.Sessions
             finally { Log.Info("[LoadTiming] {0}: {1:F0}ms", phase, sw.Elapsed.TotalMilliseconds); }
         }
 
+        static long sBitmapBytes;
+        static long sBitmapCount;
+
+        public static void NoteBitmap(int width, int height)
+        {
+            long bytes = (long)width * height * 4;
+            System.Threading.Interlocked.Add(ref sBitmapBytes, bytes);
+            System.Threading.Interlocked.Increment(ref sBitmapCount);
+            if (Enabled && bytes >= 4 * 1024 * 1024)
+                Log.Info("[LoadTiming] BIG BITMAP {0}x{1} = {2:F1}MB", width, height, bytes / (1024.0 * 1024.0));
+        }
+
         public static void Mark(string label)
         {
             if (Enabled) Log.Info("[LoadTiming] MARK {0}", label);
@@ -62,10 +74,30 @@ namespace EmoTracker.Data.Sessions
         {
             if (!Enabled) return;
             using var proc = System.Diagnostics.Process.GetCurrentProcess();
-            Log.Info("[LoadTiming] MEM {0}: managed {1:F0}MB, working set {2:F0}MB",
+            var info = GC.GetGCMemoryInfo();
+            const double MB = 1024.0 * 1024.0;
+
+            // Working set minus what the GC has committed is the native side.
+            // GetTotalMemory reports live objects only, so it understates the
+            // managed cost by whatever the heap holds but has not released.
+            double committed = info.TotalCommittedBytes / MB;
+            double ws = proc.WorkingSet64 / MB;
+            Log.Info(
+                "[LoadTiming] MEM {0}: live {1:F0}MB, committed {2:F0}MB, frag {3:F0}MB, "
+                + "heap {4:F0}MB | private {5:F0}MB, working set {6:F0}MB | native ~{7:F0}MB",
                 label,
-                GC.GetTotalMemory(false) / (1024.0 * 1024.0),
-                proc.WorkingSet64 / (1024.0 * 1024.0));
+                GC.GetTotalMemory(false) / MB,
+                committed,
+                info.FragmentedBytes / MB,
+                info.HeapSizeBytes / MB,
+                proc.PrivateMemorySize64 / MB,
+                ws,
+                ws - committed);
+
+            Log.Info("[LoadTiming] MEM {0}: avalonia bitmaps {1} totalling {2:F0}MB of pixels",
+                label,
+                System.Threading.Interlocked.Read(ref sBitmapCount),
+                System.Threading.Interlocked.Read(ref sBitmapBytes) / MB);
         }
 
         public static void Fanout(string phase, Delegate handlers, object sender, EventArgs args)

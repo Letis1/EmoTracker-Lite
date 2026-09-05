@@ -204,6 +204,7 @@ namespace EmoTracker.UI.Media.Utility
 
             try
             {
+                EmoTracker.Data.Sessions.LoadPhaseTiming.NoteBitmap(source.Width, source.Height);
                 return new Avalonia.Media.Imaging.Bitmap(
                     Avalonia.Platform.PixelFormat.Bgra8888,
                     Avalonia.Platform.AlphaFormat.Premul,
