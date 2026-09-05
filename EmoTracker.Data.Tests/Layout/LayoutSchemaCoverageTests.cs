@@ -13,15 +13,13 @@ using Xunit.Abstractions;
 
 namespace EmoTracker.Data.Tests.Layout;
 
-// Upstream adds a pack-facing property, pack authors adopt it, and this fork's DTOs
-// would drop it silently. Real packs are the signal: a key several of them agree on
-// is a feature, a key one of them uses is a typo.
+// A key several packs agree on is a feature the DTOs should model; a key one pack
+// uses is a typo.
 public class LayoutSchemaCoverageTests
 {
     const int PacksBeforeAKeyCountsAsReal = 2;
 
-    // Keys the engine has never read. Each is a pack-author mistake, kept here so a
-    // genuinely new key stands out instead of drowning in the same known noise.
+    // Keys the engine has never read, listed so a genuinely new one stands out.
     static readonly IReadOnlyDictionary<string, string> IgnoredKeys =
         new Dictionary<string, string>
         {

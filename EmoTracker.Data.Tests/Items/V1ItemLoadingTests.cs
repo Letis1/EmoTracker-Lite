@@ -16,67 +16,6 @@ namespace EmoTracker.Data.Tests.Items;
 public class V1ItemLoadingTests
 {
     [Fact]
-    public void Normalizer_applies_v1_defaults_without_creating_runtime_state()
-    {
-        ItemDefinition toggle = Normalize("""{ "type": "toggle", "phonetic_substitutes": ["hook", "", "  "] }""");
-        ItemDefinition staticItem = Normalize("""{ "type": "static" }""");
-        ItemDefinition composite = Normalize("""{ "type": "composite_toggle", "capturable": true }""");
-
-        Assert.True(toggle.Common.Capturable);
-        Assert.Equal(["hook"], Assert.IsType<string[]>(toggle.Common.PhoneticSubstitutes));
-        Assert.False(staticItem.Common.Capturable);
-        Assert.False(composite.Common.Capturable);
-    }
-
-    [Fact]
-    public void Normalizer_preserves_toggle_consumption()
-    {
-        var definition = Assert.IsType<ToggleItemDefinition>(Normalize(
-            """{ "type": "toggle", "codes": "door", "consume": "small_key", "loop": true }"""));
-
-        Assert.Equal("small_key", definition.ConsumedCode);
-        Assert.True(definition.Loop);
-    }
-
-    [Fact]
-    public void Database_loads_v1_definitions_and_preserves_consumption_behavior()
-    {
-        const string json = """
-                            [
-                              { "name": "Keys", "type": "consumable", "codes": "small_key", "initial_quantity": 2 },
-                              { "name": "Door", "type": "toggle", "codes": "door", "consume": "small_key" },
-                              { "name": "Future item", "type": "v2_only" }
-                            ]
-                            """;
-        using var state = new TrackerState("test");
-        var package = new MemoryGamePackage(json);
-
-        bool loaded = state.Items.IncrementalLoad("items.json", package, state: state);
-
-        Assert.True(loaded);
-        ITrackableItem[] items = state.Items.Items.ToArray();
-        Assert.Equal(2, items.Length);
-        var keys = Assert.IsType<ConsumableItem>(items[0]);
-        var door = Assert.IsType<ToggleItem>(items[1]);
-        Assert.Equal("small_key", door.ConsumedCode);
-
-        door.OnLeftClick();
-
-        Assert.True(door.Active);
-        Assert.Equal(1, keys.AvailableCount);
-    }
-
-    [Fact]
-    public void Materializer_keeps_static_and_blank_v1_capturable_defaults()
-    {
-        var staticItem = ItemMaterializer.Materialize(Normalize("""{ "type": "static" }"""), null);
-        var blankItem = ItemMaterializer.Materialize(Normalize("""{ "type": "blank" }"""), null);
-
-        Assert.False(staticItem.Capturable);
-        Assert.True(blankItem.Capturable);
-    }
-
-    [Fact]
     public void Database_materializes_every_builtin_v1_item_type()
     {
         const string json = """

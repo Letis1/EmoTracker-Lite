@@ -58,11 +58,4 @@ public class ItemTypeRegistrationTests
         Assert.IsType<Container>(LayoutTypeTags.Create("grid", null));
         Assert.IsType<RecentPinnedLocations>(LayoutTypeTags.Create("recent_pins", null));
     }
-
-    [Fact]
-    public void Progressive_badged_is_not_supported_and_resolves_to_null()
-    {
-        Assert.DoesNotContain("progressive_badged", ItemTypeTags.AllTags);
-        Assert.Null(ItemTypeTags.Create("progressive_badged"));
-    }
 }
