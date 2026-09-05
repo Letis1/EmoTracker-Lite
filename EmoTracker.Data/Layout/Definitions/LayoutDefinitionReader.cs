@@ -187,8 +187,8 @@ internal static class LayoutDefinitionReader
             ? PanelStyle.Wrap
             : PanelStyle.Stack;
 
-    // An unrecognised value falls to the enum's zero member rather than the absent default,
-    // matching Enum.TryParse leaving the out parameter at default on failure.
+    // Packs rely on an unrecognised value landing on the enum's zero member, not on the
+    // default used when the property is absent.
     static T ParseEnum<T>(string? raw, T whenAbsent) where T : struct
         => raw == null ? whenAbsent : Enum.TryParse(raw, true, out T parsed) ? parsed : default;
 }

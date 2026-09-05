@@ -30,7 +30,6 @@ namespace EmoTracker.Data.Locations
         AccessibilityRuleSet mAccessibility = new AccessibilityRuleSet();
 
         Location mParent;
-        Group mGroup;
 
         AccessibilityLevel mCachedAccessibility = AccessibilityLevel.None;
         AccessibilityLevel mCachedBaseAccessibility = AccessibilityLevel.None;
@@ -163,20 +162,6 @@ namespace EmoTracker.Data.Locations
                 VisualParent = value;
                 NotifyPropertyChanged();
             }
-        }
-
-        public Group Group
-        {
-            get
-            {
-                if (mGroup != null) return mGroup;
-
-                var parent = Parent;
-                if (parent != null) return parent.Group;
-
-                return null;
-            }
-            set { mGroup = value; NotifyPropertyChanged(); }
         }
 
         public IEnumerable<Location> Children
@@ -392,8 +377,6 @@ namespace EmoTracker.Data.Locations
                 if (numAccessibleItems > 0)
                 {
                     HasAvailableItems = true;
-                    if (Group != null)
-                        Group.HasAvailableItems = true;
 
                     if (numAccessibleSectionsWithItems < numSectionsWithItems || (numInspectableItems > 0 && numInspectableItems < numAccessibleItems))
                         mCachedAccessibility = AccessibilityLevel.Partial;

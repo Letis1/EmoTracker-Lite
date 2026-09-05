@@ -7,8 +7,7 @@ namespace EmoTracker.Data.Items.Schema;
 
 public static class LenientJson
 {
-    // Some published packs carry raw control characters inside string literals, which
-    // Newtonsoft accepted. Escaping every document up front would cost a copy per file.
+    // Some published packs carry raw control characters inside their string literals.
     public static T Parse<T>(string json, Func<string, T> parse)
     {
         try
