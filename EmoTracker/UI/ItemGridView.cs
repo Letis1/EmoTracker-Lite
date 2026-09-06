@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
@@ -183,7 +183,9 @@ namespace EmoTracker.UI
                     foreach (Cell c in r.Cells)
                     {
                         if (c.Item.Icon?.ResolvedImage is IImage img)
-                            context.DrawImage(img, new Rect(off + c.RelX, c.Top, c.W, c.H));
+                        {
+                            context.DrawImage(img, FitUniform(img, new Rect(off + c.RelX, c.Top, c.W, c.H)));
+                        }
                     }
                 }
             }
@@ -195,7 +197,10 @@ namespace EmoTracker.UI
                 {
                     string badge = c.Item.BadgeText;
                     if (!string.IsNullOrEmpty(badge))
-                        DrawBadge(context, new Rect(off + c.RelX, c.Top, c.W, c.H), badge, badgeFont);
+                    {
+                        DrawBadge(context, new Rect(off + c.RelX, c.Top, c.W, c.H), badge, badgeFont,
+                            c.Item.BadgeTextColor);
+                    }
                 }
             }
         }
@@ -203,26 +208,50 @@ namespace EmoTracker.UI
         static readonly Typeface sBadgeTypeface =
             new Typeface("Arial", FontStyle.Normal, FontWeight.Bold);
         static readonly IBrush sBadgeBackground =
-            new ImmutableSolidColorBrush(Color.FromArgb(200, 0, 0, 0));
-        static readonly Dictionary<(string, double), FormattedText> sBadgeTextCache =
-            new Dictionary<(string, double), FormattedText>();
+            new ImmutableSolidColorBrush(Colors.Black);
+        static readonly Dictionary<(string, double, string), FormattedText> sBadgeTextCache =
+            new Dictionary<(string, double, string), FormattedText>();
+        static readonly Dictionary<string, IBrush> sBadgeBrushCache =
+            new Dictionary<string, IBrush>();
 
-        static FormattedText BadgeText(string text, double fontSize)
+        static IBrush BadgeBrush(string color)
         {
-            var key = (text, fontSize);
+            if (string.IsNullOrWhiteSpace(color)) { return Brushes.White; }
+            if (sBadgeBrushCache.TryGetValue(color, out IBrush cached)) { return cached; }
+            IBrush brush;
+            try { brush = new ImmutableSolidColorBrush(Color.Parse(color)); }
+            catch { brush = Brushes.White; }
+            if (sBadgeBrushCache.Count < 128)
+            {
+                sBadgeBrushCache[color] = brush;
+            }
+            return brush;
+        }
+
+        static FormattedText BadgeText(string text, double fontSize, string color)
+        {
+            var key = (text, fontSize, color);
             if (sBadgeTextCache.TryGetValue(key, out FormattedText cached))
                 return cached;
             var ft = new FormattedText(
                 text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-                sBadgeTypeface, fontSize, Brushes.White);
+                sBadgeTypeface, fontSize, BadgeBrush(color));
             if (sBadgeTextCache.Count < 512)
                 sBadgeTextCache[key] = ft;
             return ft;
         }
 
-        static void DrawBadge(DrawingContext context, Rect iconRect, string text, double fontSize)
+        static Rect FitUniform(IImage image, Rect box)
         {
-            FormattedText ft = BadgeText(text, fontSize);
+            Size src = image.Size;
+            if (src.Width <= 0 || src.Height <= 0) return box;
+            double scale = Math.Min(box.Width / src.Width, box.Height / src.Height);
+            return new Rect(box.X, box.Y, src.Width * scale, src.Height * scale);
+        }
+
+        static void DrawBadge(DrawingContext context, Rect iconRect, string text, double fontSize, string color)
+        {
+            FormattedText ft = BadgeText(text, fontSize, color);
             double pad = 2, w = ft.Width + pad * 2, h = ft.Height + pad;
             var origin = new Point(iconRect.Right - w, iconRect.Bottom - h);
             context.FillRectangle(sBadgeBackground, new Rect(origin, new Size(w, h)));

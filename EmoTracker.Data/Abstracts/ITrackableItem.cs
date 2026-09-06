@@ -15,6 +15,8 @@ namespace EmoTracker.Data
 
         string BadgeText { get; }
 
+        string BadgeTextColor { get; }
+
         bool Capturable { get; }
 
         bool IgnoreUserInput { get; }
