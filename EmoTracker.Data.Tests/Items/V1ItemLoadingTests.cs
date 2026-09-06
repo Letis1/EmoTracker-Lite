@@ -3,7 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text;
+using System.Text.RegularExpressions;
 using EmoTracker.Data.Items;
 using EmoTracker.Data.Items.Definitions;
 using EmoTracker.Data.Items.Schema.V1;
@@ -13,8 +13,38 @@ using Xunit;
 
 namespace EmoTracker.Data.Tests.Items;
 
-public class V1ItemLoadingTests
+public class V1ItemLoadingTests : IDisposable
 {
+    readonly string _root = Path.Combine(Path.GetTempPath(), $"emotracker-v1items-{Guid.NewGuid():N}");
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_root)) { Directory.Delete(_root, true); }
+    }
+
+    static readonly byte[] OnePixelPng = Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+
+    GamePack LoadPackWithItems(string itemsJson)
+    {
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(
+            Path.Combine(_root, "manifest.json"),
+            """{"package_uid":"test","package_version":"1.0","name":"Test"}""");
+        File.WriteAllText(Path.Combine(_root, "items.json"), itemsJson);
+
+        // An item whose image cannot be resolved contributes no stage, so every image the
+        // json names has to be present for the materialized shapes to be the real ones.
+        foreach (Match match in Regex.Matches(itemsJson, "\"(?:img|image)\": *\"([^\"]+)\""))
+        {
+            File.WriteAllBytes(Path.Combine(_root, match.Groups[1].Value), OnePixelPng);
+        }
+
+        GamePack? pack = GamePack.TryLoad(new PackDirectory(_root));
+        Assert.NotNull(pack);
+        return pack;
+    }
+
     [Fact]
     public void Database_materializes_every_builtin_v1_item_type()
     {
@@ -40,7 +70,7 @@ public class V1ItemLoadingTests
                               { "name": "Blank", "type": "blank" }
                             ]
                             """;
-        var package = new MemoryGamePackage(json);
+        GamePack package = LoadPackWithItems(json);
         var state = new TrackerState("test");
         using PackageInstance packageInstance = PackageInstance.Adopt(state, package, null);
 
@@ -75,46 +105,5 @@ public class V1ItemLoadingTests
     {
         ItemDto dto = Assert.IsAssignableFrom<ItemDto>(V1ItemSchema.ParseItem(json));
         return Assert.IsAssignableFrom<ItemDefinition>(V1ItemDefinitionReader.Normalize(dto));
-    }
-
-    sealed class MemoryGamePackage(string itemsJson) : IGamePackage
-    {
-        public string DisplayName => "Test";
-        public string UniqueID => "test";
-        public string Game => "Test";
-        public string GameVariant => "Test";
-        public GamePlatform Platform => default;
-        public string Author => "Test";
-        public Version Version => new(1, 0);
-        public Version LayoutEngineVersion => new(1, 0);
-        public bool FlaggedAsUnsafe => false;
-        public IReadOnlyList<string> AutoTrackerProviders => [];
-        public DirectoryPackageSource Source => throw new NotSupportedException();
-        public IEnumerable<IGamePackageVariant> AvailableVariants => [];
-        public string OverridePath => "";
-
-        public IGamePackageVariant? FindVariant(string uid) => null;
-
-        public Stream Open(
-            string path,
-            IGamePackageVariant? variant = null,
-            bool ignoreVariants = false,
-            bool ignoreOverrides = false)
-        {
-            return new MemoryStream(Encoding.UTF8.GetBytes(itemsJson));
-        }
-
-        public bool Exists(
-            string path,
-            IGamePackageVariant? variant = null,
-            bool ignoreVariants = false,
-            bool ignoreOverrides = false) => true;
-
-        public Stream OpenPrefix(string path, IGamePackageVariant? variant, int maxBytes)
-            => Stream.Null;
-
-        public void ExportUserOverride(string filename) => throw new NotSupportedException();
-
-        public void ResetUserOverrides() => throw new NotSupportedException();
     }
 }

@@ -3,6 +3,7 @@ using EmoTracker.Data.Layout.Definitions;
 using EmoTracker.Data.Layout.Schema;
 using System;
 using System.IO;
+using EmoTracker.Data.Packages;
 
 #pragma warning disable CS0618
 
@@ -24,7 +25,7 @@ namespace EmoTracker.Data.Layout
             base.Dispose();
         }
 
-        public bool Load(Stream stream, IGamePackage package)
+        public bool Load(Stream stream, GamePack package)
         {
             try
             {
@@ -45,7 +46,7 @@ namespace EmoTracker.Data.Layout
             return false;
         }
 
-        internal bool Load(LayoutElementDefinition definition, IGamePackage package)
+        internal bool Load(LayoutElementDefinition definition, GamePack package)
         {
             if (definition == null)
                 return false;

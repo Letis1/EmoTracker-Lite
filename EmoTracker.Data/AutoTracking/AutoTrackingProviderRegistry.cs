@@ -28,7 +28,7 @@ namespace EmoTracker.Data.AutoTracking
             return Providers.FirstOrDefault(p => string.Equals(p.UID, uid, StringComparison.OrdinalIgnoreCase));
         }
 
-        public IReadOnlyList<IAutoTrackingProvider> GetProvidersForPack(IGamePackage pack)
+        public IReadOnlyList<IAutoTrackingProvider> GetProvidersForPack(GamePack pack)
         {
             if (pack == null)
                 return Array.Empty<IAutoTrackingProvider>();

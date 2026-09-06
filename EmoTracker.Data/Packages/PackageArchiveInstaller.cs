@@ -39,17 +39,17 @@ internal static class PackageArchiveInstaller
             Directory.CreateDirectory(stagingPath);
             ExtractSafely(archivePath, stagingPath);
 
-            var package = new GamePackage(new DirectoryPackageSource(stagingPath));
-            if (!package.IsValid)
+            GamePack? package = GamePack.TryLoad(new PackDirectory(stagingPath));
+            if (package == null)
             {
                 throw new InvalidDataException(
                     "The downloaded archive does not contain a valid package manifest at its root."
                 );
             }
-            if (!string.Equals(package.UniqueID, expectedUid, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(package.UniqueId, expectedUid, StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidDataException(
-                    $"The downloaded package UID '{package.UniqueID}' does not match '{expectedUid}'."
+                    $"The downloaded package UID '{package.UniqueId}' does not match '{expectedUid}'."
                 );
             }
 

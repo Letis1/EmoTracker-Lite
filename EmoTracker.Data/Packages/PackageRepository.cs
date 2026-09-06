@@ -85,7 +85,7 @@ namespace EmoTracker.Data.Packages
         string mDocumentationURL;
         Version mVersion;
         Version mRequiredAppVersion;
-        GamePackage mExistingPackage;
+        GamePack mExistingPackage;
         PackageStatus mStatus = PackageStatus.Available;
         PackageFlags mFlags = PackageFlags.None;
         WebClient mWebClient;
@@ -112,14 +112,14 @@ namespace EmoTracker.Data.Packages
             mWebClient.DownloadProgressChanged += MWebClient_DownloadProgressChanged;
         }
 
-        internal static PackageRepositoryEntry FromInstalledPackage(GamePackage package)
+        internal static PackageRepositoryEntry FromInstalledPackage(GamePack package)
         {
             var entry = new PackageRepositoryEntry(null, false)
             {
                 Name = package.DisplayName,
                 Game = package.Game,
                 Author = package.Author,
-                UID = package.UniqueID,
+                UID = package.UniqueId,
                 Version = package.Version,
                 Flags = package.FlaggedAsUnsafe ? PackageFlags.Unsafe : PackageFlags.None
             };
@@ -218,7 +218,7 @@ namespace EmoTracker.Data.Packages
             set { SetProperty(ref mDownloadProgress, value); }
         }
 
-        public GamePackage ExistingPackage
+        public GamePack ExistingPackage
         {
             get { return mExistingPackage; }
             set
@@ -283,10 +283,10 @@ namespace EmoTracker.Data.Packages
 
         public UninstallResult Uninstall()
         {
-            if (ExistingPackage?.Source == null || !Directory.Exists(ExistingPackage.Source.PackPath))
+            if (ExistingPackage == null || !Directory.Exists(ExistingPackage.RootPath))
                 return UninstallResult.FailedUninstall;
 
-            string fileName = ExistingPackage.Source.PackPath;
+            string fileName = ExistingPackage.RootPath;
             DirectoryInfo overideFolder = new DirectoryInfo(ExistingPackage.OverridePath);
 
             try
@@ -362,7 +362,7 @@ namespace EmoTracker.Data.Packages
                             path,
                             UID,
                             PackageManager.PackInstallPath,
-                            ExistingPackage?.Source?.PackPath);
+                            ExistingPackage?.RootPath);
 
                         PackageManager.Instance.Rescan();
                         mOwner?.Reload();
@@ -379,7 +379,7 @@ namespace EmoTracker.Data.Packages
                         }
                         else if (bExistingIsActive && ExistingPackage != null && primary != null)
                         {
-                            IGamePackageVariant variant = ExistingPackage.FindVariant(ApplicationSettings.Instance.LastActivePackageVariant) ?? ExistingPackage.AvailableVariants.FirstOrDefault();
+                            PackVariant variant = ExistingPackage.FindVariant(ApplicationSettings.Instance.LastActivePackageVariant) ?? ExistingPackage.AvailableVariants.FirstOrDefault();
                             primary.ActivatePackage(ExistingPackage, variant);
                         }
 

@@ -3,6 +3,7 @@ using EmoTracker.Data.Layout.Definitions;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using EmoTracker.Data.Packages;
 
 namespace EmoTracker.Data.Layout
 {
@@ -43,7 +44,7 @@ namespace EmoTracker.Data.Layout
             mKeyToLayout.Clear();
         }
 
-        public bool IncrementalLoad(string path, IGamePackage package)
+        public bool IncrementalLoad(string path, GamePack package)
         {
             this.State?.Scripts.Output("Loading Layouts: {0}", path);
             using (new LoggingBlock(this.State?.Scripts))
@@ -52,7 +53,7 @@ namespace EmoTracker.Data.Layout
             }
         }
 
-        public bool LegacyLoad(IGamePackage package)
+        public bool LegacyLoad(GamePack package)
         {
             if (package == null) { return false; }
 
@@ -63,7 +64,7 @@ namespace EmoTracker.Data.Layout
             }
         }
 
-        bool LoadLayouts(string path, IGamePackage package, string rootProperty = null)
+        bool LoadLayouts(string path, GamePack package, string rootProperty = null)
         {
             try
             {

@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using EmoTracker.Data.Packages;
 
 namespace EmoTracker.Data
 {
@@ -140,7 +141,7 @@ namespace EmoTracker.Data
                 visual.AlwaysAllowChestManipulation = settings.AlwaysAllowChestManipulation.Value;
         }
 
-        public bool LegacyLoad(IGamePackage package, Sessions.TrackerState state)
+        public bool LegacyLoad(GamePack package, Sessions.TrackerState state)
         {
             if (mAllLocations.Count > 0)
                 return true;
@@ -148,7 +149,7 @@ namespace EmoTracker.Data
             return IncrementalLoad("locations.json", package, true, state);
         }
 
-        internal bool IncrementalLoad(string path, IGamePackage package, bool bLegacy = false, Sessions.TrackerState state = null)
+        internal bool IncrementalLoad(string path, GamePack package, bool bLegacy = false, Sessions.TrackerState state = null)
         {
             if (bLegacy)
                 this.State?.Scripts.OutputWarning("Loading legacy locations");

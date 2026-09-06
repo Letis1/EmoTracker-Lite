@@ -2,6 +2,7 @@ using EmoTracker.Core;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using EmoTracker.Data.Packages;
 
 namespace EmoTracker.Data.Sessions
 {
@@ -9,9 +10,9 @@ namespace EmoTracker.Data.Sessions
     {
         bool mPublished;
 
-        public IGamePackage GamePackage { get; }
+        public GamePack GamePackage { get; }
 
-        public IGamePackageVariant ActiveVariant { get; }
+        public PackVariant ActiveVariant { get; }
 
         public TrackerState State { get; private set; }
 
@@ -25,15 +26,15 @@ namespace EmoTracker.Data.Sessions
 
         public object SourceImageCacheLock { get; } = new object();
 
-        public PackageInstance(IGamePackage gamePackage, IGamePackageVariant activeVariant)
+        public PackageInstance(GamePack gamePackage, PackVariant activeVariant)
             : this(gamePackage, activeVariant, new TrackerState("__loading__"), published: false)
         {
         }
 
-        public static PackageInstance Adopt(TrackerState state, IGamePackage gamePackage, IGamePackageVariant activeVariant)
+        public static PackageInstance Adopt(TrackerState state, GamePack gamePackage, PackVariant activeVariant)
             => new PackageInstance(gamePackage, activeVariant, state, published: true);
 
-        PackageInstance(IGamePackage gamePackage, IGamePackageVariant activeVariant, TrackerState state, bool published)
+        PackageInstance(GamePack gamePackage, PackVariant activeVariant, TrackerState state, bool published)
         {
             if (state == null) throw new ArgumentNullException(nameof(state));
             GamePackage = gamePackage;

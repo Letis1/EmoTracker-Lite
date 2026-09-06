@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
+using EmoTracker.Data.Packages;
 
 namespace EmoTracker.Data
 {
@@ -30,7 +31,7 @@ namespace EmoTracker.Data
             mMaps.Clear();
         }
 
-        public bool LegacyLoad(IGamePackage package, Sessions.TrackerState state)
+        public bool LegacyLoad(GamePack package, Sessions.TrackerState state)
         {
             if (mMaps.Count > 0)
                 return true;
@@ -42,7 +43,7 @@ namespace EmoTracker.Data
             }
         }
 
-        internal bool IncrementalLoad(string path, IGamePackage package, Sessions.TrackerState state = null)
+        internal bool IncrementalLoad(string path, GamePack package, Sessions.TrackerState state = null)
         {
             this.State?.Scripts.Output("Loading Maps: {0}", path);
             using (new LoggingBlock(state?.Scripts))

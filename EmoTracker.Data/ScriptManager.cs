@@ -11,6 +11,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using EmoTracker.Data.Packages;
 
 #pragma warning disable CS0618
 
@@ -378,7 +379,7 @@ function __et_wrap_model_ref(modelRef, defIdString)
 end
  ";
 
-        IGamePackage mPackage;
+        GamePack mPackage;
         Lua mLua;
 
         public sealed class CallStats
@@ -517,7 +518,7 @@ end
         }
 
         [NLua.LuaHide]
-        private object[] LoadScript(IGamePackage package, string path)
+        private object[] LoadScript(GamePack package, string path)
         {
             Output(string.Format("Loading Script: {0}", path));
             using (LoggingBlock block = new LoggingBlock(this))
@@ -639,7 +640,7 @@ end
         }
 
         [NLua.LuaHide]
-        public void Load(IGamePackage package)
+        public void Load(GamePack package)
         {
             mPackage = package;
             if (mPackage != null)
@@ -730,8 +731,8 @@ end
                         try
                         {
                             return this.OwnerState
-                                ?.PackageInstance?.GamePackage?.Source?.PackPath
-                                ?? mPackage?.Source?.PackPath;
+                                ?.PackageInstance?.GamePackage?.RootPath
+                                ?? mPackage?.RootPath;
                         }
                         catch { return null; }
                     };

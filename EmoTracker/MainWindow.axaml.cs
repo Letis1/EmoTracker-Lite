@@ -9,6 +9,7 @@ using EmoTracker.Services.Updates;
 using System;
 using System.ComponentModel;
 using System.Linq;
+using EmoTracker.Data.Packages;
 
 namespace EmoTracker
 {
@@ -189,7 +190,7 @@ namespace EmoTracker
             }
         }
 
-        private static object FormatPackageHeader(IGamePackage package)
+        private static object FormatPackageHeader(GamePack package)
         {
             var panel = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, MaxWidth = 350 };
             panel.Children.Add(new Avalonia.Controls.TextBlock
@@ -236,7 +237,7 @@ namespace EmoTracker
             return panel;
         }
 
-        private static object FormatVariantHeader(IGamePackageVariant variant)
+        private static object FormatVariantHeader(PackVariant variant)
         {
             var panel = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal };
             panel.Children.Add(new Avalonia.Controls.TextBlock { Text = variant.DisplayName, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });

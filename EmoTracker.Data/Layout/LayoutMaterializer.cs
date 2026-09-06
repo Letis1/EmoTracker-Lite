@@ -6,12 +6,13 @@ using EmoTracker.Data.Layout.Definitions;
 using EmoTracker.Data.Locations;
 using EmoTracker.Data.Media;
 using EmoTracker.Data.Sessions;
+using EmoTracker.Data.Packages;
 
 namespace EmoTracker.Data.Layout;
 
 internal static class LayoutMaterializer
 {
-    public static LayoutItem? Materialize(LayoutElementDefinition definition, IGamePackage? package, TrackerState? state)
+    public static LayoutItem? Materialize(LayoutElementDefinition definition, GamePack? package, TrackerState? state)
     {
         switch (definition)
         {
@@ -180,7 +181,7 @@ internal static class LayoutMaterializer
     }
 
     static List<LayoutItem> MaterializeAll(
-        IEnumerable<LayoutElementDefinition> definitions, IGamePackage? package, TrackerState? state)
+        IEnumerable<LayoutElementDefinition> definitions, GamePack? package, TrackerState? state)
     {
         var result = new List<LayoutItem>();
         foreach (LayoutElementDefinition definition in definitions)
@@ -193,7 +194,7 @@ internal static class LayoutMaterializer
     }
 
     static List<TabPanel.Tab> MaterializeTabs(
-        IEnumerable<TabDefinition> definitions, IGamePackage? package, TrackerState? state)
+        IEnumerable<TabDefinition> definitions, GamePack? package, TrackerState? state)
     {
         var result = new List<TabPanel.Tab>();
         foreach (TabDefinition definition in definitions)
@@ -228,7 +229,7 @@ internal static class LayoutMaterializer
         return result;
     }
 
-    static bool UsesLegacyGridMargin(IGamePackage? package)
+    static bool UsesLegacyGridMargin(GamePack? package)
         => package == null || package.LayoutEngineVersion == null || package.LayoutEngineVersion < ItemGrid.MarginFixVersion;
 
     static LayoutCommonDefinition ApplySwapLeftRight(LayoutCommonDefinition common, TrackerState? state)

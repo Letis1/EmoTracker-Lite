@@ -1,4 +1,4 @@
-#nullable enable annotations
+﻿#nullable enable annotations
 using Avalonia.Controls;
 using Avalonia.Data.Converters;
 using Avalonia.Interactivity;
@@ -81,7 +81,7 @@ namespace EmoTracker.UI
 
             if (ApplicationModel.Instance.ActiveGamePackage != null)
             {
-                foreach (string file in ApplicationModel.Instance.ActiveGamePackage.Source.Files)
+                foreach (string file in ApplicationModel.Instance.ActiveGamePackage.ContentFiles)
                 {
                     mFileRecords.Add(new FileRecord(file));
                 }
@@ -109,7 +109,7 @@ namespace EmoTracker.UI
                 await Task.Run(() =>
                 {
                     img = IconUtility.GetImage(
-                        package.Open(file, ignoreVariants: true, ignoreOverrides: true));
+                        package.OpenContent(file));
                     isImagePreview = img != null;
 
                     if (img == null)

@@ -1,4 +1,4 @@
-#nullable enable annotations
+﻿#nullable enable annotations
 using EmoTracker.Core;
 using EmoTracker.Data;
 using System;
@@ -9,6 +9,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using SkiaSharp;
 using System.Collections.Generic;
+using EmoTracker.Data.Packages;
 
 #pragma warning disable CS0618
 
@@ -324,7 +325,7 @@ namespace EmoTracker.UI.Media.Utility
             return result;
         }
 
-        internal static SKBitmap ApplyFilterSpecToSKBitmap(IGamePackage package, IGamePackageVariant variant, SKBitmap bmp, string filterSpec)
+        internal static SKBitmap ApplyFilterSpecToSKBitmap(GamePack package, PackVariant variant, SKBitmap bmp, string filterSpec)
         {
             if (bmp == null)
                 return null;
@@ -484,7 +485,7 @@ namespace EmoTracker.UI.Media.Utility
             return result;
         }
 
-        public static IImage ApplyOverlayImage(IGamePackage package, IGamePackageVariant variant, IImage image, params string[] args)
+        public static IImage ApplyOverlayImage(GamePack package, PackVariant variant, IImage image, params string[] args)
         {
             if (package == null)
                 return image;
@@ -536,7 +537,7 @@ namespace EmoTracker.UI.Media.Utility
             return avResult;
         }
 
-        public static IImage AdjustSaturation(IGamePackage package, IImage image, params string[] args)
+        public static IImage AdjustSaturation(GamePack package, IImage image, params string[] args)
         {
             if (image == null) return null;
             if (args.Length >= 1)
@@ -553,7 +554,7 @@ namespace EmoTracker.UI.Media.Utility
             return image;
         }
 
-        public static IImage AdjustBrightness(IGamePackage package, IImage image, params string[] args)
+        public static IImage AdjustBrightness(GamePack package, IImage image, params string[] args)
         {
             if (image == null) return null;
             if (args.Length >= 1)
@@ -585,7 +586,7 @@ namespace EmoTracker.UI.Media.Utility
             return avResult;
         }
 
-        public static IImage ApplyFilterSpecToImage(IGamePackage package, IGamePackageVariant variant, IImage image, string filterSpec)
+        public static IImage ApplyFilterSpecToImage(GamePack package, PackVariant variant, IImage image, string filterSpec)
         {
             if (image == null)
                 return null;

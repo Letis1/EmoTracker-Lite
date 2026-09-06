@@ -6,6 +6,7 @@ using Avalonia.Media;
 using EmoTracker.Data;
 using EmoTracker.Data.Sessions;
 using System.Linq;
+using EmoTracker.Data.Packages;
 
 namespace EmoTracker.Extensions.VariantSwitcher
 {
@@ -61,7 +62,7 @@ namespace EmoTracker.Extensions.VariantSwitcher
             }
         }
 
-        private static object BuildVariantHeader(IGamePackageVariant variant, bool isActive)
+        private static object BuildVariantHeader(PackVariant variant, bool isActive)
         {
             var panel = new Grid();
             panel.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));

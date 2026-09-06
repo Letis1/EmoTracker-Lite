@@ -1,7 +1,8 @@
-using EmoTracker.Core;
+﻿using EmoTracker.Core;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using EmoTracker.Data.Packages;
 
 namespace EmoTracker.Data.Media
 {
@@ -150,7 +151,7 @@ namespace EmoTracker.Data.Media
             }
         }
 
-        static void PopulateDimensions(ImageReference result, IGamePackage package, IGamePackageVariant variant, string rawPath)
+        static void PopulateDimensions(ImageReference result, GamePack package, PackVariant variant, string rawPath)
         {
             try
             {
@@ -161,7 +162,7 @@ namespace EmoTracker.Data.Media
                 // ReadImageDimensions gives up past 64 KB, and a zip entry has
                 // to be decompressed to be read, so cap it there rather than
                 // inflating whole images to read a header.
-                using (Stream s = package.OpenPrefix(filePath, variant, HeaderScanLimit))
+                using (Stream s = package.Open(filePath, variant))
                 {
                     if (s != null)
                     {

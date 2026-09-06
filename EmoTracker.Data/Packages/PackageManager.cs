@@ -87,7 +87,7 @@ namespace EmoTracker.Data.Packages
                 }
             }
 
-            ObservableCollection<IGamePackage> mInstalledPackages = new ObservableCollection<IGamePackage>();
+            ObservableCollection<GamePack> mInstalledPackages = new ObservableCollection<GamePack>();
             ObservableCollection<PackageRepositoryEntry> mAvailablePackages = new ObservableCollection<PackageRepositoryEntry>();
 
             ObservableCollection<MemoryRange> mMemoryRangeWhitelist = new ObservableCollection<MemoryRange>();
@@ -150,7 +150,7 @@ namespace EmoTracker.Data.Packages
                 set { SetProperty(ref mSeriesPriority, value); }
             }
 
-            public ObservableCollection<IGamePackage> InstalledPackages
+            public ObservableCollection<GamePack> InstalledPackages
             {
                 get { return mInstalledPackages; }
                 private set { SetProperty(ref mInstalledPackages, value); }
@@ -342,9 +342,9 @@ namespace EmoTracker.Data.Packages
 
         public static string PackInstallPath = Path.Combine(UserDirectory.Path, "packs");
 
-        ObservableCollection<GamePackage> mInstalledPackages = new ObservableCollection<GamePackage>();
+        ObservableCollection<GamePack> mInstalledPackages = new ObservableCollection<GamePack>();
 
-        public IEnumerable<IGamePackage> InstalledPackages
+        public IEnumerable<GamePack> InstalledPackages
         {
             get { return mInstalledPackages; }
         }
@@ -594,21 +594,21 @@ namespace EmoTracker.Data.Packages
             ReplaceInstalledPackages(DiscoverInstalledPackages());
         }
 
-        List<GamePackage> DiscoverInstalledPackages()
+        List<GamePack> DiscoverInstalledPackages()
         {
-            var packages = new List<GamePackage>();
+            var packages = new List<GamePack>();
 
             foreach (string folder in Directory.GetDirectories(PackInstallPath))
             {
-                var package = new GamePackage(new DirectoryPackageSource(folder));
-                if (package.IsValid)
+                var package = GamePack.TryLoad(new PackDirectory(folder));
+                if (package != null)
                     packages.Add(package);
             }
 
             return packages;
         }
 
-        void ReplaceInstalledPackages(IEnumerable<GamePackage> packages)
+        void ReplaceInstalledPackages(IEnumerable<GamePack> packages)
         {
             mInstalledPackages.Clear();
             NotifyPropertyChanged("AnyPackagesInstalled");
@@ -619,11 +619,11 @@ namespace EmoTracker.Data.Packages
             OnInstalledPackagesChanged?.Invoke(this, EventArgs.Empty);
         }
 
-        void AddInstalledPackage(GamePackage package, bool bOverride = false)
+        void AddInstalledPackage(GamePack package, bool bOverride = false)
         {
-            foreach (GamePackage existing in mInstalledPackages)
+            foreach (GamePack existing in mInstalledPackages)
             {
-                if (string.Equals(package.UniqueID, existing.UniqueID, StringComparison.OrdinalIgnoreCase) && !bOverride)
+                if (string.Equals(package.UniqueId, existing.UniqueId, StringComparison.OrdinalIgnoreCase) && !bOverride)
                 {
                     return;
                 }
@@ -635,28 +635,26 @@ namespace EmoTracker.Data.Packages
 
         public void RefreshActiveState()
         {
-            foreach (GamePackage package in InstalledPackages)
+            foreach (GamePack package in InstalledPackages)
             {
                 package.ForceRefreshProperty("IsActive");
 
-                foreach (IGamePackageVariant abstractVariant in package.AvailableVariants)
+                foreach (PackVariant variant in package.AvailableVariants)
                 {
-                    ObservableObject observable = abstractVariant as ObservableObject;
-                    if (observable != null)
-                        observable.ForceRefreshProperty("IsActive");
+                    variant.ForceRefreshProperty("IsActive");
                 }
             }
 
             ForceRefreshProperty("CurrentPackageHasUpdateAvailable");
         }
 
-        public GamePackage FindInstalledPackage(string uid)
+        public GamePack FindInstalledPackage(string uid)
         {
             if (!string.IsNullOrWhiteSpace(uid))
             {
-                foreach (GamePackage package in InstalledPackages)
+                foreach (GamePack package in InstalledPackages)
                 {
-                    if (string.Equals(package.UniqueID, uid, StringComparison.OrdinalIgnoreCase))
+                    if (string.Equals(package.UniqueId, uid, StringComparison.OrdinalIgnoreCase))
                         return package;
                 }
             }

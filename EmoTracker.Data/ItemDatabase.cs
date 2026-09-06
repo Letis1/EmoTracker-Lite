@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
+using EmoTracker.Data.Packages;
 
 namespace EmoTracker.Data
 {
@@ -146,7 +147,7 @@ namespace EmoTracker.Data
             }
         }
 
-        public bool LegacyLoad(IGamePackage package, Sessions.TrackerState state)
+        public bool LegacyLoad(GamePack package, Sessions.TrackerState state)
         {
             if (mItems.Count > 0)
                 return true;
@@ -154,7 +155,7 @@ namespace EmoTracker.Data
             return IncrementalLoad("items.json", package, true, state);
         }
 
-        public bool IncrementalLoad(string path, IGamePackage package, bool bLegacy = false, Sessions.TrackerState state = null)
+        public bool IncrementalLoad(string path, GamePack package, bool bLegacy = false, Sessions.TrackerState state = null)
         {
             bool bSuccess = false;
 

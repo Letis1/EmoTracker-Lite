@@ -1,4 +1,4 @@
-using EmoTracker.Data;
+﻿using EmoTracker.Data;
 using EmoTracker.Data.Items;
 using EmoTracker.Data.Locations;
 using EmoTracker.Data.Sessions;
@@ -115,8 +115,8 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             state.Scripts.Output($"State id    : {state.Id}");
             state.Scripts.Output($"State name  : {state.Name ?? "(unnamed)"}");
             state.Scripts.Output($"Dirty       : {state.IsDirty}");
-            state.Scripts.Output($"Pack        : {pkg?.DisplayName ?? "(none)"}{(pkg != null ? " (" + pkg.UniqueID + ")" : "")}");
-            state.Scripts.Output($"Variant     : {pi?.ActiveVariant?.DisplayName ?? "(none)"}{(pi?.ActiveVariant != null ? " (" + pi.ActiveVariant.UniqueID + ")" : "")}");
+            state.Scripts.Output($"Pack        : {pkg?.DisplayName ?? "(none)"}{(pkg != null ? " (" + pkg.UniqueId + ")" : "")}");
+            state.Scripts.Output($"Variant     : {pi?.ActiveVariant?.DisplayName ?? "(none)"}{(pi?.ActiveVariant != null ? " (" + pi.ActiveVariant.UniqueId + ")" : "")}");
             state.Scripts.Output($"Items       : {state.Items.Items.Count()}");
             state.Scripts.Output($"Locations   : {state.Locations.AllLocations.Count()}");
             state.Scripts.Output($"Maps        : {state.Maps.Maps.Count()}");
@@ -133,12 +133,12 @@ namespace EmoTracker.Extensions.DeveloperTerminal
                 return;
             }
             state.Scripts.Output($"Display name : {pkg.DisplayName}");
-            state.Scripts.Output($"Unique ID    : {pkg.UniqueID}");
+            state.Scripts.Output($"Unique ID    : {pkg.UniqueId}");
             state.Scripts.Output($"Author       : {pkg.Author}");
             state.Scripts.Output($"Version      : {pkg.Version}");
             state.Scripts.Output($"Platform     : {pkg.Platform}");
             state.Scripts.Output($"Game         : {pkg.Game}");
-            state.Scripts.Output($"Active variant: {pi.ActiveVariant?.DisplayName ?? "(none)"} ({pi.ActiveVariant?.UniqueID ?? "-"})");
+            state.Scripts.Output($"Active variant: {pi.ActiveVariant?.DisplayName ?? "(none)"} ({pi.ActiveVariant?.UniqueId ?? "-"})");
             var variants = pkg.AvailableVariants?.ToList();
             if (variants != null && variants.Count > 0)
             {
@@ -146,7 +146,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
                 foreach (var v in variants)
                 {
                     var marker = ReferenceEquals(v, pi.ActiveVariant) ? "* " : "  ";
-                    state.Scripts.Output($"  {marker}{v.DisplayName} ({v.UniqueID})");
+                    state.Scripts.Output($"  {marker}{v.DisplayName} ({v.UniqueId})");
                 }
             }
         }
@@ -260,15 +260,15 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             {
                 state.Scripts.OutputError($"Unknown variant: {uid}");
                 state.Scripts.Output("Available:");
-                foreach (var v in pkg.AvailableVariants ?? Enumerable.Empty<IGamePackageVariant>())
-                    state.Scripts.Output($"  {v.UniqueID} — {v.DisplayName}");
+                foreach (var v in pkg.AvailableVariants)
+                    state.Scripts.Output($"  {v.UniqueId} — {v.DisplayName}");
                 return;
             }
 
             try
             {
                 state.ActivatePackage(pkg, variant);
-                state.Scripts.Output($"Switched variant to {variant.DisplayName} ({variant.UniqueID}).");
+                state.Scripts.Output($"Switched variant to {variant.DisplayName} ({variant.UniqueId}).");
             }
             catch (Exception ex)
             {

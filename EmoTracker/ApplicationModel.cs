@@ -89,8 +89,8 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         if (pkg == null) return;
 
         var settings = ApplicationSettings.Instance;
-        settings.LastActivePackage = pkg.UniqueID;
-        settings.LastActivePackageVariant = pi.ActiveVariant?.UniqueID;
+        settings.LastActivePackage = pkg.UniqueId;
+        settings.LastActivePackageVariant = pi.ActiveVariant?.UniqueId;
     }
 
     private PackageInstance mActivePackageInstance;
@@ -397,7 +397,7 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
     private bool CanUninstallPackage(object obj)
     {
         var package = (PackageRepositoryEntry)obj;
-        return package?.ExistingPackage?.Source != null;
+        return package?.ExistingPackage != null;
     }
 
     private void OpenPackOverrideFolderHandler(object obj)
@@ -431,11 +431,7 @@ Make sure you have available disk space and permissions for the selected locatio
             string filename = obj as string;
             if (!string.IsNullOrWhiteSpace(filename))
             {
-                GamePackage package = ActiveGamePackage as GamePackage;
-                if (package != null)
-                {
-                    package.ExportUserOverride(filename);
-                }
+                ActiveGamePackage.ExportUserOverride(filename);
             }
             else
             {
@@ -501,8 +497,8 @@ Make sure you have available disk space and permissions for the selected locatio
     {
         try
         {
-            IGamePackage package = obj as IGamePackage;
-            IGamePackageVariant variant = obj as IGamePackageVariant;
+            GamePack package = obj as GamePack;
+            PackVariant variant = obj as PackVariant;
 
             if (variant != null)
                 await ActivatePackageFromUiAsync(variant.Package, variant);
@@ -896,14 +892,14 @@ Failed to save workspace to ```{0}```.
         string packageVariantUID = stateData.GetValue<string>("package_variant_uid");
         if (string.IsNullOrWhiteSpace(packageUID)) return null;
 
-        IGamePackage package = PackageManager.Instance.FindInstalledPackage(packageUID);
+        GamePack package = PackageManager.Instance.FindInstalledPackage(packageUID);
         if (package == null) return null;
-        IGamePackageVariant variant = !string.IsNullOrWhiteSpace(packageVariantUID)
+        PackVariant variant = !string.IsNullOrWhiteSpace(packageVariantUID)
             ? package.FindVariant(packageVariantUID)
             : package.AvailableVariants?.FirstOrDefault();
 
         var pi = GetOrCreatePackageInstance(package, variant);
-        string name = !string.IsNullOrWhiteSpace(stateName) ? stateName : package.UniqueID;
+        string name = !string.IsNullOrWhiteSpace(stateName) ? stateName : package.UniqueId;
         var primary = pi.Publish(name);
 
         if (!primary.LoadProgressFromJObject(stateData))
@@ -1022,7 +1018,7 @@ Failed to save workspace to ```{0}```.
     {
         if (ActiveGamePackage != null)
         {
-            PackageRepositoryEntry entry = PackageManager.Instance.FindRepositoryEntry(ActiveGamePackage.UniqueID);
+            PackageRepositoryEntry entry = PackageManager.Instance.FindRepositoryEntry(ActiveGamePackage.UniqueId);
             if (entry != null && !string.IsNullOrWhiteSpace(entry.DocumentationURL))
                 return true;
         }
@@ -1034,7 +1030,7 @@ Failed to save workspace to ```{0}```.
     {
         if (ActiveGamePackage != null)
         {
-            PackageRepositoryEntry entry = PackageManager.Instance.FindRepositoryEntry(ActiveGamePackage.UniqueID);
+            PackageRepositoryEntry entry = PackageManager.Instance.FindRepositoryEntry(ActiveGamePackage.UniqueId);
             if (entry != null && !string.IsNullOrWhiteSpace(entry.DocumentationURL))
                 WindowService.Instance.OpenUrl(entry.DocumentationURL);
         }
@@ -1103,11 +1099,11 @@ Failed to save workspace to ```{0}```.
         await LoadAndActivateCandidateAsync(
             package,
             pi.ActiveVariant,
-            $"package {package.UniqueID} during refresh",
+            $"package {package.UniqueId} during refresh",
             $"### Couldn't refresh tracker\n\n`{package.DisplayName}` could not be reloaded. The previous tracker is still open.");
     }
 
-    public void ActivatePackage(IGamePackage package, IGamePackageVariant variant = null)
+    public void ActivatePackage(GamePack package, PackVariant variant = null)
     {
         if (package == null) return;
 
@@ -1118,7 +1114,7 @@ Failed to save workspace to ```{0}```.
         ActivateLoadedPackage(package, variant, pi);
     }
 
-    async Task ActivatePackageFromUiAsync(IGamePackage package, IGamePackageVariant variant)
+    async Task ActivatePackageFromUiAsync(GamePack package, PackVariant variant)
     {
         if (package == null || IsPackageLoading) return;
 
@@ -1135,13 +1131,13 @@ Failed to save workspace to ```{0}```.
         await LoadAndActivateCandidateAsync(
             package,
             variant,
-            $"package {package.UniqueID}",
+            $"package {package.UniqueId}",
             $"### Couldn't load package\n\n`{package.DisplayName}` could not be loaded. The previous tracker is still open.");
     }
 
     async Task<bool> LoadAndActivateCandidateAsync(
-        IGamePackage package,
-        IGamePackageVariant variant,
+        GamePack package,
+        PackVariant variant,
         string logContext,
         string failureNotification,
         Action<TrackerState, IProgress<string>> restoreState = null,
@@ -1213,7 +1209,7 @@ Failed to save workspace to ```{0}```.
         }
     }
 
-    static IGamePackageVariant SelectPackageVariant(IGamePackage package, IGamePackageVariant variant)
+    static PackVariant SelectPackageVariant(GamePack package, PackVariant variant)
     {
         if (variant != null && package.AvailableVariants != null
             && !package.AvailableVariants.Contains(variant))
@@ -1226,18 +1222,18 @@ Failed to save workspace to ```{0}```.
     }
 
     void ActivateLoadedPackage(
-        IGamePackage package,
-        IGamePackageVariant variant,
+        GamePack package,
+        PackVariant variant,
         PackageInstance pi,
         bool firePackageLoadedFanout = true)
     {
 
-        ApplicationSettings.Instance.LastActivePackage = package.UniqueID;
-        ApplicationSettings.Instance.LastActivePackageVariant = variant?.UniqueID;
+        ApplicationSettings.Instance.LastActivePackage = package.UniqueId;
+        ApplicationSettings.Instance.LastActivePackageVariant = variant?.UniqueId;
         LoadPhaseTiming.Time("RefreshActiveState", () => PackageManager.Instance.RefreshActiveState());
 
         TrackerState primary = null;
-        LoadPhaseTiming.Time("PackageInstance.Publish", () => primary = pi.Publish(package.UniqueID));
+        LoadPhaseTiming.Time("PackageInstance.Publish", () => primary = pi.Publish(package.UniqueId));
 
         ActivePackageInstance = pi;
 
@@ -1252,7 +1248,7 @@ Failed to save workspace to ```{0}```.
             FirePackageLoadedFanout(primary);
     }
 
-    public PackageInstance GetOrCreatePackageInstance(IGamePackage package, IGamePackageVariant variant)
+    public PackageInstance GetOrCreatePackageInstance(GamePack package, PackVariant variant)
     {
         if (package == null) throw new ArgumentNullException(nameof(package));
 
@@ -1271,9 +1267,9 @@ Failed to save workspace to ```{0}```.
 
     public bool IsActivePackage(string uniqueId) => PrimaryState?.IsActivePackage(uniqueId) ?? false;
 
-    public IGamePackage ActiveGamePackage => PrimaryState?.PackageInstance?.GamePackage;
+    public GamePack ActiveGamePackage => PrimaryState?.PackageInstance?.GamePackage;
 
-    public IGamePackageVariant ActiveGamePackageVariant => PrimaryState?.PackageInstance?.ActiveVariant;
+    public PackVariant ActiveGamePackageVariant => PrimaryState?.PackageInstance?.ActiveVariant;
 
     public string DisabledImageFilterSpec => PrimaryState?.DisabledImageFilterSpec ?? "grayscale, dim";
 
@@ -1314,7 +1310,7 @@ Failed to save workspace to ```{0}```.
         if (package == null)
             return (true, string.Empty);
 
-        IGamePackageVariant variant = null;
+        PackVariant variant = null;
         bool found = false;
         if (package.AvailableVariants != null)
         {
@@ -1322,7 +1318,7 @@ Failed to save workspace to ```{0}```.
             {
                 foreach (var v in package.AvailableVariants)
                 {
-                    if (string.Equals(v.UniqueID, loadvar, StringComparison.Ordinal))
+                    if (string.Equals(v.UniqueId, loadvar, StringComparison.Ordinal))
                     {
                         variant = v;
                         found = true;
@@ -1337,7 +1333,7 @@ Failed to save workspace to ```{0}```.
         bool loaded = await LoadAndActivateCandidateAsync(
             package,
             variant,
-            $"default package {package.UniqueID}",
+            $"default package {package.UniqueId}",
             $"### Couldn't load package\n\n`{package.DisplayName}` could not be loaded.");
         if (!loaded)
             return (false, $"### Package {loadpack} could not be loaded");
@@ -1345,7 +1341,7 @@ Failed to save workspace to ```{0}```.
         if (!found && !string.IsNullOrWhiteSpace(loadvar))
         {
             if (variant != null)
-                return (false, $"### Package Variant {loadvar} not found, loading default variant `{variant.UniqueID}` for {loadpack}");
+                return (false, $"### Package Variant {loadvar} not found, loading default variant `{variant.UniqueId}` for {loadpack}");
             return (false, $"### Package Variant {loadvar} not found, loading default pack for {loadpack}");
         }
         return (true, string.Empty);
@@ -1494,9 +1490,8 @@ Failed to save workspace to ```{0}```.
         {
             var entries = (PackageManager.Instance.AvailablePackages ?? Enumerable.Empty<PackageRepositoryEntry>()).ToList();
             var repositoryUids = new HashSet<string>(entries.Select(e => e.UID), StringComparer.OrdinalIgnoreCase);
-            entries.AddRange((PackageManager.Instance.InstalledPackages ?? Enumerable.Empty<IGamePackage>())
-                .OfType<GamePackage>()
-                .Where(p => !repositoryUids.Contains(p.UniqueID))
+            entries.AddRange((PackageManager.Instance.InstalledPackages ?? Enumerable.Empty<GamePack>())
+                .Where(p => !repositoryUids.Contains(p.UniqueId))
                 .Select(PackageRepositoryEntry.FromInstalledPackage));
             entries = entries.Where(e => PackageFilter(e)).ToList();
 
@@ -1565,14 +1560,14 @@ Failed to save workspace to ```{0}```.
         return 0;
     }
 
-    public IEnumerable<IGamePackage> InstalledPackagesView =>
-        PackageManager.Instance.InstalledPackages ?? Enumerable.Empty<IGamePackage>();
+    public IEnumerable<GamePack> InstalledPackagesView =>
+        PackageManager.Instance.InstalledPackages ?? Enumerable.Empty<GamePack>();
 
     public IEnumerable<InstalledPackageGroup> InstalledPackagesGroupedView
     {
         get
         {
-            var packages = (PackageManager.Instance.InstalledPackages ?? Enumerable.Empty<IGamePackage>()).ToList();
+            var packages = (PackageManager.Instance.InstalledPackages ?? Enumerable.Empty<GamePack>()).ToList();
 
             packages.Sort((a, b) =>
             {
@@ -1612,8 +1607,8 @@ Failed to save workspace to ```{0}```.
     public class InstalledPackageGroup
     {
         public string Name { get; }
-        public IEnumerable<IGamePackage> Items { get; }
-        public InstalledPackageGroup(string name, IEnumerable<IGamePackage> items)
+        public IEnumerable<GamePack> Items { get; }
+        public InstalledPackageGroup(string name, IEnumerable<GamePack> items)
         {
             Name = name;
             Items = items;
@@ -1833,8 +1828,8 @@ Failed to save workspace to ```{0}```.
     {
         public int Compare(object _x, object _y)
         {
-            GamePackage xEntry = (GamePackage)_x;
-            GamePackage yEntry = (GamePackage)_y;
+            GamePack xEntry = (GamePack)_x;
+            GamePack yEntry = (GamePack)_y;
 
             PackageManager.Game x = PackageManager.Instance.FindGame(xEntry.Game);
             PackageManager.Game y = PackageManager.Instance.FindGame(yEntry.Game);

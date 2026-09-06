@@ -12,13 +12,13 @@ namespace EmoTracker.Data.Sessions
     public sealed partial class TrackerState
     {
         public string ActiveVariantUID =>
-            PackageInstance?.ActiveVariant != null ? PackageInstance.ActiveVariant.UniqueID : "none";
+            PackageInstance?.ActiveVariant != null ? PackageInstance.ActiveVariant.UniqueId : "none";
 
         public bool IsActivePackage(string uniqueId)
         {
             var pkg = PackageInstance?.GamePackage;
             if (pkg == null) return false;
-            return string.Equals(pkg.UniqueID, uniqueId, StringComparison.Ordinal);
+            return string.Equals(pkg.UniqueId, uniqueId, StringComparison.Ordinal);
         }
 
         string mDisabledImageFilterSpec = "grayscale, dim";
@@ -52,7 +52,7 @@ namespace EmoTracker.Data.Sessions
             }
         }
 
-        public void ActivatePackage(IGamePackage package, IGamePackageVariant variant)
+        public void ActivatePackage(GamePack package, PackVariant variant)
         {
             if (mbReloadInProgress) return;
             mbReloadInProgress = true;
@@ -66,8 +66,8 @@ namespace EmoTracker.Data.Sessions
 
                 if (package != null)
                 {
-                    ApplicationSettings.Instance.LastActivePackage = package.UniqueID;
-                    ApplicationSettings.Instance.LastActivePackageVariant = variant?.UniqueID;
+                    ApplicationSettings.Instance.LastActivePackage = package.UniqueId;
+                    ApplicationSettings.Instance.LastActivePackageVariant = variant?.UniqueId;
                 }
                 else
                 {
@@ -87,7 +87,7 @@ namespace EmoTracker.Data.Sessions
             }
         }
 
-        public void UpdatePackageInfoWithoutReload(IGamePackage package, IGamePackageVariant variant)
+        public void UpdatePackageInfoWithoutReload(GamePack package, PackVariant variant)
         {
             PackageInstance.Adopt(this, package, variant);
             NotifyPropertyChanged(nameof(ActiveVariantUID));
@@ -131,9 +131,9 @@ An error occurred while saving. This may be due to anti-virus/malware software p
             if (pkg == null) return null;
 
             JObject root = new JObject();
-            root["package_uid"] = pkg.UniqueID;
+            root["package_uid"] = pkg.UniqueId;
             if (pi.ActiveVariant != null)
-                root["package_variant_uid"] = pi.ActiveVariant.UniqueID;
+                root["package_variant_uid"] = pi.ActiveVariant.UniqueId;
             root["package_version"] = pkg.Version.ToString();
             root["creation_time"] = DateTime.Now.ToString();
             root["ignore_all_logic"] = Settings.IgnoreAllLogic;
@@ -166,11 +166,11 @@ An error occurred while saving. This may be due to anti-virus/malware software p
                     Version packVersion;
                     Version.TryParse(root.GetValue<string>("package_version"), out packVersion);
 
-                    IGamePackage package = PackageManager.Instance.FindInstalledPackage(packageUID);
+                    GamePack package = PackageManager.Instance.FindInstalledPackage(packageUID);
                     if (package == null) return false;
                     if (package.Version != packVersion) return false;
 
-                    IGamePackageVariant packageVariant = package.FindVariant(packageVariantUID);
+                    PackVariant packageVariant = package.FindVariant(packageVariantUID);
                     if (!string.IsNullOrWhiteSpace(packageVariantUID) && packageVariant == null)
                         return false;
 

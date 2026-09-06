@@ -136,7 +136,7 @@ public sealed class PackageArchiveInstallerTests : IDisposable
         string packagePath = Path.Combine(_root, "package");
         Directory.CreateDirectory(packagePath);
         File.WriteAllText(Path.Combine(_root, "outside.txt"), "secret");
-        var source = new DirectoryPackageSource(packagePath);
+        var source = new PackDirectory(packagePath);
 
         Assert.False(source.Exists("../outside.txt"));
         Assert.Null(source.Open("../outside.txt"));
@@ -166,7 +166,7 @@ public sealed class PackageArchiveInstallerTests : IDisposable
             Path.Combine(packagePath, "manifest.json"),
             """{"package_uid":"local-pack","package_version":"1.0","name":"Local Pack"}"""
         );
-        var package = new GamePackage(new DirectoryPackageSource(packagePath));
+        GamePack package = Assert.IsType<GamePack>(GamePack.TryLoad(new PackDirectory(packagePath)));
 
         var entry = PackageRepositoryEntry.FromInstalledPackage(package);
 
