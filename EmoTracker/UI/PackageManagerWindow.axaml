@@ -304,24 +304,32 @@
                                                                        Converter={x:Static local:PackageManagerWindow.PackageStatusToColorConverter}}"/>
 
                                                         <!-- Column 4: Action button -->
-                                                        <!-- Note: button content/command vary with Status and IsShiftHeld.
-                                                             The shift-held "Reinstall/Uninstall" swap requires code-behind
-                                                             event handling. Base bindings cover the primary states. -->
-                                                        <Button Grid.Column="4"
-                                                                Margin="5,0"
-                                                                MinWidth="60"
-                                                                Foreground="Black"
-                                                                Padding="3,2"
-                                                                HorizontalContentAlignment="Center"
-                                                                Content="{Binding Status,
-                                                                    Converter={x:Static local:PackageManagerWindow.PackageStatusToButtonTextConverter}}"
-                                                                Command="{Binding Status,
-                                                                    Converter={x:Static local:PackageManagerWindow.PackageStatusToCommandConverter}}"
-                                                                CommandParameter="{Binding}"
-                                                                IsVisible="{Binding Status,
-                                                                    Converter={x:Static local:PackageManagerWindow.PackageStatusToButtonVisibleConverter}}"
-                                                                IsEnabled="{Binding DownloadNotInProgress,
-                                                                    Source={x:Static packages:PackageManager.Instance}}"/>
+                                                        <StackPanel Grid.Column="4" Orientation="Horizontal">
+                                                            <Button Margin="5,0"
+                                                                    MinWidth="60"
+                                                                    Foreground="Black"
+                                                                    Padding="3,2"
+                                                                    HorizontalContentAlignment="Center"
+                                                                    Content="{Binding Status,
+                                                                        Converter={x:Static local:PackageManagerWindow.PackageStatusToButtonTextConverter}}"
+                                                                    Command="{Binding Status,
+                                                                        Converter={x:Static local:PackageManagerWindow.PackageStatusToCommandConverter}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    IsEnabled="{Binding DownloadNotInProgress,
+                                                                        Source={x:Static packages:PackageManager.Instance}}"/>
+                                                            <Button Margin="5,0"
+                                                                    MinWidth="60"
+                                                                    Foreground="Black"
+                                                                    Padding="3,2"
+                                                                    HorizontalContentAlignment="Center"
+                                                                    Content="Uninstall"
+                                                                    Command="{Binding UninstallPackageCommand,
+                                                                        Source={x:Static app:ApplicationModel.Instance}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    IsVisible="{Binding ShowsSeparateUninstall}"
+                                                                    IsEnabled="{Binding DownloadNotInProgress,
+                                                                        Source={x:Static packages:PackageManager.Instance}}"/>
+                                                        </StackPanel>
 
                                                         <!-- Row 1: Variants sub-list -->
                                                         <Grid Grid.Row="1" Grid.ColumnSpan="5"

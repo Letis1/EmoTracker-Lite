@@ -26,7 +26,7 @@ namespace EmoTracker.Data
 
         IReadOnlyList<string> AutoTrackerProviders { get; }
 
-        IGamePackageSource Source { get; }
+        Packages.DirectoryPackageSource Source { get; }
 
         IEnumerable<IGamePackageVariant> AvailableVariants { get; }
 

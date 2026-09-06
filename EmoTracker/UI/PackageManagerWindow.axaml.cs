@@ -20,7 +20,6 @@ namespace EmoTracker.UI
             new FuncValueConverter<PackageRepositoryEntry.PackageStatus, string>(status => status switch
             {
                 PackageRepositoryEntry.PackageStatus.AppUpdateRequired => "Requires App Update",
-                PackageRepositoryEntry.PackageStatus.Development       => "Dev",
                 PackageRepositoryEntry.PackageStatus.Installed         => "Installed",
                 PackageRepositoryEntry.PackageStatus.UpdateAvailable   => "Update Available",
                 PackageRepositoryEntry.PackageStatus.DownloadError     => "Download Error",
@@ -31,7 +30,6 @@ namespace EmoTracker.UI
             new FuncValueConverter<PackageRepositoryEntry.PackageStatus, IBrush>(status => status switch
             {
                 PackageRepositoryEntry.PackageStatus.AppUpdateRequired => Brushes.LightGray,
-                PackageRepositoryEntry.PackageStatus.Development       => new SolidColorBrush(Color.Parse("#afafaf")),
                 PackageRepositoryEntry.PackageStatus.Installed         => Brushes.Lime,
                 PackageRepositoryEntry.PackageStatus.UpdateAvailable   => Brushes.Yellow,
                 PackageRepositoryEntry.PackageStatus.DownloadError     => Brushes.Red,
@@ -46,10 +44,6 @@ namespace EmoTracker.UI
                 PackageRepositoryEntry.PackageStatus.UpdateAvailable   => "Update",
                 _                                                       => "Install",
             });
-
-        public static readonly IValueConverter PackageStatusToButtonVisibleConverter =
-            new FuncValueConverter<PackageRepositoryEntry.PackageStatus, bool>(
-                status => status != PackageRepositoryEntry.PackageStatus.Development);
 
         public static readonly IValueConverter PackageStatusToCommandConverter =
             new FuncValueConverter<PackageRepositoryEntry.PackageStatus, ICommand>(status => status switch
@@ -123,6 +117,8 @@ namespace EmoTracker.UI
         {
             if (e.PropertyName == nameof(ApplicationModel.AvailablePackageViewFilter))
                 UpdateFilterButtonClasses();
+            if (e.PropertyName == nameof(ApplicationModel.AvailablePackagesGroupedView))
+                UpdateNoRepositoriesVisibility();
         }
 
         private void PackageManager_PropertyChanged(object sender, PropertyChangedEventArgs e)
@@ -158,7 +154,8 @@ namespace EmoTracker.UI
         private void UpdateNoRepositoriesVisibility()
         {
             if (this.FindControl<TextBlock>("NoRepositoriesText") is TextBlock tb)
-                tb.IsVisible = PackageManager.Instance.Repositories?.Count() == 0;
+                tb.IsVisible = PackageManager.Instance.Repositories?.Count() == 0
+                    && PackageManager.Instance.InstalledPackages?.Any() != true;
         }
 
         protected override void OnPointerMoved(PointerEventArgs e)

@@ -54,7 +54,7 @@ namespace EmoTracker.Data.Packages
             }
         }
 
-        IGamePackageSource mSource;
+        DirectoryPackageSource mSource;
 
         string mName;
         string mGameName;
@@ -99,13 +99,13 @@ namespace EmoTracker.Data.Packages
             }
         }
 
-        public GamePackage(IGamePackageSource source)
+        public GamePackage(DirectoryPackageSource source)
         {
             mSource = source;
             LoadManifest();
         }
 
-        public IGamePackageSource Source
+        public DirectoryPackageSource Source
         {
             get { return mSource; }
         }
@@ -210,7 +210,8 @@ namespace EmoTracker.Data.Packages
             if (string.IsNullOrWhiteSpace(OverridePath) || !Directory.Exists(OverridePath))
                 return false;
 
-            return File.Exists(Path.Combine(root, path));
+            string overrideFile = PackagePath.ResolveWithinRoot(root, path);
+            return overrideFile != null && File.Exists(overrideFile);
         }
 
         Stream OpenOverrideUsingRoot(string path, string root)
@@ -219,8 +220,8 @@ namespace EmoTracker.Data.Packages
             {
                 if (!string.IsNullOrWhiteSpace(OverridePath) && Directory.Exists(OverridePath))
                 {
-                    string overrideFile = Path.Combine(root, path);
-                    if (File.Exists(overrideFile))
+                    string overrideFile = PackagePath.ResolveWithinRoot(root, path);
+                    if (overrideFile != null && File.Exists(overrideFile))
                         return File.OpenRead(overrideFile);
                 }
             }
@@ -267,19 +268,17 @@ namespace EmoTracker.Data.Packages
                 s = OpenOverrideUsingRoot(path, concreteVariant.OverridePath);
 
             if (s == null && concreteVariant != null)
-                s = mSource.OpenPrefix(NormalizePath(Path.Combine(concreteVariant.BasePath, path)), maxBytes);
+                s = mSource.Open(NormalizePath(Path.Combine(concreteVariant.BasePath, path)));
 
             if (s == null)
                 s = OpenOverrideUsingRoot(path, OverridePath);
 
             if (s == null)
-                s = mSource.OpenPrefix(path, maxBytes);
+                s = mSource.Open(path);
 
             return s;
         }
 
-        // Does not open the file: a zip entry has to be decompressed whole to
-        // be read, and pack load asks this of every image it references.
         public bool Exists(string path, IGamePackageVariant variant = null, bool ignoreVariants = false, bool ignoreOverrides = false)
         {
             if (string.IsNullOrWhiteSpace(path))
@@ -331,6 +330,12 @@ namespace EmoTracker.Data.Packages
                                 if (string.IsNullOrWhiteSpace(mPackageUID))
                                     mPackageUID = manifest.PackageUid;
 
+                                if (!PackagePath.IsValidPathSegment(mPackageUID))
+                                {
+                                    mPackageUID = null;
+                                    return;
+                                }
+
                                 if (!Version.TryParse(manifest.Version, out mVersion))
                                     Version.TryParse(manifest.PackageVersion, out mVersion);
 
@@ -349,13 +354,15 @@ namespace EmoTracker.Data.Packages
                                 {
                                     foreach (var variant in manifest.Variants)
                                     {
-                                        if (!string.IsNullOrWhiteSpace(variant.Value?.DisplayName))
+                                        string variantOverridePath = PackagePath.ResolveWithinRoot(OverridePath, variant.Key);
+                                        if (!string.IsNullOrWhiteSpace(variant.Value?.DisplayName)
+                                            && variantOverridePath != null)
                                         {
                                             mAvailableVariants.Add(new Variant(this)
                                             {
                                                 UniqueID = variant.Key,
                                                 DisplayName = variant.Value.DisplayName,
-                                                OverridePath = Path.Combine(OverridePath, variant.Key)
+                                                OverridePath = variantOverridePath
                                             });
                                         }
                                     }
@@ -377,7 +384,9 @@ namespace EmoTracker.Data.Packages
 
             path = NormalizePath(path);
 
-            string overrideFilename = Path.Combine(OverridePath, path);
+            string overrideFilename = PackagePath.ResolveWithinRoot(OverridePath, path);
+            if (overrideFilename == null)
+                return;
             {
                 string overrideFolder = Path.GetDirectoryName(overrideFilename);
 

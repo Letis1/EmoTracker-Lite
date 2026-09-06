@@ -29,6 +29,7 @@ namespace EmoTracker.Data.Packages
         WebClient mRepositoryListWebClient;
 
         public event EventHandler OnGameListDownloaded;
+        public event EventHandler OnInstalledPackagesChanged;
 
         #region -- Game Organization --
 
@@ -604,13 +605,6 @@ namespace EmoTracker.Data.Packages
                     packages.Add(package);
             }
 
-            foreach (string archive in Directory.GetFiles(PackInstallPath, "*.zip"))
-            {
-                var package = new GamePackage(new ZipPackageSource(archive));
-                if (package.IsValid)
-                    packages.Add(package);
-            }
-
             return packages;
         }
 
@@ -621,6 +615,8 @@ namespace EmoTracker.Data.Packages
 
             foreach (var package in packages)
                 AddInstalledPackage(package);
+
+            OnInstalledPackagesChanged?.Invoke(this, EventArgs.Empty);
         }
 
         void AddInstalledPackage(GamePackage package, bool bOverride = false)

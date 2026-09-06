@@ -1,4 +1,4 @@
-#nullable enable
+﻿#nullable enable
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -89,7 +89,7 @@ public class V1ItemLoadingTests
         public Version LayoutEngineVersion => new(1, 0);
         public bool FlaggedAsUnsafe => false;
         public IReadOnlyList<string> AutoTrackerProviders => [];
-        public IGamePackageSource Source => throw new NotSupportedException();
+        public DirectoryPackageSource Source => throw new NotSupportedException();
         public IEnumerable<IGamePackageVariant> AvailableVariants => [];
         public string OverridePath => "";
 

@@ -1,96 +1,94 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.IO;
 
-namespace EmoTracker.Data.Packages
+namespace EmoTracker.Data.Packages;
+
+public class DirectoryPackageSource
 {
-    public class DirectoryPackageSource : IGamePackageSource
+    public DirectoryPackageSource(string path)
     {
-        private string mPath;
+        PackPath = Path.GetFullPath(path);
+    }
 
-        public DirectoryPackageSource(string path)
+    public string PackPath { get; }
+
+    public Stream Open(string path)
+    {
+        if (!string.IsNullOrWhiteSpace(path))
         {
-            mPath = path;
-        }
+            string resolvedPath = PackagePath.ResolveWithinRoot(PackPath, path);
 
-        public string PackPath { get { return mPath; } }
-
-        public Stream Open(string path)
-        {
-            if (!string.IsNullOrWhiteSpace(path))
+            if (resolvedPath == null || !File.Exists(resolvedPath))
             {
-                string resolvedPath = Path.Combine(mPath, path);
-
-                if (!File.Exists(resolvedPath))
-                    return null;
-
-                return File.OpenRead(resolvedPath);
+                return null;
             }
 
+            return File.OpenRead(resolvedPath);
+        }
+
+        return null;
+    }
+
+    public bool Exists(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        string resolvedPath = PackagePath.ResolveWithinRoot(PackPath, path);
+        return resolvedPath != null && File.Exists(resolvedPath);
+    }
+
+    public IEnumerable<string> Files
+    {
+        get
+        {
+            var files = new List<string>();
+            BuildFileList(PackPath, files);
+
+            return files;
+        }
+    }
+
+    string NormalizePath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
             return null;
         }
 
-        public bool Exists(string path)
+        while (path.StartsWith("/"))
         {
-            if (string.IsNullOrWhiteSpace(path))
-                return false;
-
-            return File.Exists(Path.Combine(mPath, path));
+            path = path.Substring(1);
         }
 
-        public Stream OpenPrefix(string path, int maxBytes) => Open(path);
+        return path;
+    }
 
-        public void AcquireStorage()
+    void BuildFileList(
+        string root,
+        List<string> files,
+        string prefix = null)
+    {
+        if (prefix == null)
         {
+            prefix = root;
         }
 
-        public void ReleaseStorage()
+        try
         {
-        }
-
-        string NormalizePath(string path)
-        {
-            if (string.IsNullOrWhiteSpace(path))
-                return null;
-
-            while (path.StartsWith("/"))
+            foreach (string directory in Directory.EnumerateDirectories(root))
             {
-                path = path.Substring(1);
+                BuildFileList(directory, files, prefix);
             }
 
-            return path;
-        }
-
-        void BuildFileList(string root, List<string> files, string prefix = null)
-        {
-            if (prefix == null)
-                prefix = root;
-
-            try
+            foreach (string file in Directory.EnumerateFiles(root))
             {
-                foreach (string directory in Directory.EnumerateDirectories(root))
-                {
-                    BuildFileList(directory, files, prefix);
-                }
-
-                foreach (string file in Directory.EnumerateFiles(root))
-                {
-                    files.Add(NormalizePath(file.Replace(prefix, "").Replace(Path.DirectorySeparatorChar, '/')));
-                }
-            }
-            catch
-            {
+                files.Add(NormalizePath(file.Replace(prefix, "").Replace(Path.DirectorySeparatorChar, '/')));
             }
         }
-
-        public IEnumerable<string> Files
-        {
-            get
-            {
-                List<string> files = new List<string>();
-                BuildFileList(mPath, files);
-
-                return files;
-            }            
-        }
+        catch { }
     }
 }

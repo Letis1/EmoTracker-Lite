@@ -397,10 +397,7 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
     private bool CanUninstallPackage(object obj)
     {
         var package = (PackageRepositoryEntry)obj;
-        if (package != null && package.ExistingPackage != null && package.ExistingPackage.Source != null && package.ExistingPackage.Source as ZipPackageSource != null)
-            return true;
-
-        return false;
+        return package?.ExistingPackage?.Source != null;
     }
 
     private void OpenPackOverrideFolderHandler(object obj)
@@ -1495,9 +1492,13 @@ Failed to save workspace to ```{0}```.
     {
         get
         {
-            var entries = (PackageManager.Instance.AvailablePackages ?? Enumerable.Empty<PackageRepositoryEntry>())
-                .Where(e => PackageFilter(e))
-                .ToList();
+            var entries = (PackageManager.Instance.AvailablePackages ?? Enumerable.Empty<PackageRepositoryEntry>()).ToList();
+            var repositoryUids = new HashSet<string>(entries.Select(e => e.UID), StringComparer.OrdinalIgnoreCase);
+            entries.AddRange((PackageManager.Instance.InstalledPackages ?? Enumerable.Empty<IGamePackage>())
+                .OfType<GamePackage>()
+                .Where(p => !repositoryUids.Contains(p.UniqueID))
+                .Select(PackageRepositoryEntry.FromInstalledPackage));
+            entries = entries.Where(e => PackageFilter(e)).ToList();
 
             entries.Sort((a, b) =>
             {
@@ -1637,6 +1638,7 @@ Failed to save workspace to ```{0}```.
         mSetAvailablePackageViewFilterCommand = new DelegateCommand(new Action<object>(SetAvailablePackageViewFilter));
 
         PackageManager.Instance.OnGameListDownloaded += PackageManager_OnGameListDownloaded;
+        PackageManager.Instance.OnInstalledPackagesChanged += PackageManager_OnInstalledPackagesChanged;
 
         Timer timer = new Timer(TimeSpan.FromMinutes(30).TotalMilliseconds);
         timer.Elapsed += (s, e) => OnRefreshPackageRepositoriesTimer(s, e);
@@ -1649,6 +1651,14 @@ Failed to save workspace to ```{0}```.
     private void PackageManager_OnRepositoryUpdated(object sender, PackageRepository e)
     {
         OpenPackageDocumentationCommand.RaiseCanExecuteChanged();
+        RefreshPackageCollectionView();
+    }
+
+    private void PackageManager_OnInstalledPackagesChanged(object sender, EventArgs e)
+    {
+        NotifyPropertyChanged(nameof(AvailablePackagesGroupedView));
+        NotifyPropertyChanged(nameof(InstalledPackagesView));
+        NotifyPropertyChanged(nameof(InstalledPackagesGroupedView));
     }
 
     private void OnRefreshPackageRepositoriesTimer(object sender, EventArgs e)
@@ -1710,7 +1720,6 @@ Failed to save workspace to ```{0}```.
                     {
                         switch (entry.Status)
                         {
-                            case PackageRepositoryEntry.PackageStatus.Development:
                             case PackageRepositoryEntry.PackageStatus.Installed:
                             case PackageRepositoryEntry.PackageStatus.UpdateAvailable:
                                 break;

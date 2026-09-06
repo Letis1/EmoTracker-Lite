@@ -1,4 +1,4 @@
-#nullable enable
+﻿#nullable enable
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -37,7 +37,11 @@ public class PackageSchemaTests
                 bool versioned = Version.TryParse(manifest.Version, out _)
                                  || Version.TryParse(manifest.PackageVersion, out _);
                 if (!string.IsNullOrWhiteSpace(uid) && versioned)
+                {
+                    if (!PackagePath.IsValidPathSegment(uid))
+                        failures.Add($"{rel}: package UID '{uid}' is not a safe directory name");
                     identified++;
+                }
             }
             catch (Exception e)
             {

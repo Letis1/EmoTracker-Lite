@@ -68,7 +68,6 @@ namespace EmoTracker.Data.Packages
     {
         public enum PackageStatus
         {
-            Development,
             AppUpdateRequired,
             Available,
             Installed,
@@ -95,14 +94,38 @@ namespace EmoTracker.Data.Packages
         ObservableCollection<VariantEntry> mVariants = new ObservableCollection<VariantEntry>();
 
         public PackageRepositoryEntry(PackageRepository owner)
+            : this(owner, true)
+        {
+        }
+
+        PackageRepositoryEntry(PackageRepository owner, bool createDownloader)
         {
             mOwner = owner;
+
+            if (!createDownloader)
+                return;
 
             mWebClient = new WebClient();
             mWebClient.Headers.Add("User-Agent", string.Format("EmoTracker/{0} (Windows)", ApplicationVersion.Current));
             mWebClient.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.BypassCache);
             mWebClient.DownloadFileCompleted += MWebClient_DownloadFileCompleted;
             mWebClient.DownloadProgressChanged += MWebClient_DownloadProgressChanged;
+        }
+
+        internal static PackageRepositoryEntry FromInstalledPackage(GamePackage package)
+        {
+            var entry = new PackageRepositoryEntry(null, false)
+            {
+                Name = package.DisplayName,
+                Game = package.Game,
+                Author = package.Author,
+                UID = package.UniqueID,
+                Version = package.Version,
+                Flags = package.FlaggedAsUnsafe ? PackageFlags.Unsafe : PackageFlags.None
+            };
+            entry.mExistingPackage = package;
+            entry.mStatus = PackageStatus.Installed;
+            return entry;
         }
 
         public PackageStatus Status
@@ -112,6 +135,7 @@ namespace EmoTracker.Data.Packages
             {
                 if (SetProperty(ref mStatus, value))
                 {
+                    NotifyPropertyChanged(nameof(ShowsSeparateUninstall));
                     PackageManager.Instance.ForceRefreshProperty("UpdatesAvailable");
                     PackageManager.Instance.ForceRefreshProperty("CurrentPackageHasUpdateAvailable");
                 }
@@ -217,14 +241,18 @@ namespace EmoTracker.Data.Packages
                         }
                         else
                         {
-                            if (mExistingPackage != null && mExistingPackage.Source as DirectoryPackageSource != null)
-                                Status = PackageStatus.Development;
-                            else
-                                Status = PackageStatus.Installed;
+                            Status = PackageStatus.Installed;
                         }
                     }
+
+                    NotifyPropertyChanged(nameof(ShowsSeparateUninstall));
                 }
             }
+        }
+
+        public bool ShowsSeparateUninstall
+        {
+            get { return ExistingPackage != null && Status != PackageStatus.Installed; }
         }
 
         public ObservableCollection<VariantEntry> Variants
@@ -236,32 +264,34 @@ namespace EmoTracker.Data.Packages
         public void Install()
         {
             PackageManager.Instance.DownloadNotInProgress = false;
+            DownloadStatus = DownloadStatus.InProgress;
             string temp = Path.GetTempFileName();
 
-            mWebClient.DownloadFileAsync(new Uri(mURL), temp, temp);
+            try
+            {
+                mWebClient.DownloadFileAsync(new Uri(mURL), temp, temp);
+            }
+            catch
+            {
+                try { File.Delete(temp); }
+                catch { }
+                Status = PackageStatus.DownloadError;
+                DownloadStatus = DownloadStatus.Error;
+                PackageManager.Instance.DownloadNotInProgress = true;
+            }
         }
 
         public UninstallResult Uninstall()
         {
+            if (ExistingPackage?.Source == null || !Directory.Exists(ExistingPackage.Source.PackPath))
+                return UninstallResult.FailedUninstall;
+
             string fileName = ExistingPackage.Source.PackPath;
-
-            FileAttributes fatt = File.GetAttributes(fileName);
-            FileSystemInfo packinfo;
-
-            if (fatt.HasFlag(FileAttributes.Directory))
-            {
-                packinfo = new DirectoryInfo(fileName);
-            }
-            else 
-            {
-                packinfo = new FileInfo(fileName);
-            }
-        
             DirectoryInfo overideFolder = new DirectoryInfo(ExistingPackage.OverridePath);
 
             try
             {
-                packinfo.Delete();
+                Directory.Delete(fileName, true);
             }
             catch
             {
@@ -288,7 +318,7 @@ namespace EmoTracker.Data.Packages
                 }
 
                 PackageManager.Instance.Rescan();
-                mOwner.Reload();
+                mOwner?.Reload();
             }
             return UninstallResult.Success;
         }
@@ -328,31 +358,14 @@ namespace EmoTracker.Data.Packages
                         bool bIsFirstInstalledPackage = PackageManager.Instance.InstalledPackages.Count() == 0;
                         bool bExistingIsActive = ExistingPackage == Sessions.ActiveSession.Primary?.PackageInstance?.GamePackage;
 
-                        if (ExistingPackage != null)
-                            ExistingPackage.Source.ReleaseStorage();
-
-                        int retryCount = 0;
-                        while (retryCount < 10)
-                        {
-                            try
-                            {
-                                File.Copy(path, Path.Combine(PackageManager.PackInstallPath, string.Format("{0}.zip", UID)), true);
-                                break;
-                            }
-                            catch (Exception innerException)
-                            {
-                                System.Diagnostics.Debug.WriteLine(innerException);
-                                System.Threading.Thread.Sleep(500);
-                            }
-
-                            ++retryCount;
-                        }
-                        
-                        if (ExistingPackage != null)
-                            ExistingPackage.Source.AcquireStorage();
+                        PackageArchiveInstaller.Install(
+                            path,
+                            UID,
+                            PackageManager.PackInstallPath,
+                            ExistingPackage?.Source?.PackPath);
 
                         PackageManager.Instance.Rescan();
-                        mOwner.Reload();
+                        mOwner?.Reload();
 
                         ExistingPackage = PackageManager.Instance.FindInstalledPackage(UID);
 
@@ -370,18 +383,29 @@ namespace EmoTracker.Data.Packages
                             primary.ActivatePackage(ExistingPackage, variant);
                         }
 
+                        DownloadStatus = DownloadStatus.Complete;
                         return;
                     }
                 }
 
                 Status = PackageStatus.DownloadError;
+                DownloadStatus = DownloadStatus.Error;
             }
             catch (Exception outerException)
             {
                 System.Diagnostics.Debug.WriteLine(outerException);
+                Status = PackageStatus.DownloadError;
+                DownloadStatus = DownloadStatus.Error;
             }
             finally
             {
+                string path = e.UserState as string;
+                if (!string.IsNullOrWhiteSpace(path))
+                {
+                    try { File.Delete(path); }
+                    catch { }
+                }
+
                 PackageManager.Instance.DownloadNotInProgress = true;
             }
         }
@@ -546,7 +570,7 @@ namespace EmoTracker.Data.Packages
                                         }
 
                                         if (!string.IsNullOrWhiteSpace(instance.Name) &&
-                                            !string.IsNullOrWhiteSpace(instance.UID) &&
+                                            PackagePath.IsValidPathSegment(instance.UID) &&
                                             !string.IsNullOrWhiteSpace(instance.URL))
                                         {
                                             parsed.Add(instance);
