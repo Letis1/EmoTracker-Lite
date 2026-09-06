@@ -1,10 +1,7 @@
 using EmoTracker.Core;
-using EmoTracker.Data.JSON;
 using EmoTracker.Data.Layout;
 using EmoTracker.Data.Locations;
 using EmoTracker.Data.Settings;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System;
 using System.IO;
 
@@ -188,6 +185,16 @@ namespace EmoTracker.Data.Sessions
             pi.ImageCache.Clear();
         }
 
+        static void Apply(TrackerState target, Packages.Schema.PackageSettingsDto settings)
+        {
+            target.AllowResize = settings.AllowResize ?? true;
+
+            if (settings.DisabledImageFilter != null)
+                target.DisabledImageFilterSpec = settings.DisabledImageFilter;
+
+            target.Locations.ApplyPackageVisualProperties(settings, target.Locations.Root);
+        }
+
         static void ResetPackageSettings(TrackerState target)
         {
             target.AllowResize = true;
@@ -210,16 +217,12 @@ namespace EmoTracker.Data.Sessions
                         {
                             using (StreamReader reader = new StreamReader(s))
                             {
-                                JObject root = (JObject)JToken.ReadFrom(new JsonTextReader(reader));
-                                target.AllowResize = root.GetValue<bool>("allow_resize", true);
-
-                                string spec = root.GetValue<string>("disabled_image_filter", null);
-                                if (spec != null)
-                                    target.DisabledImageFilterSpec = spec;
-
-                                target.Locations.ParseLocationVisualProperties(root, target.Locations.Root, package);
-
-                                AccessibilityRule.EnableCache = root.GetValue<bool>("enable_accessibility_rule_caching", true);
+                                var settings = Packages.Schema.PackageSchema.ParsePackageSettings(reader.ReadToEnd());
+                                if (settings != null)
+                                {
+                                    Apply(target, settings);
+                                    AccessibilityRule.EnableCache = settings.EnableAccessibilityRuleCaching ?? true;
+                                }
 
                                 bLoadedSettings = true;
                             }
@@ -244,13 +247,9 @@ namespace EmoTracker.Data.Sessions
                             if (s == null) return;
                             using (StreamReader reader = new StreamReader(s))
                             {
-                                JObject root = (JObject)JToken.ReadFrom(new JsonTextReader(reader));
-                                target.AllowResize = root.GetValue<bool>("allow_resize", true);
-                                string spec = root.GetValue<string>("disabled_image_filter", null);
-                                if (spec != null)
-                                    target.DisabledImageFilterSpec = spec;
-
-                                target.Locations.ParseLocationVisualProperties(root, target.Locations.Root, package);
+                                var settings = Packages.Schema.PackageSchema.ParsePackageSettings(reader.ReadToEnd());
+                                if (settings != null)
+                                    Apply(target, settings);
                             }
                         }
                     }

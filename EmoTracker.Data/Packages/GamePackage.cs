@@ -1,7 +1,4 @@
 ﻿using EmoTracker.Core;
-using EmoTracker.Data.JSON;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -320,56 +317,46 @@ namespace EmoTracker.Data.Packages
                     {
                         using (StreamReader reader = new StreamReader(s))
                         {
-                            JObject manifest = (JObject)JToken.ReadFrom(new JsonTextReader(reader));
+                            Schema.ManifestDto manifest = Schema.PackageSchema.ParseManifest(reader.ReadToEnd());
                             if (manifest != null)
                             {
-                                mName = manifest.GetValue<string>("name");
-                                mPlatform = manifest.GetEnumValue<GamePlatform>("platform");
-                                mGameName = manifest.GetValue<string>("game_name");
-                                mGameVariant = manifest.GetValue<string>("game_variant");
-                                mAuthor = manifest.GetValue<string>("author");
-                                mUnsafe = manifest.GetValue<bool>("enable_unsafe_scripting", false);
-                                
-                                mPackageUID = manifest.GetValue<string>("uid");
+                                mName = manifest.Name;
+                                Enum.TryParse(manifest.Platform, true, out mPlatform);
+                                mGameName = manifest.GameName;
+                                mGameVariant = manifest.GameVariant;
+                                mAuthor = manifest.Author;
+                                mUnsafe = manifest.EnableUnsafeScripting ?? false;
+
+                                mPackageUID = manifest.Uid;
                                 if (string.IsNullOrWhiteSpace(mPackageUID))
-                                    mPackageUID = manifest.GetValue<string>("package_uid");
+                                    mPackageUID = manifest.PackageUid;
 
-                                if (!Version.TryParse(manifest.GetValue<string>("version"), out mVersion))
-                                    Version.TryParse(manifest.GetValue<string>("package_version"), out mVersion);
+                                if (!Version.TryParse(manifest.Version, out mVersion))
+                                    Version.TryParse(manifest.PackageVersion, out mVersion);
 
-                                Version.TryParse(manifest.GetValue<string>("layout_engine_version"), out mLayoutEngineVersion);
+                                Version.TryParse(manifest.LayoutEngineVersion, out mLayoutEngineVersion);
 
-                                JArray autoTrackerProviders = manifest.GetValue<JArray>("auto_tracker_providers");
-                                if (autoTrackerProviders != null)
+                                if (manifest.AutoTrackerProviders != null)
                                 {
-                                    foreach (var item in autoTrackerProviders)
+                                    foreach (string providerUid in manifest.AutoTrackerProviders)
                                     {
-                                        string providerUid = item.Value<string>();
                                         if (!string.IsNullOrWhiteSpace(providerUid))
                                             mAutoTrackerProviders.Add(providerUid);
                                     }
                                 }
 
-                                JObject variantDefs = manifest.GetValue<JObject>("variants");
-                                if (variantDefs != null)
+                                if (manifest.Variants != null)
                                 {
-                                    foreach (var key in variantDefs.Properties())
+                                    foreach (var variant in manifest.Variants)
                                     {
-                                        string name = key.Name;
-
-                                        JObject def = variantDefs.GetValue<JObject>(key.Name);
-                                        if (def != null)
+                                        if (!string.IsNullOrWhiteSpace(variant.Value?.DisplayName))
                                         {
-                                            string displayName = def.GetValue<string>("display_name");
-                                            if (!string.IsNullOrWhiteSpace(displayName))
+                                            mAvailableVariants.Add(new Variant(this)
                                             {
-                                                mAvailableVariants.Add(new Variant(this)
-                                                {
-                                                    UniqueID = name,
-                                                    DisplayName = displayName,
-                                                    OverridePath = Path.Combine(OverridePath, name)
-                                                });
-                                            }
+                                                UniqueID = variant.Key,
+                                                DisplayName = variant.Value.DisplayName,
+                                                OverridePath = Path.Combine(OverridePath, variant.Key)
+                                            });
                                         }
                                     }
                                 }

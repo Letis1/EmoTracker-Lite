@@ -126,30 +126,18 @@ namespace EmoTracker.Data
             mRoot.ClosedChestImage = ImageReference.FromExternalURI(new Uri("pack://application:,,,/EmoTracker;component/Resources/chest_closed.png"));
         }
 
-        public void ParseLocationVisualProperties(JObject data, LocationVisualProperties visual, IGamePackage package)
+        public void ApplyPackageVisualProperties(Packages.Schema.PackageSettingsDto settings, LocationVisualProperties visual)
         {
-            ImageReference openImg = ImageReference.FromPackRelativePath(this.State?.PackageInstance, data.GetValue<string>("chest_opened_img"));
+            ImageReference openImg = ImageReference.FromPackRelativePath(this.State?.PackageInstance, settings.ChestOpenedImg);
             if (openImg != null)
                 visual.OpenChestImage = openImg;
 
-            ImageReference closedImg = ImageReference.FromPackRelativePath(this.State?.PackageInstance, data.GetValue<string>("chest_unopened_img"));
+            ImageReference closedImg = ImageReference.FromPackRelativePath(this.State?.PackageInstance, settings.ChestUnopenedImg);
             if (closedImg != null)
                 visual.ClosedChestImage = closedImg;
 
-            string testForAlwaysAllowChestManipulation = data.GetValue<string>("always_allow_chest_manipulation");
-            if (!string.IsNullOrWhiteSpace(testForAlwaysAllowChestManipulation))
-            {
-                visual.AlwaysAllowChestManipulation = data.GetValue<bool>("always_allow_chest_manipulation", false);
-            }
-
-            if (!object.ReferenceEquals(visual, Root))
-            {
-                string testForAutoUnpinOnClear = data.GetValue<string>("auto_unpin_on_clear");
-                if (!string.IsNullOrWhiteSpace(testForAutoUnpinOnClear))
-                {
-                    visual.AutoUnpinOnClear = data.GetValue<bool>("auto_unpin_on_clear", false);
-                }
-            }
+            if (settings.AlwaysAllowChestManipulation.HasValue)
+                visual.AlwaysAllowChestManipulation = settings.AlwaysAllowChestManipulation.Value;
         }
 
         public bool LegacyLoad(IGamePackage package, Sessions.TrackerState state)
