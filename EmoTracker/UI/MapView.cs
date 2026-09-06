@@ -226,6 +226,13 @@ namespace EmoTracker.UI
             mHitRects.Clear();
             if (mMap == null) return;
 
+            // A pin border drawn antialiased spreads across two device pixels whenever the
+            // pin lands off the pixel grid, which reads as a thicker, off-centre outline.
+            using var aliased = context.PushRenderOptions(
+                new RenderOptions { EdgeMode = EdgeMode.Aliased });
+
+            DeviceGrid grid = DeviceGrid.For(this);
+
             foreach (MapLocation ml in mLocations)
             {
                 if (!IsLocationVisible(ml)) continue;
@@ -236,9 +243,10 @@ namespace EmoTracker.UI
                 mHitRects.Add((ml, rect));
 
                 IBrush fill = AccessibilityBrush(ml.Location?.AccessibilityLevel ?? AccessibilityLevel.None);
-                double bt = ml.BorderThickness;
+                Rect snapped = grid.Snap(rect);
+                double bt = grid.SnapThickness(ml.BorderThickness);
                 var pen = bt > 0 ? BorderPen(bt) : null;
-                var inner = bt > 0 ? rect.Deflate(bt / 2.0) : rect;
+                var inner = bt > 0 ? snapped.Deflate(bt / 2.0) : snapped;
                 context.DrawRectangle(fill, pen, inner);
 
                 if (ml.Location?.NoteTakingSite != null && !ml.Location.NoteTakingSite.Empty)
@@ -266,6 +274,63 @@ namespace EmoTracker.UI
                         badgeSize, badgeSize);
                     context.DrawImage(img, brect);
                 }
+            }
+        }
+
+        // Maps the control's coordinates onto whole device pixels. Rounding each edge of a
+        // pin independently is what leaves the border a pixel wider on one side.
+        readonly struct DeviceGrid
+        {
+            readonly double mScaleX, mScaleY, mOffsetX, mOffsetY;
+            readonly bool mValid;
+
+            DeviceGrid(double scaleX, double scaleY, double offsetX, double offsetY)
+            {
+                mScaleX = scaleX;
+                mScaleY = scaleY;
+                mOffsetX = offsetX;
+                mOffsetY = offsetY;
+                mValid = scaleX > 0 && scaleY > 0
+                         && !double.IsNaN(scaleX) && !double.IsNaN(scaleY)
+                         && !double.IsNaN(offsetX) && !double.IsNaN(offsetY);
+            }
+
+            public static DeviceGrid For(Visual visual)
+            {
+                TopLevel root = TopLevel.GetTopLevel(visual);
+                if (root == null) return default;
+
+                Matrix? transform = visual.TransformToVisual(root);
+                if (!transform.HasValue) return default;
+
+                Matrix m = transform.Value;
+                double dpi = root.RenderScaling;
+                return new DeviceGrid(m.M11 * dpi, m.M22 * dpi, m.M31 * dpi, m.M32 * dpi);
+            }
+
+            public Rect Snap(Rect rect)
+            {
+                if (!mValid) return rect;
+
+                double left = Math.Round(rect.X * mScaleX + mOffsetX);
+                double top = Math.Round(rect.Y * mScaleY + mOffsetY);
+
+                // Rounding the far edges instead would make the size depend on the position,
+                // so equal-sized pins would differ by a pixel and square ones stop being square.
+                double width = Math.Max(1.0, Math.Round(rect.Width * mScaleX));
+                double height = Math.Max(1.0, Math.Round(rect.Height * mScaleY));
+
+                return new Rect(
+                    (left - mOffsetX) / mScaleX,
+                    (top - mOffsetY) / mScaleY,
+                    width / mScaleX,
+                    height / mScaleY);
+            }
+
+            public double SnapThickness(double thickness)
+            {
+                if (!mValid || thickness <= 0) return thickness;
+                return Math.Max(1.0, Math.Round(thickness * mScaleX)) / mScaleX;
             }
         }
 
@@ -313,7 +378,8 @@ namespace EmoTracker.UI
         {
             if (nis <= 0) return;
             var box = new Rect(pinRect.Right - nis / 2.0, pinRect.Top - nis / 2.0, nis, nis);
-            context.DrawRectangle(sNoteBackground, null, new RoundedRect(box, 2));
+            using (context.PushRenderOptions(new RenderOptions { EdgeMode = EdgeMode.Antialias }))
+                context.DrawRectangle(sNoteBackground, null, new RoundedRect(box, 2));
 
             var foreground = NoteForeground();
             FormattedText ft = NoteGlyph(nis * 0.7, foreground);

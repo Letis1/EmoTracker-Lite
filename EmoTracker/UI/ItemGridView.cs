@@ -172,17 +172,30 @@ namespace EmoTracker.UI
             if (mRows.Count == 0) return;
 
             double badgeFont = mGrid?.BadgeFontSize ?? 12;
+
+            // Cells abut. An antialiased shared edge blends each side with the background
+            // instead of with its neighbour, which shows up as a seam along every cell.
+            using (context.PushRenderOptions(new RenderOptions { EdgeMode = EdgeMode.Aliased }))
+            {
+                foreach (Row r in mRows)
+                {
+                    double off = RowOffset(r);
+                    foreach (Cell c in r.Cells)
+                    {
+                        if (c.Item.Icon?.ResolvedImage is IImage img)
+                            context.DrawImage(img, new Rect(off + c.RelX, c.Top, c.W, c.H));
+                    }
+                }
+            }
+
             foreach (Row r in mRows)
             {
                 double off = RowOffset(r);
                 foreach (Cell c in r.Cells)
                 {
-                    var rect = new Rect(off + c.RelX, c.Top, c.W, c.H);
-                    if (c.Item.Icon?.ResolvedImage is IImage img)
-                        context.DrawImage(img, rect);
                     string badge = c.Item.BadgeText;
                     if (!string.IsNullOrEmpty(badge))
-                        DrawBadge(context, rect, badge, badgeFont);
+                        DrawBadge(context, new Rect(off + c.RelX, c.Top, c.W, c.H), badge, badgeFont);
                 }
             }
         }

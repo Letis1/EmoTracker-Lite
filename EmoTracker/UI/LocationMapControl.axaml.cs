@@ -9,6 +9,7 @@ using EmoTracker.Data.Layout;
 using EmoTracker.Data.Locations;
 using EmoTracker.Data.Media;
 using EmoTracker.UI.Controls;
+using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using System;
 using System.Collections;
@@ -107,6 +108,7 @@ namespace EmoTracker.UI
                 panel.Orientation = EffectiveMapOrientation;
         }
 
+
         #region -- Details View --
 
         private Control? mDetailsTarget;
@@ -158,29 +160,16 @@ namespace EmoTracker.UI
             if (!LocationDetails.IsOpen)
                 return;
 
-            var source = e.Source as Visual;
-            var topLevel = sender as Visual;
-            bool insidePopupOrOverlay = false;
-            Visual? root = null;
-
-            while (source != null)
+            // Each open popup is its own visual root, so a press in a popup opened from
+            // inside this one looks like a press outside it. The logical tree stays
+            // connected across both, so walk that.
+            for (ILogical? l = e.Source as ILogical; l != null; l = l.LogicalParent)
             {
-                if (source == LocationDetailsContent)
-                {
-                    insidePopupOrOverlay = true;
-                    break;
-                }
-                root = source;
-                source = source.GetVisualParent();
+                if (ReferenceEquals(l, LocationDetails))
+                    return;
             }
 
-            if (!insidePopupOrOverlay && root != null && root != topLevel)
-                insidePopupOrOverlay = true;
-
-            if (!insidePopupOrOverlay)
-            {
-                LocationDetails.IsOpen = false;
-            }
+            LocationDetails.IsOpen = false;
         }
 
         #endregion
