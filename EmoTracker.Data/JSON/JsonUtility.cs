@@ -5,15 +5,6 @@ namespace EmoTracker.Data.JSON
 {
     public static class JsonUtility
     {
-        public static string GetStringValue(this JObject token, string key)
-        {
-            JToken value;
-            if (token.TryGetValue(key, out value) && value != null)
-                return token.Value<string>();
-
-            return null;
-        }
-
         public static T GetValue<T>(this JObject token, string key, T defaultValue = default(T))
         {
             try

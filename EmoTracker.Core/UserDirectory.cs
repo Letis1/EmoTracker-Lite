@@ -28,7 +28,7 @@ namespace EmoTracker.Core
             try
             {
                 if (!Directory.Exists(path))
-                    Directory.CreateDirectory(mPath);
+                    Directory.CreateDirectory(path);
 
                 return true;
             }
