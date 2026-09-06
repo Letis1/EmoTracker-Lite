@@ -86,6 +86,7 @@ internal static class LayoutDefinitionReader
                 return new ItemGridLayoutDefinition(
                     common,
                     element.ItemMargin ?? "5",
+                    element.Margin ?? "5",
                     element.ItemWidth ?? size,
                     element.ItemHeight ?? size,
                     element.BadgeFontSize ?? 12.0,

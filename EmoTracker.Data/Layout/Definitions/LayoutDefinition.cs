@@ -71,6 +71,9 @@ internal sealed record ItemLayoutDefinition(
 internal sealed record ItemGridLayoutDefinition(
     LayoutCommonDefinition Common,
     string ItemMargin,
+    // An item grid pads itself when "margin" is absent. Common.Margin cannot carry this:
+    // it defaults to 0 for every other element type.
+    string LegacyMargin,
     double ItemWidth,
     double ItemHeight,
     double BadgeFontSize,

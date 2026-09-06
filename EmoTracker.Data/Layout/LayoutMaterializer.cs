@@ -92,7 +92,7 @@ internal static class LayoutMaterializer
                     element.ItemHeight,
                     element.BadgeFontSize,
                     element.Rows.Select(row => row.Select(code => state?.Items?.FindProvidingItemForCode(code))));
-                grid.InitializePack(data, UsesLegacyGridMargin(package) ? element.Common.Margin : null);
+                grid.InitializePack(data, UsesLegacyGridMargin(package) ? element.LegacyMargin : null);
                 return grid;
             }
 
