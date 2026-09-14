@@ -98,30 +98,13 @@ namespace EmoTracker.Data.Sessions
             var root = SaveProgressToJObject(dataAction);
             if (root == null) return false;
 
-            try
+            using (TextWriter textWriter = new StreamWriter(path))
+            using (JsonTextWriter writer = new JsonTextWriter(textWriter))
             {
-                using (TextWriter textWriter = new StreamWriter(path))
-                using (JsonTextWriter writer = new JsonTextWriter(textWriter))
-                {
-                    writer.Formatting = Formatting.Indented;
-                    root.WriteTo(writer);
-                }
-                return true;
+                writer.Formatting = Formatting.Indented;
+                root.WriteTo(writer);
             }
-            catch
-            {
-                if (Scripts?.NotificationService != null)
-                {
-                    Scripts.NotificationService.PushMarkdownNotification(Scripting.NotificationType.Error,
-@"### Couldn't Save Progress
-
-An error occurred while saving. This may be due to anti-virus/malware software protecting your chosen save directory over-aggressively.
-* Ensure you have write permissions for the directory you chose
-* Saving to a different location may work");
-                }
-            }
-
-            return false;
+            return true;
         }
 
         public JObject SaveProgressToJObject(Action<JObject> dataAction = null)
@@ -147,56 +130,6 @@ An error occurred while saving. This may be due to anti-virus/malware software p
 
             dataAction?.Invoke(root);
             return root;
-        }
-
-        public bool LoadProgress(string path, Action<JObject> dataAction = null)
-        {
-            try
-            {
-                Scripts?.Output("Loading save game \"{0}\"", path);
-                Scripts?.InvokeStandardCallback(StandardCallback.StartLoadingSaveFile);
-
-                using (StreamReader reader = new StreamReader(path))
-                {
-                    JObject root = (JObject)JToken.ReadFrom(new JsonTextReader(reader));
-
-                    string packageUID = root.GetValue<string>("package_uid");
-                    string packageVariantUID = root.GetValue<string>("package_variant_uid");
-
-                    Version packVersion;
-                    Version.TryParse(root.GetValue<string>("package_version"), out packVersion);
-
-                    GamePack package = PackageManager.Instance.FindInstalledPackage(packageUID);
-                    if (package == null) return false;
-                    if (package.Version != packVersion) return false;
-
-                    PackVariant packageVariant = package.FindVariant(packageVariantUID);
-                    if (!string.IsNullOrWhiteSpace(packageVariantUID) && packageVariant == null)
-                        return false;
-
-                    PackageInstance.Adopt(this, package, packageVariant);
-                    PackageLoader.LoadInto(this, package, packageVariant, suspendPackReadyEvent: true);
-
-                    if (!LoadProgressFromJObject(root)) return false;
-
-                    dataAction?.Invoke(root);
-                }
-                return true;
-            }
-            catch (Exception ex)
-            {
-                Scripts?.OutputError("Error encountered while loading save game");
-                Scripts?.OutputException(ex);
-            }
-            finally
-            {
-                Scripts?.InvokeStandardCallback(StandardCallback.FinishLoadingSaveFile);
-                Scripts?.InvokeStandardCallback(StandardCallback.PackReady);
-
-                Scripts?.Output("Finished loading save game \"{0}\"", path);
-            }
-
-            return false;
         }
 
         public bool LoadProgressFromJObject(JObject root)

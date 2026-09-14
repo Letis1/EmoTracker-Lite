@@ -84,13 +84,13 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             mCommands.Add(new TerminalCommand
             {
                 Name = "save",
-                Description = "Save the bound state's progress. Usage: /save <path>",
+                Description = "Save the open tracker's progress. Usage: /save <path>",
                 Execute = CmdSave,
             });
             mCommands.Add(new TerminalCommand
             {
                 Name = "load",
-                Description = "Load a save into the bound state. Usage: /load <path>",
+                Description = "Load a save file in place of the open tracker. Usage: /load <path>",
                 Execute = CmdLoad,
             });
             mCommands.Add(new TerminalCommand
@@ -301,7 +301,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             }
             try
             {
-                bool ok = state.SaveProgress(path);
+                bool ok = ApplicationModel.Instance.SaveProgress(path);
                 state.Scripts.Output(ok ? $"Saved to {path}." : "Save returned false.");
             }
             catch (Exception ex)
@@ -310,7 +310,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             }
         }
 
-        void CmdLoad(TrackerState state, string args)
+        async void CmdLoad(TrackerState state, string args)
         {
             if (state?.Scripts == null) return;
             var path = args?.Trim();
@@ -321,12 +321,16 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             }
             try
             {
-                bool ok = state.LoadProgress(path);
-                state.Scripts.Output(ok ? $"Loaded {path}." : "Load returned false.");
+                string failure = await ApplicationModel.Instance.LoadSaveFileAsync(path);
+                var scripts = ApplicationModel.Instance.PrimaryState?.Scripts;
+                if (failure == null)
+                    scripts?.Output($"Loaded {path}.");
+                else
+                    scripts?.OutputError("Load failed: " + failure);
             }
             catch (Exception ex)
             {
-                state.Scripts.OutputError("Load failed: " + ex.Message);
+                ApplicationModel.Instance.PrimaryState?.Scripts?.OutputError("Load failed: " + ex.Message);
             }
         }
 

@@ -50,8 +50,6 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
     public AsyncDelegateCommand SaveAsCommand { get; private set; }
     public AsyncDelegateCommand OpenCommand { get; private set; }
 
-    public AsyncDelegateCommand SaveAllCommand { get; private set; }
-
     public DelegateCommand OpenPackageDocumentationCommand { get; private set; }
 
     public DelegateCommand ResetLayoutScaleCommand { get; private set; }
@@ -228,7 +226,6 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         SaveCommand = new AsyncDelegateCommand(SaveHandler, CanSave);
         SaveAsCommand = new AsyncDelegateCommand(SaveAsHandler, CanSave);
         OpenCommand = new AsyncDelegateCommand(OpenHandler);
-        SaveAllCommand = new AsyncDelegateCommand(SaveAllHandler, CanSaveAll);
 
         OpenPackageDocumentationCommand = new DelegateCommand(OpenPackageDocumentation, CanOpenPackageDocumentation);
         ResetLayoutScaleCommand = new DelegateCommand(ResetLayoutScale);
@@ -382,7 +379,7 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
             case UninstallResult.Success:
                 break;
             case UninstallResult.FailedUninstall:
-                msg = $"Failed to uninstall \"{package.Name}\"! Please ensure no other applications are using the file and try again.";
+                msg = $"Failed to uninstall \"{package.Name}\". Another application may be using its files.";
                 caption = "Failed to Uninstall";
                 await DialogService.Instance.ShowOKAsync(caption, msg);
                 break;
@@ -416,9 +413,7 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
             else
                 PushMarkdownNotification(NotificationType.Error, string.Format(
                     @"### Cannot open override folder
-Failed to find or create the active pack's override folder at `{0}`.
-
-Make sure you have available disk space and permissions for the selected location.",
+Failed to find or create the active pack's override folder at `{0}`.",
                     ActiveGamePackage.OverridePath)
                 );
         }
@@ -553,37 +548,12 @@ Make sure you have available disk space and permissions for the selected locatio
         string filename = await DialogService.Instance.OpenFileAsync("EmoTracker Save File (*.json)|*.json", defaultSaveDataPath);
         if (filename != null)
         {
-            bool isWorkspace = TrySniffWorkspaceFile(filename);
-            if (isWorkspace)
+            string failure = await LoadSaveFileAsync(filename);
+            if (failure != null)
             {
-                try
-                {
-                    JObject root;
-                    using (var reader = new StreamReader(filename))
-                        root = (JObject)JToken.ReadFrom(new JsonTextReader(reader));
-
-                    RestoreWorkspaceFromJObject(root);
-
-                    PushMarkdownNotification(NotificationType.Message, string.Format(
-                        @"### Workspace Loaded
-Successfully restored workspace from ```{0}```",
-                        filename));
-                }
-                catch (Exception ex)
-                {
-                    await DialogService.Instance.ShowOKAsync("Failed to load workspace…",
-                        "Failed to load the requested workspace save file.\n\n" + ex.Message);
-                }
-            }
-            else if (!await LoadProgressFromUiAsync(filename))
-            {
-                await DialogService.Instance.ShowOKAsync("Failed to load save data...",
-                    "Failed to load the requested save file. Possible reasons include:\n\n" +
-                    "• The original pack or variant no longer exists\n" +
-                    "• The save data has been corruped\n" +
-                    "• The pack version is different from the version used to save\n" +
-                    "• The pack contents do not match the save data.\n\n" +
-                    "Note that certain types of user overrides can affect this, if added/changed since saving.");
+                await DialogService.Instance.ShowOKAsync(
+                    "Failed to load save data...",
+                    failure);
             }
             else
             {
@@ -592,32 +562,6 @@ Successfully restored workspace from ```{0}```",
         }
 
         tcs?.TrySetResult(null);
-    }
-
-    static bool TrySniffWorkspaceFile(string path)
-    {
-        try
-        {
-            using (var reader = new StreamReader(path))
-            using (var jr = new JsonTextReader(reader))
-            {
-                while (jr.Read())
-                {
-                    if (jr.TokenType == JsonToken.PropertyName && (string)jr.Value == "type")
-                    {
-                        if (jr.Read() && jr.TokenType == JsonToken.String)
-                            return (string)jr.Value == WorkspaceTypeMarker;
-                        return false;
-                    }
-                    if (jr.TokenType == JsonToken.StartObject && jr.Depth > 1) jr.Skip();
-                    else if (jr.TokenType == JsonToken.StartArray && jr.Depth > 0) jr.Skip();
-                }
-            }
-        }
-        catch
-        {
-        }
-        return false;
     }
 
     private bool CanSave(object obj)
@@ -651,7 +595,7 @@ Successfully restored workspace from ```{0}```",
         {
             PushMarkdownNotification(NotificationType.Error, string.Format(
                 @"### Failed to Save Progress
-Failed to create the default save directory at ```{0}```. Make sure you have available disk space and permissions for the default location.",
+Failed to create the default save directory at ```{0}```.",
                 defaultSaveDataPath)
             );
         }
@@ -713,6 +657,7 @@ Failed to create the default save directory at ```{0}```. Make sure you have ava
         var target = PrimaryState;
         if (target == null) return false;
 
+        string error = null;
         try
         {
             bool bResult = target.SaveProgress(path, (JObject root) =>
@@ -737,214 +682,25 @@ Successfully saved progress to ```{0}```",
                 return true;
             }
         }
-        catch
+        catch (Exception e)
         {
+            error = e.Message;
         }
 
         PushMarkdownNotification(NotificationType.Error, string.Format(
             @"### Failed to Save Progress
-Failed to save progress to ```{0}```. Make sure you have available disk space and permissions for the selected location.",
-            path));
-
-        return false;
-    }
-
-    const string WorkspaceTypeMarker = "emotracker_workspace";
-    const int WorkspaceFormatVersion = 1;
-
-    bool CanSaveAll(object obj)
-    {
-        return PrimaryState?.PackageInstance?.GamePackage != null;
-    }
-
-    async void SaveAllHandler(object obj, TaskCompletionSource<object> tcs)
-    {
-        string defaultSaveDataPath = Path.Combine(UserDirectory.Path, "saves");
-        try
-        {
-            if (!Directory.Exists(defaultSaveDataPath))
-                Directory.CreateDirectory(defaultSaveDataPath);
-        }
-        catch
-        {
-        }
-
-        string filename = await DialogService.Instance.SaveFileAsync(
-            "EmoTracker Workspace (*.json)|*.json", defaultSaveDataPath);
-        if (string.IsNullOrWhiteSpace(filename))
-        {
-            tcs?.TrySetResult(null);
-            return;
-        }
-
-        try
-        {
-            JObject root = BuildWorkspaceJObject();
-            using (TextWriter textWriter = new StreamWriter(filename))
-            using (JsonTextWriter writer = new JsonTextWriter(textWriter))
-            {
-                writer.Formatting = Formatting.Indented;
-                root.WriteTo(writer);
-            }
-
-            PrimaryState?.MarkClean();
-
-            PushMarkdownNotification(NotificationType.Message, string.Format(
-                @"### Workspace Saved
-Successfully saved to ```{0}```",
-                filename));
-        }
-        catch (Exception ex)
-        {
-            PushMarkdownNotification(NotificationType.Error, string.Format(
-                @"### Failed to Save Workspace
-Failed to save workspace to ```{0}```.
+Failed to save progress to ```{0}```.
 
 {1}",
-                filename, ex.Message));
-        }
-
-        tcs?.TrySetResult(null);
-    }
-
-    JObject BuildWorkspaceJObject()
-    {
-        var root = new JObject();
-        root["type"] = WorkspaceTypeMarker;
-        root["version"] = WorkspaceFormatVersion;
-        root["creation_time"] = DateTime.Now.ToString();
-
-        if (MainWindow is Window w)
-        {
-            try
-            {
-                root["x"] = w.Position.X;
-                root["y"] = w.Position.Y;
-                root["width"] = double.IsFinite(w.Width) ? w.Width : 0.0;
-                root["height"] = double.IsFinite(w.Height) ? w.Height : 0.0;
-                root["maximized"] = w.WindowState == WindowState.Maximized;
-            }
-            catch { }
-        }
-
-        var state = PrimaryState;
-        var stateData = state?.SaveProgressToJObject();
-        if (stateData != null)
-        {
-            root["state_name"] = state.Name ?? string.Empty;
-            root["state"] = stateData;
-        }
-
-        return root;
-    }
-
-    void RestoreWorkspaceFromJObject(JObject root)
-    {
-        PrimaryState = null;
-        var current = mActivePackageInstance;
-        ActivePackageInstance = null;
-        try { current?.Dispose(); }
-        catch { }
-
-        var targetWindow = MainWindow;
-        if (targetWindow == null) return;
-
-        try
-        {
-            bool maximized = root.GetValue<bool>("maximized", false);
-            int x = (int)root.GetValue<double>("x", targetWindow.Position.X);
-            int y = (int)root.GetValue<double>("y", targetWindow.Position.Y);
-            double width = root.GetValue<double>("width", 0.0);
-            double height = root.GetValue<double>("height", 0.0);
-
-            if (!maximized)
-            {
-                targetWindow.WindowStartupLocation = WindowStartupLocation.Manual;
-                targetWindow.Position = new PixelPoint(x, y);
-                if (width > 0) targetWindow.Width = width;
-                if (height > 0) targetWindow.Height = height;
-            }
-            else
-            {
-                targetWindow.WindowState = WindowState.Maximized;
-            }
-        }
-        catch { }
-
-        var stateData = root.GetValue<JObject>("state");
-        if (stateData != null)
-        {
-            var state = RestoreStateFromJObject(root.GetValue<string>("state_name"), stateData);
-            if (state != null)
-            {
-                PrimaryState = state;
-                state.MarkClean();
-            }
-        }
-
-        ActivePackageInstance = PrimaryState?.PackageInstance;
-        FirePackageLoadedFanout();
-    }
-
-    TrackerState RestoreStateFromJObject(string stateName, JObject stateData)
-    {
-        string packageUID = stateData.GetValue<string>("package_uid");
-        string packageVariantUID = stateData.GetValue<string>("package_variant_uid");
-        if (string.IsNullOrWhiteSpace(packageUID)) return null;
-
-        GamePack package = PackageManager.Instance.FindInstalledPackage(packageUID);
-        if (package == null) return null;
-        PackVariant variant = !string.IsNullOrWhiteSpace(packageVariantUID)
-            ? package.FindVariant(packageVariantUID)
-            : package.AvailableVariants?.FirstOrDefault();
-
-        var pi = GetOrCreatePackageInstance(package, variant);
-        string name = !string.IsNullOrWhiteSpace(stateName) ? stateName : package.UniqueId;
-        var primary = pi.Publish(name);
-
-        if (!primary.LoadProgressFromJObject(stateData))
-        {
-            try { CloseState(primary); }
-            catch { }
-            return null;
-        }
-
-        return primary;
-    }
-
-    public bool LoadProgress(string path)
-    {
-        var target = PrimaryState;
-        if (target == null) return false;
-
-        var oldPi = target.PackageInstance;
-
-        if (target.LoadProgress(path, (JObject root) =>
-            {
-                WindowService.Instance.MainWindowWidth = root.GetValue<double>("main_window_width", WindowService.Instance.MainWindowWidth);
-                WindowService.Instance.MainWindowHeight = root.GetValue<double>("main_window_height", WindowService.Instance.MainWindowHeight);
-
-                ServicesFor(target)?.LoadNotes(root["tracker_notes"]);
-            }))
-        {
-            var newPi = target.PackageInstance;
-            if (!ReferenceEquals(oldPi, newPi))
-            {
-                ActivePackageInstance = newPi;
-                oldPi?.Dispose();
-            }
-
-            AcquireLayouts();
-            PrimaryState?.MarkClean();
-            return true;
-        }
+            path, error));
 
         return false;
     }
 
-    async Task<bool> LoadProgressFromUiAsync(string path)
+    // Returns why the file could not be restored, or null once it has been.
+    internal async Task<string> LoadSaveFileAsync(string path)
     {
-        if (IsPackageLoading) return false;
+        if (IsPackageLoading) return "Another pack is still loading.";
 
         JObject root;
         try
@@ -958,24 +714,34 @@ Failed to save workspace to ```{0}```.
         catch (Exception e)
         {
             Log.Error("Failed to read save file {0}: {1}", path, e);
-            return false;
+            return "The file could not be read: " + e.Message;
         }
 
-        string packageUID = root.GetValue<string>("package_uid");
-        string packageVariantUID = root.GetValue<string>("package_variant_uid");
-        if (string.IsNullOrWhiteSpace(packageUID)) return false;
+        // Workspace files nest the tracker progress under "state".
+        JObject saved = root.GetValue<string>("type") == "emotracker_workspace"
+            ? root.GetValue<JObject>("state")
+            : root;
+        if (saved == null) return "The file does not contain a saved tracker.";
 
-        if (!Version.TryParse(root.GetValue<string>("package_version"), out var packVersion))
-            return false;
+        string packageUID = saved.GetValue<string>("package_uid");
+        if (string.IsNullOrWhiteSpace(packageUID)) return "The file does not name a pack.";
 
         var package = PackageManager.Instance.FindInstalledPackage(packageUID);
-        if (package == null || package.Version != packVersion) return false;
+        if (package == null) return $"The pack \"{packageUID}\" is not installed.";
 
+        if (!Version.TryParse(saved.GetValue<string>("package_version"), out var packVersion))
+            return "The file does not record a valid pack version.";
+
+        if (package.Version != packVersion)
+            return $"It was saved with version {packVersion} of {package.DisplayName}, but version {package.Version} is installed.";
+
+        string packageVariantUID = saved.GetValue<string>("package_variant_uid");
         var variant = package.FindVariant(packageVariantUID);
         if (!string.IsNullOrWhiteSpace(packageVariantUID) && variant == null)
-            return false;
+            return $"{package.DisplayName} has no variant \"{packageVariantUID}\".";
 
-        return await LoadAndActivateCandidateAsync(
+        // Whether a save fits the pack is only known after restoring it, so it goes into a candidate state.
+        bool loaded = await LoadAndActivateCandidateAsync(
             package,
             variant,
             $"save file {path}",
@@ -989,17 +755,18 @@ Failed to save workspace to ```{0}```.
                 bool restored;
                 try
                 {
-                    restored = state.LoadProgressFromJObject(root);
+                    restored = state.LoadProgressFromJObject(saved);
                 }
                 finally
                 {
                     state.Scripts?.InvokeStandardCallback(StandardCallback.FinishLoadingSaveFile);
                     state.Scripts?.InvokeStandardCallback(StandardCallback.PackReady);
-                    state.Scripts?.Output("Finished loading save game \"{0}\"", path);
                 }
 
                 if (!restored)
                     throw new InvalidDataException("The saved tracker state could not be restored.");
+
+                state.Scripts?.Output("Finished loading save game \"{0}\"", path);
             },
             state =>
             {
@@ -1008,6 +775,8 @@ Failed to save workspace to ```{0}```.
                 ServicesFor(state)?.LoadNotes(root["tracker_notes"]);
                 state.MarkClean();
             });
+
+        return loaded ? null : "The saved data does not match the contents of the installed pack.";
     }
 
         #endregion
@@ -1100,7 +869,7 @@ Failed to save workspace to ```{0}```.
             package,
             pi.ActiveVariant,
             $"package {package.UniqueId} during refresh",
-            $"### Couldn't refresh tracker\n\n`{package.DisplayName}` could not be reloaded. The previous tracker is still open.");
+            $"### Couldn't refresh tracker\n\n`{package.DisplayName}` could not be reloaded.");
     }
 
     public void ActivatePackage(GamePack package, PackVariant variant = null)
@@ -1132,7 +901,7 @@ Failed to save workspace to ```{0}```.
             package,
             variant,
             $"package {package.UniqueId}",
-            $"### Couldn't load package\n\n`{package.DisplayName}` could not be loaded. The previous tracker is still open.");
+            $"### Couldn't load package\n\n`{package.DisplayName}` could not be loaded.");
     }
 
     async Task<bool> LoadAndActivateCandidateAsync(

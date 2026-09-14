@@ -660,7 +660,7 @@ namespace EmoTracker.Data
                     if (sectionDataArray != null && location.Sections.Count() != sectionDataArray.Count)
                         return false;
 
-                    foreach (JObject sectionData in sectionDataArray)
+                    foreach (JObject sectionData in sectionDataArray ?? new JArray())
                     {
                         Section section = location.ResolvePersistableSectionReference(sectionData.GetValue<string>("section_reference"));
                         if (section == null)
