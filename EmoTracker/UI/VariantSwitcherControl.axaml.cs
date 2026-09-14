@@ -8,7 +8,7 @@ using EmoTracker.Data.Sessions;
 using System.Linq;
 using EmoTracker.Data.Packages;
 
-namespace EmoTracker.Extensions.VariantSwitcher
+namespace EmoTracker.UI
 {
     public partial class VariantSwitcherControl : UserControl
     {
