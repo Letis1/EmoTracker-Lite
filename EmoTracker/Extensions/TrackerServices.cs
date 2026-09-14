@@ -1,13 +1,11 @@
 using System.Collections.Generic;
 using EmoTracker.Core.Services;
 using EmoTracker.Data.Sessions;
-using Newtonsoft.Json.Linq;
 
 namespace EmoTracker.Extensions
 {
     public sealed class TrackerServices
     {
-        public NoteTaking.NoteTakingExtension Notes { get; } = new NoteTaking.NoteTakingExtension();
         public AutoTracker.AutoTrackerExtension AutoTracker { get; } = new AutoTracker.AutoTrackerExtension();
 
         public DeveloperTerminal.DeveloperTerminalCoreExtension TerminalCore { get; } = new DeveloperTerminal.DeveloperTerminalCoreExtension();
@@ -29,7 +27,6 @@ namespace EmoTracker.Extensions
 
         public void Attach(TrackerState state)
         {
-            Notes.OnAttachedToState(state);
             AutoTracker.OnAttachedToState(state);
             TerminalCore.OnAttachedToState(state);
             TerminalLua.OnAttachedToState(state);
@@ -42,11 +39,6 @@ namespace EmoTracker.Extensions
             try { TerminalLua.OnDetachedFromState(state); } catch (System.Exception e) { Log.Warn("Terminal Lua failed to detach: {0}", e); }
             try { TerminalCore.OnDetachedFromState(state); } catch (System.Exception e) { Log.Warn("Terminal core failed to detach: {0}", e); }
             try { AutoTracker.OnDetachedFromState(state); } catch (System.Exception e) { Log.Warn("Auto-tracker failed to detach: {0}", e); }
-            try { Notes.OnDetachedFromState(state); } catch (System.Exception e) { Log.Warn("Notes failed to detach: {0}", e); }
         }
-
-        public JToken SaveNotes() => Notes.SerializeToJson();
-
-        public void LoadNotes(JToken token) => Notes.DeserializeFromJson(token);
     }
 }

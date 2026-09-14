@@ -7,7 +7,6 @@
         xmlns:packages="clr-namespace:EmoTracker.Data.Packages;assembly=EmoTracker.Data"
         xmlns:autotracker="clr-namespace:EmoTracker.Extensions.AutoTracker"
         xmlns:ndi="clr-namespace:EmoTracker.Extensions.NDI"
-        xmlns:notetaking="clr-namespace:EmoTracker.Extensions.NoteTaking"
         xmlns:variantswitcher="clr-namespace:EmoTracker.Extensions.VariantSwitcher"
         xmlns:ui="clr-namespace:EmoTracker.UI"
         xmlns:controls="clr-namespace:EmoTracker.UI.Controls;assembly=EmoTracker.UI"
@@ -244,9 +243,9 @@
                         VerticalAlignment="Center" Margin="3,2" MaxHeight="18"
                         DataContext="{Binding Ndi, Source={x:Static local:ApplicationModel.Instance}}"
                         IsVisible="{Binding Ndi.Active, Source={x:Static local:ApplicationModel.Instance}, FallbackValue=False}"/>
-                <notetaking:NoteTakingStatusBarIndicator
+                <ui:NoteTakingIconPopup EmptyForeground="#717171"
                         VerticalAlignment="Center" Margin="3,2" MaxHeight="18"
-                        DataContext="{Binding PrimaryServices.Notes.Site, Source={x:Static local:ApplicationModel.Instance}}"
+                        DataContext="{Binding PrimaryState.NoteTakingSite, Source={x:Static local:ApplicationModel.Instance}}"
                         IsVisible="{Binding HasActiveState, Source={x:Static local:ApplicationModel.Instance}, FallbackValue=False}"/>
                 <variantswitcher:VariantSwitcherControl
                         VerticalAlignment="Center" Margin="3,2" MaxHeight="18"

@@ -127,6 +127,7 @@ namespace EmoTracker.Data.Sessions
 
             Items.Save(root);
             Locations.Save(root);
+            root["tracker_notes"] = NoteTakingSite.AsJsonArray() ?? new JArray();
 
             dataAction?.Invoke(root);
             return root;
@@ -153,6 +154,7 @@ namespace EmoTracker.Data.Sessions
                         Settings.AlwaysAllowClearing = root.GetValue<bool>("always_allow_chest_manipulation", false);
                         Settings.AutoUnpinLocationsOnClear = root.GetValue<bool>("auto_unpin_locations_on_clear", true);
                         Settings.PinLocationsOnItemCapture = root.GetValue<bool>("pin_locations_on_item_capture", true);
+                        NoteTakingSite.PopulateWithJsonArray(root.GetValue<JArray>("tracker_notes"));
                     }
                 }
 

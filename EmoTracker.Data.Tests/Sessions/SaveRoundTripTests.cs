@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using EmoTracker.Data.Items;
 using EmoTracker.Data.Locations;
+using EmoTracker.Data.Notes;
 using EmoTracker.Data.Packages;
 using EmoTracker.Data.Sessions;
 using Newtonsoft.Json.Linq;
@@ -114,6 +115,10 @@ public class SaveRoundTripTests : IDisposable
             tower.Pinned = true;
             tower.ModifiedByUser = true;
 
+            var note = new MarkdownTextWithItemsNote { MarkdownSource = "Check the tower" };
+            note.AddItem(FindItem(saved, "Sword"));
+            saved.NoteTakingSite.AddNote(note);
+
             JObject root = saved.SaveProgressToJObject();
             Assert.NotNull(root);
 
@@ -133,6 +138,11 @@ public class SaveRoundTripTests : IDisposable
                     .First(l => string.Equals(l.Name, "Tower", StringComparison.Ordinal));
                 Assert.True(restoredTower.Pinned);
                 Assert.True(restoredTower.ModifiedByUser);
+
+                MarkdownTextWithItemsNote restoredNote = Assert.IsType<MarkdownTextWithItemsNote>(
+                    Assert.Single(restored.NoteTakingSite.Notes));
+                Assert.Equal("Check the tower", restoredNote.MarkdownSource);
+                Assert.Same(FindItem(restored, "Sword"), Assert.Single(restoredNote.Items));
             }
         }
     }

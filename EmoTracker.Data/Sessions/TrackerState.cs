@@ -2,6 +2,7 @@ using EmoTracker.Core;
 using EmoTracker.Data.Items;
 using EmoTracker.Data.Layout;
 using EmoTracker.Data.Locations;
+using EmoTracker.Data.Notes;
 using EmoTracker.Data.Scripting;
 using System;
 using System.Collections.Generic;
@@ -41,6 +42,8 @@ namespace EmoTracker.Data.Sessions
         public LayoutManager Layouts { get; }
 
         public SessionSettings Settings { get; }
+
+        public NoteTakingSite NoteTakingSite { get; } = new NoteTakingSite();
 
         bool mIsDirty;
         public bool IsDirty
@@ -104,12 +107,14 @@ namespace EmoTracker.Data.Sessions
             Locations.State = this;
             Maps.State = this;
             Layouts.State = this;
+            NoteTakingSite.SetOwnerState(this);
         }
 
         public override void Dispose()
         {
             if (!mAdoptedCollaborators)
                 Scripts?.Dispose();
+            NoteTakingSite.Dispose();
             base.Dispose();
         }
     }

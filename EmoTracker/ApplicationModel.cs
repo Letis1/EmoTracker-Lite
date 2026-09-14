@@ -664,8 +664,6 @@ Failed to create the default save directory at ```{0}```.",
             {
                 root["main_window_width"] = WindowService.Instance.MainWindowWidth;
                 root["main_window_height"] = WindowService.Instance.MainWindowHeight;
-
-                root["tracker_notes"] = ServicesFor(target)?.SaveNotes() ?? new JArray();
             });
 
             if (bResult)
@@ -772,7 +770,6 @@ Failed to save progress to ```{0}```.
             {
                 WindowService.Instance.MainWindowWidth = root.GetValue<double>("main_window_width", WindowService.Instance.MainWindowWidth);
                 WindowService.Instance.MainWindowHeight = root.GetValue<double>("main_window_height", WindowService.Instance.MainWindowHeight);
-                ServicesFor(state)?.LoadNotes(root["tracker_notes"]);
                 state.MarkClean();
             });
 
