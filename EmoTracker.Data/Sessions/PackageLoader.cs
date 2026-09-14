@@ -88,6 +88,7 @@ public static class PackageLoader
         {
             progress?.Report("Preparing tracker…");
             LoadPhaseTiming.NoteMemory("before pack load");
+            package?.RefreshFiles();
             target.Locations.PushSuspendRefresh();
 
             target.Locations.RuleCache.Clear();

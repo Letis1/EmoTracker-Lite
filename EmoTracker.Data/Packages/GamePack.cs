@@ -259,6 +259,15 @@ public sealed class GamePack : ObservableObject, IMenuItemsProvider
         source.CopyTo(destination);
     }
 
+    public void RefreshFiles()
+    {
+        _files.Refresh();
+        foreach (PackVariant variant in _availableVariants)
+        {
+            variant.Files.Refresh();
+        }
+    }
+
     PackFiles FilesFor(PackVariant? variant) => variant?.Files ?? _files;
 
     static string? NormalizePath(string path)

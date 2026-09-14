@@ -91,6 +91,21 @@ public sealed class PackFilesTests : IDisposable
         Assert.Null(pack.Locate("../outside.txt"));
     }
 
+    // Overrides added while the app runs take effect on the next pack load, which refreshes.
+    [Fact]
+    public void A_layer_created_after_construction_is_used_after_a_refresh()
+    {
+        string overridePath = Path.Combine(_root, "override");
+        var files = new PackFiles([new PackDirectory(overridePath), Layer("pack", "pack")]);
+        Assert.Equal("pack", Read(files, "shared.txt"));
+
+        Directory.CreateDirectory(overridePath);
+        File.WriteAllText(Path.Combine(overridePath, "shared.txt"), "override");
+        files.Refresh();
+
+        Assert.Equal("override", Read(files, "shared.txt"));
+    }
+
     // The variant's own directory shadows the pack's copy, and a file the variant does not
     // carry still resolves from the pack.
     [Fact]
