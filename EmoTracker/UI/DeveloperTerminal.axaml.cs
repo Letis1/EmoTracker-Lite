@@ -7,8 +7,6 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using EmoTracker.Data;
 using EmoTracker.Data.Sessions;
-using EmoTracker.Extensions;
-using EmoTracker.Extensions.DeveloperTerminal;
 using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
@@ -20,7 +18,11 @@ namespace EmoTracker.UI
     public partial class DeveloperTerminal : Window
     {
         TrackerState mBoundState;
-        DeveloperTerminalCoreExtension mBoundCore;
+
+        static readonly List<string> sInputHistory = new();
+        static string sDraft = "";
+        static readonly IReadOnlyList<TerminalCommand> sCommands = BuildCommands();
+        int mHistoryIndex = -1;
 
         public DeveloperTerminal()
         {
@@ -61,7 +63,6 @@ namespace EmoTracker.UI
 
             UnbindCurrentState();
             mBoundState = state;
-            mBoundCore = ResolveCoreExtension(state);
 
             RenderScrollback();
 
@@ -69,9 +70,9 @@ namespace EmoTracker.UI
                 ncc.CollectionChanged += OnLogOutputChanged;
 
             var input = this.FindControl<TextBox>("InputField");
-            if (input != null && mBoundCore != null)
+            if (input != null)
             {
-                input.Text = mBoundCore.Draft;
+                input.Text = sDraft;
                 input.CaretIndex = input.Text.Length;
             }
 
@@ -82,19 +83,11 @@ namespace EmoTracker.UI
 
         void UnbindCurrentState()
         {
-            if (mBoundCore != null)
-            {
-                var input = this.FindControl<TextBox>("InputField");
-                if (input != null)
-                    mBoundCore.Draft = input.Text ?? "";
-            }
+            var input = this.FindControl<TextBox>("InputField");
+            if (input != null)
+                sDraft = input.Text ?? "";
             if (mBoundState?.Scripts?.LogOutput is INotifyCollectionChanged ncc)
                 ncc.CollectionChanged -= OnLogOutputChanged;
-        }
-
-        static DeveloperTerminalCoreExtension ResolveCoreExtension(TrackerState state)
-        {
-            return ApplicationModel.Instance.ServicesFor(state)?.TerminalCore;
         }
 
         void UpdateStatePickerLabel()
@@ -104,6 +97,64 @@ namespace EmoTracker.UI
             label.Text = mBoundState == null
                 ? "(no state)"
                 : (mBoundState.Name ?? "(unnamed)");
+        }
+
+        static IReadOnlyList<TerminalCommand> BuildCommands()
+        {
+            var commands = new List<TerminalCommand>
+            {
+                new TerminalCommand
+                {
+                    Name = "clear",
+                    Description = "Clear the terminal scrollback for the bound state.",
+                    Execute = (s, _) => s?.Scripts.ClearLogCommand?.Execute(null),
+                },
+                new TerminalCommand
+                {
+                    Name = "help",
+                    Description = "List every available slash command.",
+                    Execute = (s, _) =>
+                    {
+                        if (s?.Scripts == null) return;
+                        s.Scripts.Output("Available slash commands:");
+                        foreach (var cmd in sCommands.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase))
+                        {
+                            var desc = string.IsNullOrEmpty(cmd.Description) ? "" : "  — " + cmd.Description;
+                            s.Scripts.Output($"  /{cmd.Name}{desc}");
+                        }
+                        s.Scripts.Output("Anything that doesn't start with '/' is evaluated as a Lua statement.");
+                    },
+                },
+                new TerminalCommand
+                {
+                    Name = "echo",
+                    Description = "Write the argument text directly to the scrollback.",
+                    Execute = (s, args) => s?.Scripts.Output(args ?? ""),
+                },
+                new TerminalCommand
+                {
+                    Name = "history",
+                    Description = "Print the input history (most recent last).",
+                    Execute = (s, _) =>
+                    {
+                        if (s?.Scripts == null) return;
+                        if (sInputHistory.Count == 0)
+                        {
+                            s.Scripts.Output("(no history)");
+                            return;
+                        }
+                        int pad = sInputHistory.Count.ToString().Length;
+                        for (int i = 0; i < sInputHistory.Count; ++i)
+                        {
+                            var idx = (i + 1).ToString().PadLeft(pad);
+                            s.Scripts.Output($"  {idx}  {sInputHistory[i]}");
+                        }
+                    },
+                },
+            };
+            LuaTerminalCommands.AddTo(commands);
+            PackTerminalCommands.AddTo(commands);
+            return commands;
         }
 
         bool mAutoScrollSticky = true;
@@ -262,8 +313,7 @@ namespace EmoTracker.UI
             var seen = new System.Collections.Generic.HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
             mAutoCompleteCandidates.Clear();
             {
-                var cmds = ApplicationModel.Instance.ServicesFor(mBoundState)?.TerminalCommands
-                           ?? System.Linq.Enumerable.Empty<TerminalCommand>();
+                var cmds = sCommands;
                 foreach (var cmd in cmds)
                 {
                     if (cmd?.Name == null) continue;
@@ -439,16 +489,13 @@ namespace EmoTracker.UI
                 return;
             }
 
-            if (mBoundCore != null)
+            if (sInputHistory.Count == 0 ||
+                !string.Equals(sInputHistory[^1], text, StringComparison.Ordinal))
             {
-                if (mBoundCore.InputHistory.Count == 0 ||
-                    !string.Equals(mBoundCore.InputHistory[^1], text, StringComparison.Ordinal))
-                {
-                    mBoundCore.InputHistory.Add(text);
-                }
-                mBoundCore.HistoryIndex = -1;
-                mBoundCore.Draft = "";
+                sInputHistory.Add(text);
             }
+            mHistoryIndex = -1;
+            sDraft = "";
 
             mBoundState?.Scripts?.OutputRaw("❯ " + text, "DeepSkyBlue");
 
@@ -479,8 +526,7 @@ namespace EmoTracker.UI
             }
 
             {
-                var cmds = ApplicationModel.Instance.ServicesFor(mBoundState)?.TerminalCommands
-                           ?? System.Linq.Enumerable.Empty<TerminalCommand>();
+                var cmds = sCommands;
                 foreach (var cmd in cmds)
                 {
                     if (string.Equals(cmd.Name, name, StringComparison.OrdinalIgnoreCase))
@@ -551,30 +597,29 @@ namespace EmoTracker.UI
 
         void NavigateHistory(TextBox input, int direction)
         {
-            if (mBoundCore == null) return;
-            var hist = mBoundCore.InputHistory;
+            var hist = sInputHistory;
             if (hist.Count == 0) return;
 
-            if (mBoundCore.HistoryIndex == -1)
+            if (mHistoryIndex == -1)
             {
-                mBoundCore.Draft = input.Text ?? "";
+                sDraft = input.Text ?? "";
             }
 
             int newIdx;
-            if (mBoundCore.HistoryIndex == -1)
+            if (mHistoryIndex == -1)
             {
                 if (direction > 0) return;
                 newIdx = hist.Count - 1;
             }
             else
             {
-                newIdx = mBoundCore.HistoryIndex + direction;
+                newIdx = mHistoryIndex + direction;
                 if (newIdx < 0) newIdx = 0;
                 if (newIdx >= hist.Count) newIdx = -1;
             }
 
-            mBoundCore.HistoryIndex = newIdx;
-            input.Text = newIdx == -1 ? mBoundCore.Draft : hist[newIdx];
+            mHistoryIndex = newIdx;
+            input.Text = newIdx == -1 ? sDraft : hist[newIdx];
             input.CaretIndex = input.Text.Length;
         }
 

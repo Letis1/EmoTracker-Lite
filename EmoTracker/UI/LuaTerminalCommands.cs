@@ -7,49 +7,42 @@ using System.Diagnostics;
 using System.Linq;
 using System.Text;
 
-namespace EmoTracker.Extensions.DeveloperTerminal
+namespace EmoTracker.UI
 {
-    public sealed class DeveloperTerminalLuaExtension
+    static class LuaTerminalCommands
     {
-        TrackerState mState;
-        readonly List<TerminalCommand> mCommands = new();
-
-        public IReadOnlyList<TerminalCommand> Commands => mCommands;
-
-        public void OnAttachedToState(TrackerState state)
+        public static void AddTo(List<TerminalCommand> commands)
         {
-            mState = state;
-            mCommands.Clear();
 
-            mCommands.Add(new TerminalCommand
+            commands.Add(new TerminalCommand
             {
                 Name = "inspect",
                 Description = "Pretty-print a Lua expression's value with recursive table expansion. Usage: /inspect <expr>",
                 Execute = CmdInspect,
             });
 
-            mCommands.Add(new TerminalCommand
+            commands.Add(new TerminalCommand
             {
                 Name = "global",
                 Description = "Pretty-print a Lua global by name. Usage: /global <name>",
                 Execute = CmdGlobal,
             });
 
-            mCommands.Add(new TerminalCommand
+            commands.Add(new TerminalCommand
             {
                 Name = "time",
                 Description = "Time a Lua expression's wall-clock execution. Usage: /time <expr>",
                 Execute = CmdTime,
             });
 
-            mCommands.Add(new TerminalCommand
+            commands.Add(new TerminalCommand
             {
                 Name = "slowcalls",
                 Description = "Show top N slowest C#→Lua callbacks recorded since startup (or since /resetslowcalls). Usage: /slowcalls [N=20]",
                 Execute = CmdSlowCalls,
             });
 
-            mCommands.Add(new TerminalCommand
+            commands.Add(new TerminalCommand
             {
                 Name = "resetslowcalls",
                 Description = "Clear the /slowcalls timing tally.",
@@ -57,13 +50,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             });
         }
 
-        public void OnDetachedFromState(TrackerState state)
-        {
-            mState = null;
-            mCommands.Clear();
-        }
-
-        void CmdInspect(TrackerState state, string args)
+        static void CmdInspect(TrackerState state, string args)
         {
             if (state?.Scripts == null) return;
             var expr = args?.Trim();
@@ -89,7 +76,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             }
         }
 
-        void CmdGlobal(TrackerState state, string args)
+        static void CmdGlobal(TrackerState state, string args)
         {
             if (state?.Scripts == null) return;
             var name = args?.Trim();
@@ -109,7 +96,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             }
         }
 
-        void CmdTime(TrackerState state, string args)
+        static void CmdTime(TrackerState state, string args)
         {
             if (state?.Scripts == null) return;
             var expr = args?.Trim();
@@ -140,7 +127,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             }
         }
 
-        void CmdSlowCalls(TrackerState state, string args)
+        static void CmdSlowCalls(TrackerState state, string args)
         {
             if (state?.Scripts == null) return;
 
@@ -189,7 +176,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
                 snapshot.Count, top.Count));
         }
 
-        void CmdResetSlowCalls(TrackerState state, string args)
+        static void CmdResetSlowCalls(TrackerState state, string args)
         {
             if (state?.Scripts == null) return;
             state.Scripts.ResetCallStats();

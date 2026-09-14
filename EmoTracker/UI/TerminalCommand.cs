@@ -1,7 +1,7 @@
 using EmoTracker.Data.Sessions;
 using System;
 
-namespace EmoTracker.Extensions
+namespace EmoTracker.UI
 {
     public sealed class TerminalCommand
     {

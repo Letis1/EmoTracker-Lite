@@ -7,99 +7,81 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 
-namespace EmoTracker.Extensions.DeveloperTerminal
+namespace EmoTracker.UI
 {
-    public sealed class DeveloperTerminalPackToolsExtension
+    static class PackTerminalCommands
     {
-        TrackerState mState;
-        readonly List<TerminalCommand> mCommands = new();
-
-        public IReadOnlyList<TerminalCommand> Commands => mCommands;
-
-        public void OnAttachedToState(TrackerState state)
+        public static void AddTo(List<TerminalCommand> commands)
         {
-            mState = state;
-            mCommands.Clear();
-            BuildCommands();
-        }
-
-        public void OnDetachedFromState(TrackerState state)
-        {
-            mState = null;
-            mCommands.Clear();
-        }
-
-        void BuildCommands()
-        {
-            mCommands.Add(new TerminalCommand
+            commands.Add(new TerminalCommand
             {
                 Name = "state",
                 Description = "Show bound state info (id, name, pack, variant, dirty flag, catalog sizes).",
                 Execute = CmdState,
             });
-            mCommands.Add(new TerminalCommand
+            commands.Add(new TerminalCommand
             {
                 Name = "pack",
                 Description = "Show loaded pack metadata (name, UID, author, version, platform, available variants).",
                 Execute = CmdPack,
             });
-            mCommands.Add(new TerminalCommand
+            commands.Add(new TerminalCommand
             {
                 Name = "find",
                 Description = "Find an item or location by code. Usage: /find <code>",
                 Execute = CmdFind,
             });
-            mCommands.Add(new TerminalCommand
+            commands.Add(new TerminalCommand
             {
                 Name = "items",
                 Description = "List items in the bound state's catalog. Usage: /items [filter]",
                 Execute = CmdItems,
             });
-            mCommands.Add(new TerminalCommand
+            commands.Add(new TerminalCommand
             {
                 Name = "locations",
                 Description = "List locations in the bound state's catalog. Usage: /locations [filter]",
                 Execute = CmdLocations,
             });
 
-            mCommands.Add(new TerminalCommand
+            commands.Add(new TerminalCommand
             {
                 Name = "reload",
                 Description = "Re-run pack load on the bound state.",
                 Execute = CmdReload,
             });
-            mCommands.Add(new TerminalCommand
+            commands.Add(new TerminalCommand
             {
                 Name = "variant",
                 Description = "Switch the bound state's variant. Usage: /variant <variantUid>",
                 Execute = CmdVariant,
             });
-            mCommands.Add(new TerminalCommand
+            commands.Add(new TerminalCommand
             {
                 Name = "refreshacc",
                 Description = "Force a LocationDatabase.RefeshAccessibility() on the bound state.",
                 Execute = CmdRefreshAccessibility,
             });
 
-            mCommands.Add(new TerminalCommand
+            commands.Add(new TerminalCommand
             {
                 Name = "save",
                 Description = "Save the open tracker's progress. Usage: /save <path>",
                 Execute = CmdSave,
             });
-            mCommands.Add(new TerminalCommand
+            commands.Add(new TerminalCommand
             {
                 Name = "load",
                 Description = "Load a save file in place of the open tracker. Usage: /load <path>",
                 Execute = CmdLoad,
             });
-            mCommands.Add(new TerminalCommand
+            commands.Add(new TerminalCommand
             {
                 Name = "set",
                 Description = "Set a per-state SessionSettings flag. Usage: /set <key> <true|false>",
                 Execute = CmdSet,
             });
-            mCommands.Add(new TerminalCommand
+            commands.Add(new TerminalCommand
             {
                 Name = "get",
                 Description = "Read a per-state SessionSettings flag. Usage: /get <key>",
@@ -107,7 +89,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             });
         }
 
-        void CmdState(TrackerState state, string args)
+        static void CmdState(TrackerState state, string args)
         {
             if (state?.Scripts == null) return;
             var pi = state.PackageInstance;
@@ -122,7 +104,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             state.Scripts.Output($"Maps        : {state.Maps.Maps.Count()}");
         }
 
-        void CmdPack(TrackerState state, string args)
+        static void CmdPack(TrackerState state, string args)
         {
             if (state?.Scripts == null) return;
             var pi = state.PackageInstance;
@@ -151,7 +133,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             }
         }
 
-        void CmdFind(TrackerState state, string args)
+        static void CmdFind(TrackerState state, string args)
         {
             if (state?.Scripts == null) return;
             var code = args?.Trim();
@@ -185,7 +167,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
                 state.Scripts.OutputWarning($"No matches for code: {code}");
         }
 
-        void CmdItems(TrackerState state, string args)
+        static void CmdItems(TrackerState state, string args)
         {
             if (state?.Scripts == null) return;
             string filter = args?.Trim() ?? "";
@@ -206,7 +188,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             state.Scripts.Output($"({shown} item{(shown == 1 ? "" : "s")})");
         }
 
-        void CmdLocations(TrackerState state, string args)
+        static void CmdLocations(TrackerState state, string args)
         {
             if (state?.Scripts == null) return;
             string filter = args?.Trim() ?? "";
@@ -229,7 +211,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             state.Scripts.Output($"({shown} location{(shown == 1 ? "" : "s")})");
         }
 
-        void CmdReload(TrackerState state, string args)
+        static void CmdReload(TrackerState state, string args)
         {
             if (state?.Scripts == null) return;
             try
@@ -243,7 +225,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             }
         }
 
-        void CmdVariant(TrackerState state, string args)
+        static void CmdVariant(TrackerState state, string args)
         {
             if (state?.Scripts == null) return;
             var uid = args?.Trim();
@@ -276,7 +258,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             }
         }
 
-        void CmdRefreshAccessibility(TrackerState state, string args)
+        static void CmdRefreshAccessibility(TrackerState state, string args)
         {
             if (state?.Scripts == null) return;
             try
@@ -290,7 +272,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             }
         }
 
-        void CmdSave(TrackerState state, string args)
+        static void CmdSave(TrackerState state, string args)
         {
             if (state?.Scripts == null) return;
             var path = args?.Trim();
@@ -310,7 +292,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             }
         }
 
-        async void CmdLoad(TrackerState state, string args)
+        static async void CmdLoad(TrackerState state, string args)
         {
             if (state?.Scripts == null) return;
             var path = args?.Trim();
@@ -345,7 +327,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             nameof(SessionSettings.SwapLeftRight),
         };
 
-        void CmdSet(TrackerState state, string args)
+        static void CmdSet(TrackerState state, string args)
         {
             if (state?.Scripts == null) return;
             var parts = (args ?? "").Trim().Split(new[] { ' ', '\t' }, 2,
@@ -379,7 +361,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             }
         }
 
-        void CmdGet(TrackerState state, string args)
+        static void CmdGet(TrackerState state, string args)
         {
             if (state?.Scripts == null) return;
             var key = args?.Trim();
@@ -407,7 +389,7 @@ namespace EmoTracker.Extensions.DeveloperTerminal
             }
         }
 
-        PropertyInfo ResolveSessionSettingsProperty(TrackerState state, string key)
+        static PropertyInfo ResolveSessionSettingsProperty(TrackerState state, string key)
         {
             var match = SessionSettingsKeys.FirstOrDefault(
                 k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase));
