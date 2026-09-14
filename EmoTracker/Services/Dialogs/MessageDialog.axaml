@@ -1,7 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="EmoTracker.Services.Dialogs.MessageDialog"
-        Title="EmoTracker"
+        Title="EmoTracker Lite"
         SizeToContent="WidthAndHeight"
         MinWidth="380" MaxWidth="600"
         CanResize="False"
@@ -9,9 +9,6 @@
         WindowStartupLocation="CenterOwner"
         Background="#212121">
 
-    <!-- Three-row layout matches CfaWarningWindow / ApplicationIsUpToDateWindow
-         so all in-app modals share the same visual rhythm: dark band header,
-         lighter content body, dark band footer with right-aligned buttons. -->
     <Grid RowDefinitions="Auto,*,Auto">
 
         <!-- Header — title only. Subtitle isn't needed for the simple
@@ -45,7 +42,7 @@
         <!-- Footer — buttons populated in code-behind based on
              MessageDialogButtons. Right-aligned with consistent spacing.
              The default action's button is styled with the #35e0b5 mint
-             accent (matches CfaWarningWindow.OkButton); secondary actions
+             accent; secondary actions
              get a flat dark style that doesn't compete for attention. -->
         <Border Grid.Row="2" Background="#252030" Padding="16,12">
             <StackPanel x:Name="ButtonRow"

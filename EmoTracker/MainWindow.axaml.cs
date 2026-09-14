@@ -5,7 +5,6 @@ using Avalonia.Interactivity;
 using EmoTracker.Data;
 using EmoTracker.Data.Layout;
 using EmoTracker.Data.Scripting;
-using EmoTracker.Services.Updates;
 using System;
 using System.ComponentModel;
 using System.Linq;
@@ -71,9 +70,6 @@ namespace EmoTracker
             if (this.FindControl<Button>("SettingsButton") is Button settingsBtn)
                 settingsBtn.Click += SettingsButton_Click;
 
-            if (this.FindControl<MenuItem>("CheckForUpdatesMenuItem") is MenuItem checkUpdatesItem)
-                checkUpdatesItem.Click += CheckForUpdatesMenuItem_Click;
-
             var (_, message) = await ApplicationModel.Instance.LoadDefaultPackageAsync();
             if (!string.IsNullOrWhiteSpace(message))
                 ApplicationModel.Instance.PushMarkdownNotification(NotificationType.Error, message);
@@ -114,11 +110,6 @@ namespace EmoTracker
                     wa.X + (int)((wa.Width - Width * scaling) / 2),
                     wa.Y + (int)((wa.Height - Height * scaling) / 2));
             }
-        }
-
-        private async void CheckForUpdatesMenuItem_Click(object sender, RoutedEventArgs e)
-        {
-            await UpdateService.Instance.CheckAndShowUpdateWindowAsync();
         }
 
         private void SettingsButton_Click(object sender, RoutedEventArgs e)

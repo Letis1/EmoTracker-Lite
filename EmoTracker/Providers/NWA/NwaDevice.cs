@@ -68,7 +68,7 @@ namespace EmoTracker.Providers.NWA
                 await mClient.ConnectAsync(mHost, mPort).ConfigureAwait(false);
                 mStream = mClient.GetStream();
 
-                string clientName = $"EmoTracker {Core.ApplicationVersion.Current}";
+                string clientName = $"EmoTracker Lite {Core.ApplicationVersion.Current.ToString(1)}";
                 var nameReply = await SendCommandAsync($"MY_NAME_IS {clientName}").ConfigureAwait(false);
                 Log.Debug("[NWA] Identified as: {Name}", nameReply.GetValueOrDefault("name", clientName));
 

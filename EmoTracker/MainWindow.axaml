@@ -173,8 +173,6 @@
                                           IsChecked="{Binding FastToolTips, Mode=TwoWay, Source={x:Static data:ApplicationSettings.Instance}}" />
                             </MenuItem>
                             <Separator />
-                            <MenuItem Header="Check for Updates…" Name="CheckForUpdatesMenuItem" />
-                            <Separator />
                             <MenuItem Header="Advanced">
                                 <MenuItem Header="Export Overrides" Command="{Binding ExportPackageOverrideCommand, Source={x:Static local:ApplicationModel.Instance}}" />
                                 <Separator />
@@ -192,7 +190,7 @@
                         </ContextMenu>
                     </Button.ContextMenu>
                     <TextBlock Text="&#xf013;" Foreground="#717171"
-                               FontFamily="avares://EmoTracker/Resources/Fonts#Font Awesome 5 Free Solid"
+                               FontFamily="avares://EmoTrackerLite/Resources/Fonts#Font Awesome 5 Free Solid"
                                VerticalAlignment="Center" HorizontalAlignment="Center"/>
                 </Button>
                 <Button Name="PackageManagerButton" Width="24" Background="Transparent"
@@ -213,7 +211,7 @@
                         </MultiBinding>
                     </ToolTip.Tip>
                     <TextBlock Text="&#xf381;"
-                               FontFamily="avares://EmoTracker/Resources/Fonts#Font Awesome 5 Free Solid"
+                               FontFamily="avares://EmoTrackerLite/Resources/Fonts#Font Awesome 5 Free Solid"
                                VerticalAlignment="Center" HorizontalAlignment="Center">
                         <TextBlock.Foreground>
                             <MultiBinding Converter="{x:Static converters:PackageManagerForegroundConverter.Instance}">
@@ -229,14 +227,14 @@
                         Command="{Binding RefreshCommand, Source={x:Static local:ApplicationModel.Instance}}"
                         ToolTip.Tip="Reset the tracker to its default state">
                     <TextBlock Text="&#xf021;" Foreground="#717171"
-                               FontFamily="avares://EmoTracker/Resources/Fonts#Font Awesome 5 Free Solid"
+                               FontFamily="avares://EmoTrackerLite/Resources/Fonts#Font Awesome 5 Free Solid"
                                VerticalAlignment="Center" HorizontalAlignment="Center"/>
                 </Button>
             </StackPanel>
 
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
                         VerticalAlignment="Center" Margin="0,2,20,2">
-                <Image Source="avares://EmoTracker/Resources/ndi.png"
+                <Image Source="avares://EmoTrackerLite/Resources/ndi.png"
                         VerticalAlignment="Center" Margin="3,2" Height="12"
                         IsVisible="{Binding IsSendingNdi, Source={x:Static local:ApplicationModel.Instance}, FallbackValue=False}"/>
                 <ui:NoteTakingIconPopup EmptyForeground="#717171"

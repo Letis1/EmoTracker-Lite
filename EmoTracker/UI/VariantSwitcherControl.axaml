@@ -14,7 +14,7 @@
             <ContextMenu Name="VariantsMenu"/>
         </Grid.ContextMenu>
         <TextBlock Name="FolderIcon"
-                   FontFamily="avares://EmoTracker/Resources/Fonts#Font Awesome 5 Free Solid"
+                   FontFamily="avares://EmoTrackerLite/Resources/Fonts#Font Awesome 5 Free Solid"
                    Text="&#xf07c;"
                    Foreground="#717171"
                    VerticalAlignment="Center"/>

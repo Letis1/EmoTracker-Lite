@@ -88,7 +88,7 @@ namespace EmoTracker.Providers.SNI
 
         static string GetUserAgent()
         {
-            return $"EmoTracker/{Core.ApplicationVersion.Current}";
+            return $"EmoTrackerLite/{Core.ApplicationVersion.Current.ToString(1)}";
         }
 
         string GetAddress()

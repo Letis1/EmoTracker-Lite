@@ -68,7 +68,6 @@ namespace EmoTracker.Data.Packages
     {
         public enum PackageStatus
         {
-            AppUpdateRequired,
             Available,
             Installed,
             UpdateAvailable,
@@ -84,7 +83,6 @@ namespace EmoTracker.Data.Packages
         string mURL;
         string mDocumentationURL;
         Version mVersion;
-        Version mRequiredAppVersion;
         GamePack mExistingPackage;
         PackageStatus mStatus = PackageStatus.Available;
         PackageFlags mFlags = PackageFlags.None;
@@ -106,7 +104,7 @@ namespace EmoTracker.Data.Packages
                 return;
 
             mWebClient = new WebClient();
-            mWebClient.Headers.Add("User-Agent", string.Format("EmoTracker/{0} (Windows)", ApplicationVersion.Current));
+            mWebClient.Headers.Add("User-Agent", string.Format("EmoTrackerLite/{0}", ApplicationVersion.Current.ToString(1)));
             mWebClient.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.BypassCache);
             mWebClient.DownloadFileCompleted += MWebClient_DownloadFileCompleted;
             mWebClient.DownloadProgressChanged += MWebClient_DownloadProgressChanged;
@@ -196,22 +194,6 @@ namespace EmoTracker.Data.Packages
             set { SetProperty(ref mVersion, value); }
         }
 
-        [DependentProperty("RequiresNewerAppVersion")]
-        public Version RequiredAppVersion
-        {
-            get { return mRequiredAppVersion; }
-            set
-            {
-                if (SetProperty(ref mRequiredAppVersion, value) && RequiresNewerAppVersion)
-                    Status = PackageStatus.AppUpdateRequired;
-            }
-        }
-
-        public bool RequiresNewerAppVersion
-        {
-            get { return RequiredAppVersion > ApplicationVersion.Current; }
-        }
-
         public int DownloadProgress
         {
             get { return mDownloadProgress; }
@@ -225,24 +207,17 @@ namespace EmoTracker.Data.Packages
             {
                 if (SetProperty(ref mExistingPackage, value))
                 {
-                    if (RequiresNewerAppVersion)
+                    if (mExistingPackage == null)
                     {
-                        Status = PackageStatus.AppUpdateRequired;
+                        Status = PackageStatus.Available;
+                    }
+                    else if (Version > mExistingPackage.Version)
+                    {
+                        Status = PackageStatus.UpdateAvailable;
                     }
                     else
                     {
-                        if (mExistingPackage == null)
-                        {
-                            Status = PackageStatus.Available;
-                        }
-                        else if (mExistingPackage != null && Version > mExistingPackage.Version)
-                        {
-                            Status = PackageStatus.UpdateAvailable;
-                        }
-                        else
-                        {
-                            Status = PackageStatus.Installed;
-                        }
+                        Status = PackageStatus.Installed;
                     }
 
                     NotifyPropertyChanged(nameof(ShowsSeparateUninstall));
@@ -451,7 +426,7 @@ namespace EmoTracker.Data.Packages
             URL = url;
 
             mWebClient = new WebClient();
-            mWebClient.Headers.Add(HttpRequestHeader.UserAgent, string.Format("EmoTracker/{0} (Windows)", ApplicationVersion.Current));
+            mWebClient.Headers.Add(HttpRequestHeader.UserAgent, string.Format("EmoTrackerLite/{0}", ApplicationVersion.Current.ToString(1)));
             mWebClient.Headers.Add(HttpRequestHeader.CacheControl, "no-cache");
             mWebClient.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
             mWebClient.DownloadDataCompleted += MWebClient_DownloadDataCompleted;
@@ -540,12 +515,6 @@ namespace EmoTracker.Data.Packages
                                     if (!string.IsNullOrWhiteSpace(versionValue) && Version.TryParse(versionValue, out version))
                                     {
                                         instance.Version = version;
-
-                                        string requiredAppVersionValue = entry.GetValue<string>("required_app_version");
-                                        Version requiredAppVersion;
-
-                                        if (!string.IsNullOrWhiteSpace(requiredAppVersionValue) && Version.TryParse(requiredAppVersionValue, out requiredAppVersion))
-                                            instance.RequiredAppVersion = requiredAppVersion;
 
                                         instance.Name = entry.GetValue<string>("name");
                                         instance.Game = entry.GetValue<string>("game_name");

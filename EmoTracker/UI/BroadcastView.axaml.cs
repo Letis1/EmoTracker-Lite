@@ -16,8 +16,8 @@ namespace EmoTracker.UI
 
             DataContext = ApplicationModel.Instance.BroadcastLayout;
             ApplicationModel.Instance.PropertyChanged += OnBroadcastLayoutChanged;
-            NDIHost.NdiName = "EmoTracker Broadcast";
-            Title = "EmoTracker: Broadcast View";
+            NDIHost.NdiName = "EmoTracker Lite Broadcast";
+            Title = "EmoTracker Lite - Broadcast View";
 
             NDIHost.PropertyChanged += NDIHost_PropertyChanged;
             UpdateNdiStatus();

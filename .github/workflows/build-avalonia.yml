@@ -1,10 +1,10 @@
-name: Build Avalonia (Cross-Platform)
+name: Build
 
 on:
   push:
-    branches: [avalonia, main]
+    branches: [main, dev]
   pull_request:
-    branches: [avalonia, main]
+    branches: [main, dev]
 
 jobs:
   build:
@@ -14,10 +14,10 @@ jobs:
         include:
           - os: windows-latest
             rid: win-x64
-            artifact: EmoTracker-win-x64
+            artifact: EmoTrackerLite-win-x64
           - os: ubuntu-latest
             rid: linux-x64
-            artifact: EmoTracker-linux-x64
+            artifact: EmoTrackerLite-linux-x64
 
     runs-on: ${{ matrix.os }}
 
@@ -42,35 +42,35 @@ jobs:
         shell: bash
         run: |
           VER=$(sed -n 's/.*AssemblyFileVersion("\([^"]*\)").*/\1/p' EmoTracker/Properties/AssemblyInfo.cs)
-          echo "app_version=$VER" >> "$GITHUB_OUTPUT"
+          echo "app_version=v$VER" >> "$GITHUB_OUTPUT"
           echo "Detected version: $VER"
 
       - name: Create Linux tar.xz
         if: startsWith(matrix.rid, 'linux')
         run: |
-          chmod +x publish/raw/EmoTracker
+          chmod +x publish/raw/EmoTrackerLite
           cd publish/raw
-          tar cJf ../EmoTracker-${{ steps.version.outputs.app_version }}-${{ matrix.rid }}.tar.xz .
+          tar cJf ../EmoTrackerLite-${{ steps.version.outputs.app_version }}-${{ matrix.rid }}.tar.xz .
 
       - name: Upload Linux artifact
         if: startsWith(matrix.rid, 'linux')
         uses: actions/upload-artifact@v4
         with:
-          name: EmoTracker-${{ steps.version.outputs.app_version }}-${{ matrix.rid }}
-          path: publish/EmoTracker-${{ steps.version.outputs.app_version }}-${{ matrix.rid }}.tar.xz
+          name: EmoTrackerLite-${{ steps.version.outputs.app_version }}-${{ matrix.rid }}
+          path: publish/EmoTrackerLite-${{ steps.version.outputs.app_version }}-${{ matrix.rid }}.tar.xz
 
       - name: Stage Windows output
         if: startsWith(matrix.rid, 'win')
         run: |
-          mkdir -p "publish/EmoTracker-${{ steps.version.outputs.app_version }}-${{ matrix.rid }}"
-          cp -R publish/raw/* "publish/EmoTracker-${{ steps.version.outputs.app_version }}-${{ matrix.rid }}/"
+          mkdir -p "publish/EmoTrackerLite-${{ steps.version.outputs.app_version }}-${{ matrix.rid }}"
+          cp -R publish/raw/* "publish/EmoTrackerLite-${{ steps.version.outputs.app_version }}-${{ matrix.rid }}/"
 
       - name: Upload Windows artifact
         if: startsWith(matrix.rid, 'win')
         uses: actions/upload-artifact@v4
         with:
-          name: EmoTracker-${{ steps.version.outputs.app_version }}-${{ matrix.rid }}
-          path: publish/EmoTracker-${{ steps.version.outputs.app_version }}-${{ matrix.rid }}
+          name: EmoTrackerLite-${{ steps.version.outputs.app_version }}-${{ matrix.rid }}
+          path: publish/EmoTrackerLite-${{ steps.version.outputs.app_version }}-${{ matrix.rid }}
 
   build-macos:
     runs-on: macos-latest
@@ -97,7 +97,7 @@ jobs:
         id: version
         run: |
           VER=$(sed -n 's/.*AssemblyFileVersion("\([^"]*\)").*/\1/p' EmoTracker/Properties/AssemblyInfo.cs)
-          echo "app_version=$VER" >> "$GITHUB_OUTPUT"
+          echo "app_version=v$VER" >> "$GITHUB_OUTPUT"
           echo "Detected version: $VER"
 
       - name: Create universal binary
@@ -135,14 +135,14 @@ jobs:
 
       - name: Create macOS app bundle
         run: |
-          APP="publish/EmoTracker-osx-universal/EmoTracker.app"
+          APP="publish/EmoTrackerLite-osx-universal/EmoTracker Lite.app"
           mkdir -p "$APP/Contents/MacOS"
           mkdir -p "$APP/Contents/Resources"
 
           # Copy universal output into the bundle
           cp -R publish/universal/* "$APP/Contents/MacOS/"
           cp EmoTracker/macOS/Info.plist "$APP/Contents/"
-          chmod +x "$APP/Contents/MacOS/EmoTracker"
+          chmod +x "$APP/Contents/MacOS/EmoTrackerLite"
 
           # Convert .ico to .icns for the app icon
           python3 -m venv .venv
@@ -194,11 +194,11 @@ jobs:
 
       - name: Create macOS tar.gz
         run: |
-          cd publish/EmoTracker-osx-universal
-          tar czf ../EmoTracker-${{ steps.version.outputs.app_version }}-osx-universal.tar.gz EmoTracker.app
+          cd publish/EmoTrackerLite-osx-universal
+          tar czf ../EmoTrackerLite-${{ steps.version.outputs.app_version }}-osx-universal.tar.gz "EmoTracker Lite.app"
 
       - name: Upload macOS artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EmoTracker-${{ steps.version.outputs.app_version }}-osx-universal
-          path: publish/EmoTracker-${{ steps.version.outputs.app_version }}-osx-universal.tar.gz
+          name: EmoTrackerLite-${{ steps.version.outputs.app_version }}-osx-universal
+          path: publish/EmoTrackerLite-${{ steps.version.outputs.app_version }}-osx-universal.tar.gz

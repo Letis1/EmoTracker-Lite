@@ -118,7 +118,7 @@ namespace EmoTracker.UI
                             .TrimStart('.')
                             .ToLowerInvariant();
                         img = IconUtility.GetImage(
-                            new Uri($"avares://EmoTracker/Resources/filetype_{ext}.png"));
+                            new Uri($"avares://EmoTrackerLite/Resources/filetype_{ext}.png"));
                     }
                 });
 

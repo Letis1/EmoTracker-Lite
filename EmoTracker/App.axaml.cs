@@ -3,7 +3,6 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using EmoTracker.Core;
 using EmoTracker.Services;
-using EmoTracker.Services.Updates;
 using Serilog;
 using Serilog.Events;
 using System;
@@ -47,14 +46,12 @@ namespace EmoTracker
             {
                 desktop.ShutdownMode = Avalonia.Controls.ShutdownMode.OnMainWindowClose;
                 desktop.MainWindow = new MainWindow();
-                UpdateService.Instance.StartBackgroundCheck();
 
                 desktop.Exit += (s, e) =>
                 {
                     try
                     {
                         UI.Media.ImageReferenceService.Instance.Stop();
-                        UpdateService.Instance.Dispose();
 
                         if (e.ApplicationExitCode == 0)
                             ApplicationModel.Instance.StopApplicationServices();

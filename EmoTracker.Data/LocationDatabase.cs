@@ -123,8 +123,8 @@ namespace EmoTracker.Data
             mRoot = new Location();
             mRoot.OwnerState = this.State;
             mRoot.Color = "#212121";
-            mRoot.OpenChestImage = ImageReference.FromExternalURI(new Uri("pack://application:,,,/EmoTracker;component/Resources/chest_open.png"));
-            mRoot.ClosedChestImage = ImageReference.FromExternalURI(new Uri("pack://application:,,,/EmoTracker;component/Resources/chest_closed.png"));
+            mRoot.OpenChestImage = ImageReference.FromExternalURI(new Uri("pack://application:,,,/EmoTrackerLite;component/Resources/chest_open.png"));
+            mRoot.ClosedChestImage = ImageReference.FromExternalURI(new Uri("pack://application:,,,/EmoTrackerLite;component/Resources/chest_closed.png"));
         }
 
         public void ApplyPackageVisualProperties(Packages.Schema.PackageSettingsDto settings, LocationVisualProperties visual)

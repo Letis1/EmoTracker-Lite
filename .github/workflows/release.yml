@@ -3,7 +3,7 @@ name: Release
 on:
   push:
     tags:
-      - 'v*.*.*.*'
+      - 'v[0-9]+'
 
 jobs:
   release:
@@ -28,7 +28,7 @@ jobs:
         id: version
         run: |
           VER=$(sed -n 's/.*AssemblyFileVersion("\([^"]*\)").*/\1/p' EmoTracker/Properties/AssemblyInfo.cs)
-          echo "app_version=$VER" >> "$GITHUB_OUTPUT"
+          echo "app_version=v$VER" >> "$GITHUB_OUTPUT"
           echo "Detected version: $VER"
 
       - name: Publish win-x64
@@ -66,12 +66,12 @@ jobs:
       - name: Create macOS app bundle
         run: |
           VER="${{ steps.version.outputs.app_version }}"
-          APP="publish/EmoTracker.app"
+          APP="publish/EmoTracker Lite.app"
           mkdir -p "$APP/Contents/MacOS"
           mkdir -p "$APP/Contents/Resources"
           cp -R publish/universal/* "$APP/Contents/MacOS/"
           cp EmoTracker/macOS/Info.plist "$APP/Contents/"
-          chmod +x "$APP/Contents/MacOS/EmoTracker"
+          chmod +x "$APP/Contents/MacOS/EmoTrackerLite"
 
           python3 -m venv .venv
           source .venv/bin/activate
@@ -117,15 +117,15 @@ jobs:
 
           # Windows zip
           cd publish/win-x64
-          zip -r "../../dist/EmoTracker-${VER}-win-x64.zip" .
+          zip -r "../../dist/EmoTrackerLite-${VER}-win-x64.zip" .
           cd ../..
 
           # macOS tar.gz
-          tar czf "dist/EmoTracker-${VER}-osx-universal.tar.gz" -C publish EmoTracker.app
+          tar czf "dist/EmoTrackerLite-${VER}-osx-universal.tar.gz" -C publish "EmoTracker Lite.app"
 
           # Linux tar.xz
-          chmod +x publish/linux-x64/EmoTracker
-          tar cJf "dist/EmoTracker-${VER}-linux-x64.tar.xz" -C publish/linux-x64 .
+          chmod +x publish/linux-x64/EmoTrackerLite
+          tar cJf "dist/EmoTrackerLite-${VER}-linux-x64.tar.xz" -C publish/linux-x64 .
 
       - name: Create GitHub Release
         env:
@@ -134,8 +134,8 @@ jobs:
           VER="${{ steps.version.outputs.app_version }}"
           TAG="${{ github.ref_name }}"
           gh release create "$TAG" \
-            --title "EmoTracker $VER" \
-            --notes "See the [changelog](https://github.com/EmoTracker-Community/EmoTracker/releases/tag/$TAG) for details." \
-            dist/EmoTracker-${VER}-win-x64.zip \
-            dist/EmoTracker-${VER}-osx-universal.tar.gz \
-            dist/EmoTracker-${VER}-linux-x64.tar.xz
+            --title "EmoTracker Lite $VER" \
+            --generate-notes \
+            dist/EmoTrackerLite-${VER}-win-x64.zip \
+            dist/EmoTrackerLite-${VER}-osx-universal.tar.gz \
+            dist/EmoTrackerLite-${VER}-linux-x64.tar.xz

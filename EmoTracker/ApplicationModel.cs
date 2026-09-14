@@ -136,18 +136,13 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
     {
         get
         {
-            string title = string.Format("EmoTracker {0}", ApplicationVersion.Current);
+            if (ActiveGamePackage == null)
+                return "EmoTracker Lite";
 
-            if (ActiveGamePackage != null && ActiveGamePackageVariant != null)
-            {
-                title = string.Format("{0}  ::  {1} | {2}", title, ActiveGamePackage.DisplayName, ActiveGamePackageVariant.DisplayName);
-            }
-            else if (ActiveGamePackage != null)
-            {
-                title = string.Format("{0}  ::  {1}", title, ActiveGamePackage.DisplayName);
-            }
+            if (ActiveGamePackageVariant == null)
+                return $"EmoTracker Lite - {ActiveGamePackage.DisplayName}";
 
-            return title;
+            return $"EmoTracker Lite - {ActiveGamePackage.DisplayName} ({ActiveGamePackageVariant.DisplayName})";
         }
     }
 
@@ -543,7 +538,7 @@ Failed to find or create the active pack's override folder at `{0}`.",
     {
         string defaultSaveDataPath = Path.Combine(UserDirectory.Path, "saves");
 
-        string filename = await DialogService.Instance.OpenFileAsync("EmoTracker Save File (*.json)|*.json", defaultSaveDataPath);
+        string filename = await DialogService.Instance.OpenFileAsync("EmoTracker Lite Save File (*.json)|*.json", defaultSaveDataPath);
         if (filename != null)
         {
             string failure = await LoadSaveFileAsync(filename);
@@ -598,7 +593,7 @@ Failed to create the default save directory at ```{0}```.",
             );
         }
 
-        string filename = await DialogService.Instance.SaveFileAsync("EmoTracker Save File (*.json)|*.json", defaultSaveDataPath);
+        string filename = await DialogService.Instance.SaveFileAsync("EmoTracker Lite Save File (*.json)|*.json", defaultSaveDataPath);
         if (filename != null)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(filename));

@@ -1,6 +1,6 @@
-# EmoTracker
+# EmoTracker Lite
 
-EmoTracker is an advanced item and location tracker for randomized games, such as the A Link to the Past Randomizer and many others. It provides a flexible, extensible platform for tracking game state, broadcasting to viewers, and automating item detection — all driven by community-created game packages.
+EmoTracker Lite is an item and location tracker for randomized games, based on EmoTracker. It uses EmoTracker game packs from the community pack repository.
 
 ## Features
 
@@ -8,26 +8,50 @@ EmoTracker is an advanced item and location tracker for randomized games, such a
 Track items with toggle, progressive, and consumable states. Locations are organized into sections with item counts and logic-based accessibility rules that update in real time as your inventory changes.
 
 ### Interactive Maps
-Visualize your progress on in-game maps with location highlighting and accessibility indicators, making it easy to see at a glance where you can go next.
+Visualize your progress on in-game maps with location highlighting and accessibility indicators.
 
-### Game Package System
-Load community-created packages for hundreds of supported games and variants. Packages can be switched on the fly, and individual configurations can be exported and customized.
+### Game Packs
+Install packs from the pack repository and switch between packs and variants at any time. Pack files can be overridden locally and the overrides exported.
 
 ### Auto Tracking
-Connect to your emulator or game for memory-based automatic item and location detection, keeping your tracker in sync without manual input.
+Connect to an emulator or console through SNI or NWA, and pack scripts update the tracker from game memory.
 
-### Broadcasting & Streaming
-Share your tracker with an audience via built-in NDI broadcasting support or Twitch Chat HUD overlays with command integration and permission controls.
-
-### Voice Recognition
-Use voice commands to toggle items and update your tracker hands-free, powered by Vosk with support for multiple audio input devices.
+### Broadcasting
+Show a separate broadcast view and send it over NDI.
 
 ### Notes
-Attach Markdown-formatted notes to items and locations to keep track of hints, plans, or anything else relevant to your run.
+Keep Markdown notes next to your tracker. Notes are saved with your progress.
 
 ### Developer Tools
-A built-in Lua scripting console and Model Context Protocol (MCP) server enable advanced automation and programmatic control of the tracker.
+A Lua developer terminal and, in dev mode, a Lua debug server (DAP) help with writing packs.
 
-## Documentation
+## Differences from EmoTracker
 
-Full documentation is available on the [EmoTracker Wiki](https://github.com/EmoTracker-Community/EmoTracker/wiki).
+Removed:
+
+- Undo
+- Multiple trackers in tabs and windows, and the bundles that saved them together
+- Save All and workspace files. Existing workspace files still open like any save.
+- Voice recognition
+- Twitch chat control
+- The MCP server
+- The built-in updater. New versions are downloaded manually.
+- NDI output without an open broadcast view
+- Location groups, which packs could declare but which never had an effect
+
+Changed:
+
+- Packs are installed as folders. Packs installed as `.zip` archives have to be downloaded again.
+- A pack cannot open files outside its own folder, and a pack whose UID is not a valid folder name does not load.
+- The `required_app_version` of packs is ignored.
+- User data lives in a new location and is not taken over from `Documents\EmoTracker`.
+
+## User Data
+
+Packs, saves, settings, and logs are stored in:
+
+- Windows: `%APPDATA%\EmoTracker Lite`
+- macOS: `~/Library/Application Support/EmoTracker Lite`
+- Linux: `$XDG_DATA_HOME/emotracker-lite`, which defaults to `~/.local/share/emotracker-lite`
+
+Starting the app with `-dev` uses a `dev` folder inside it.

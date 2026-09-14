@@ -24,7 +24,7 @@ namespace EmoTracker.UI
         static readonly IBrush sBorderBrush = new SolidColorBrush(Color.FromRgb(0x21, 0x21, 0x21));
         static readonly IBrush sNoteBackground = Brushes.Black;
         static readonly FontFamily sFontAwesome =
-            new FontFamily("avares://EmoTracker/Resources/Fonts#Font Awesome 5 Free Solid");
+            new FontFamily("avares://EmoTrackerLite/Resources/Fonts#Font Awesome 5 Free Solid");
         static readonly Typeface sNoteTypeface = new Typeface(sFontAwesome);
 
         Map mMap;

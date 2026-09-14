@@ -19,7 +19,6 @@ namespace EmoTracker.UI
         public static readonly IValueConverter PackageStatusToTextConverter =
             new FuncValueConverter<PackageRepositoryEntry.PackageStatus, string>(status => status switch
             {
-                PackageRepositoryEntry.PackageStatus.AppUpdateRequired => "Requires App Update",
                 PackageRepositoryEntry.PackageStatus.Installed         => "Installed",
                 PackageRepositoryEntry.PackageStatus.UpdateAvailable   => "Update Available",
                 PackageRepositoryEntry.PackageStatus.DownloadError     => "Download Error",
@@ -29,7 +28,6 @@ namespace EmoTracker.UI
         public static readonly IValueConverter PackageStatusToColorConverter =
             new FuncValueConverter<PackageRepositoryEntry.PackageStatus, IBrush>(status => status switch
             {
-                PackageRepositoryEntry.PackageStatus.AppUpdateRequired => Brushes.LightGray,
                 PackageRepositoryEntry.PackageStatus.Installed         => Brushes.Lime,
                 PackageRepositoryEntry.PackageStatus.UpdateAvailable   => Brushes.Yellow,
                 PackageRepositoryEntry.PackageStatus.DownloadError     => Brushes.Red,
@@ -39,7 +37,6 @@ namespace EmoTracker.UI
         public static readonly IValueConverter PackageStatusToButtonTextConverter =
             new FuncValueConverter<PackageRepositoryEntry.PackageStatus, string>(status => status switch
             {
-                PackageRepositoryEntry.PackageStatus.AppUpdateRequired => "Upgrade First",
                 PackageRepositoryEntry.PackageStatus.Installed         => "Uninstall",
                 PackageRepositoryEntry.PackageStatus.UpdateAvailable   => "Update",
                 _                                                       => "Install",

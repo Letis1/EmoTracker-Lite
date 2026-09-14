@@ -100,7 +100,7 @@ namespace EmoTracker.Data.Packages
             int mPriority = 10000;
             int mSeriesPriority = 10000;
 
-            ImageReference mImage = ImageReference.FromExternalURI(new Uri("pack://application:,,,/EmoTracker;component/Resources/PackageManager/default_game_banner.png"));
+            ImageReference mImage = ImageReference.FromExternalURI(new Uri("pack://application:,,,/EmoTrackerLite;component/Resources/PackageManager/default_game_banner.png"));
 
             public string Key
             {
@@ -391,7 +391,7 @@ namespace EmoTracker.Data.Packages
             try
             {
                 mGameListWebClient = new WebClient();
-                mGameListWebClient.Headers.Add("User-Agent", string.Format("EmoTracker/{0} (Windows)", ApplicationVersion.Current));
+                mGameListWebClient.Headers.Add("User-Agent", string.Format("EmoTrackerLite/{0}", ApplicationVersion.Current.ToString(1)));
                 mGameListWebClient.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
                 mGameListWebClient.DownloadDataCompleted += OnGameListDownloadCompleted;
                 mGameListWebClient.DownloadDataAsync(BuildServiceUri("supported_games.json"));
@@ -406,7 +406,7 @@ namespace EmoTracker.Data.Packages
             try
             {
                 mRepositoryListWebClient = new WebClient();
-                mRepositoryListWebClient.Headers.Add("User-Agent", string.Format("EmoTracker/{0} (Windows)", ApplicationVersion.Current));
+                mRepositoryListWebClient.Headers.Add("User-Agent", string.Format("EmoTrackerLite/{0}", ApplicationVersion.Current.ToString(1)));
                 mRepositoryListWebClient.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
                 mRepositoryListWebClient.DownloadDataCompleted += OnRepositoryListDownloadCompleted;
                 mRepositoryListWebClient.DownloadDataAsync(BuildServiceUri("package_repositories.json"));
@@ -566,7 +566,7 @@ namespace EmoTracker.Data.Packages
                                 }
                                 catch
                                 {
-                                }                                
+                                }
                             }
                         }
                     }

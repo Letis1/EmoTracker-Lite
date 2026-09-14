@@ -47,7 +47,7 @@ namespace EmoTracker.Services.Dialogs
 
             var dlg = new MessageDialog
             {
-                Title = string.IsNullOrEmpty(title) ? "EmoTracker" : title,
+                Title = string.IsNullOrEmpty(title) ? "EmoTracker Lite" : title,
             };
             dlg.TitleText.Text = title ?? string.Empty;
             dlg.MessageText.Text = message ?? string.Empty;

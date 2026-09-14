@@ -3,19 +3,19 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key>
-    <string>EmoTracker</string>
+    <string>EmoTracker Lite</string>
     <key>CFBundleDisplayName</key>
-    <string>EmoTracker</string>
+    <string>EmoTracker Lite</string>
     <key>CFBundleIdentifier</key>
-    <string>com.emotracker.emotracker</string>
+    <string>io.github.letis1.emotrackerlite</string>
     <key>CFBundleVersion</key>
-    <string>3.0.0.0</string>
+    <string>0</string>
     <key>CFBundleShortVersionString</key>
-    <string>3.0.0</string>
+    <string>0</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleExecutable</key>
-    <string>EmoTracker</string>
+    <string>EmoTrackerLite</string>
     <key>CFBundleIconFile</key>
     <string>EmoTracker.icns</string>
     <key>LSMinimumSystemVersion</key>

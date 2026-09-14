@@ -5,7 +5,7 @@
         xmlns:app="clr-namespace:EmoTracker"
         xmlns:data="clr-namespace:EmoTracker.Data;assembly=EmoTracker.Data"
         xmlns:ndi="clr-namespace:EmoTracker.UI.Ndi"
-        Title="EmoTracker: Broadcast View"
+        Title="EmoTracker Lite - Broadcast View"
         MinWidth="200" MinHeight="100"
         SizeToContent="WidthAndHeight"
         CanResize="False"
