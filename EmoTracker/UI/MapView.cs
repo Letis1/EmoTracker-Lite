@@ -1,22 +1,20 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Rendering;
+using Avalonia.VisualTree;
+using EmoTracker.Data;
+using EmoTracker.Data.Locations;
+using EmoTracker.Data.Media;
+using EmoTracker.Data.Settings;
+using EmoTracker.UI.Converters;
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Input;
-using Avalonia.Media;
-using Avalonia.Media.Immutable;
-using Avalonia.Rendering;
-using Avalonia.VisualTree;
-using EmoTracker.Data;
-using EmoTracker.Data.Locations;
-using EmoTracker.Data.Settings;
-using EmoTracker.UI.Converters;
-using Thickness = Avalonia.Thickness;
 using Location = EmoTracker.Data.Locations.Location;
 
 namespace EmoTracker.UI
@@ -37,8 +35,11 @@ namespace EmoTracker.UI
 
         readonly List<(MapLocation Loc, Rect Rect)> mHitRects = new List<(MapLocation, Rect)>();
 
-        readonly HashSet<EmoTracker.Data.Media.ImageReference> mBadgeImageSubs =
-            new HashSet<EmoTracker.Data.Media.ImageReference>();
+        readonly HashSet<ImageReference> mBadgeImageSubs =
+            new HashSet<ImageReference>();
+
+        DeviceGrid _renderedGrid;
+        bool _hasRenderedGrid;
 
         public MapView()
         {
@@ -60,13 +61,29 @@ namespace EmoTracker.UI
         {
             base.OnAttachedToVisualTree(e);
             ApplicationSettings.Instance.PropertyChanged += OnSettingsChanged;
+            LayoutUpdated += OnLayoutUpdated;
         }
 
         protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
         {
             base.OnDetachedFromVisualTree(e);
             ApplicationSettings.Instance.PropertyChanged -= OnSettingsChanged;
+            LayoutUpdated -= OnLayoutUpdated;
+            _hasRenderedGrid = false;
             Detach();
+        }
+
+        void OnLayoutUpdated(object sender, EventArgs e)
+        {
+            if (!_hasRenderedGrid) { return; }
+
+            // Render output is cached in local coordinates. If a Viewbox or an ancestor
+            // layout transform settles at a different scale after that render, the cached
+            // pixel-snapped rectangles are no longer aligned with the device grid.
+            DeviceGrid current = DeviceGrid.For(this);
+            if (current.NearlyEquals(_renderedGrid)) { return; }
+            _hasRenderedGrid = false;
+            InvalidateVisual();
         }
 
         void Attach(Map map)
@@ -119,7 +136,7 @@ namespace EmoTracker.UI
 
         void ResyncBadgeImageSubs()
         {
-            var current = new HashSet<EmoTracker.Data.Media.ImageReference>();
+            var current = new HashSet<ImageReference>();
             foreach (MapLocation ml in mLocations)
             {
                 var badges = ml.Location?.BadgeItems;
@@ -187,7 +204,7 @@ namespace EmoTracker.UI
             InvalidateVisual();
         }
 
-        static object ImageOf(EmoTracker.Data.Media.ImageReference r) => r?.ResolvedImage;
+        static object ImageOf(ImageReference r) => r?.ResolvedImage;
 
         Size MapImageSize()
         {
@@ -232,22 +249,35 @@ namespace EmoTracker.UI
                 new RenderOptions { EdgeMode = EdgeMode.Aliased });
 
             DeviceGrid grid = DeviceGrid.For(this);
+            _renderedGrid = grid;
+            _hasRenderedGrid = true;
 
             foreach (MapLocation ml in mLocations)
             {
-                if (!IsLocationVisible(ml)) continue;
+                if (!IsLocationVisible(ml)) { continue; }
 
                 double size = ml.Size;
-                if (size <= 0) continue;
+                if (size <= 0) { continue; }
                 var rect = new Rect(ml.X - size / 2.0, ml.Y - size / 2.0, size, size);
                 mHitRects.Add((ml, rect));
 
                 IBrush fill = AccessibilityBrush(ml.Location?.AccessibilityLevel ?? AccessibilityLevel.None);
-                Rect snapped = grid.Snap(rect);
-                double bt = grid.SnapThickness(ml.BorderThickness);
-                var pen = bt > 0 ? BorderPen(bt) : null;
-                var inner = bt > 0 ? snapped.Deflate(bt / 2.0) : snapped;
-                context.DrawRectangle(fill, pen, inner);
+                Rect snapped = grid.SnapSquare(rect);
+                if (ml.BorderThickness > 0)
+                {
+                    // Filled rectangles avoid the asymmetric pixel distribution of an
+                    // aliased pen centred on a device-pixel boundary.
+                    context.DrawRectangle(sBorderBrush, null, snapped);
+                    Rect inner = grid.Inset(snapped, ml.BorderThickness);
+                    if (inner.Width > 0 && inner.Height > 0)
+                    {
+                        context.DrawRectangle(fill, null, inner);
+                    }
+                }
+                else
+                {
+                    context.DrawRectangle(fill, null, snapped);
+                }
 
                 if (ml.Location?.NoteTakingSite != null && !ml.Location.NoteTakingSite.Empty)
                     DrawNoteIndicator(context, rect, ml.NoteIndicatorSize);
@@ -308,41 +338,58 @@ namespace EmoTracker.UI
                 return new DeviceGrid(m.M11 * dpi, m.M22 * dpi, m.M31 * dpi, m.M32 * dpi);
             }
 
-            public Rect Snap(Rect rect)
+            public bool NearlyEquals(DeviceGrid other)
+            {
+                if (mValid != other.mValid) { return false; }
+                if (!mValid) { return true; }
+
+                const double EPSILON = 0.000001;
+                return Math.Abs(mScaleX - other.mScaleX) < EPSILON
+                       && Math.Abs(mScaleY - other.mScaleY) < EPSILON
+                       && Math.Abs(mOffsetX - other.mOffsetX) < EPSILON
+                       && Math.Abs(mOffsetY - other.mOffsetY) < EPSILON;
+            }
+
+            public Rect SnapSquare(Rect rect)
             {
                 if (!mValid) return rect;
 
                 double left = Math.Round(rect.X * mScaleX + mOffsetX);
                 double top = Math.Round(rect.Y * mScaleY + mOffsetY);
 
-                // Rounding the far edges instead would make the size depend on the position,
-                // so equal-sized pins would differ by a pixel and square ones stop being square.
-                double width = Math.Max(1.0, Math.Round(rect.Width * mScaleX));
-                double height = Math.Max(1.0, Math.Round(rect.Height * mScaleY));
+                // A Viewbox and the outer layout zoom can leave the effective X and Y
+                // scales fractionally different. Rounding their extents independently can
+                // therefore turn a square into an N x (N + 1) device-pixel rectangle.
+                // Choose one pixel extent for both axes, then map that square back into the
+                // control's coordinate space.
+                double averageScale = (mScaleX + mScaleY) / 2.0;
+                double deviceSize = Math.Max(1.0, Math.Round(rect.Width * averageScale));
 
                 return new Rect(
                     (left - mOffsetX) / mScaleX,
                     (top - mOffsetY) / mScaleY,
-                    width / mScaleX,
-                    height / mScaleY);
+                    deviceSize / mScaleX,
+                    deviceSize / mScaleY);
             }
 
-            public double SnapThickness(double thickness)
+            public Rect Inset(Rect rect, double thickness)
             {
-                if (!mValid || thickness <= 0) return thickness;
-                return Math.Max(1.0, Math.Round(thickness * mScaleX)) / mScaleX;
+                if (thickness <= 0) { return rect; }
+                if (!mValid) { return rect.Deflate(thickness); }
+
+                double averageScale = (mScaleX + mScaleY) / 2.0;
+                double deviceSize = Math.Max(1.0, Math.Round(rect.Width * mScaleX));
+                double deviceInset = Math.Min(
+                    Math.Floor(deviceSize / 2.0),
+                    Math.Max(1.0, Math.Round(thickness * averageScale)));
+
+                double innerDeviceSize = deviceSize - 2.0 * deviceInset;
+                return new Rect(
+                    rect.X + deviceInset / mScaleX,
+                    rect.Y + deviceInset / mScaleY,
+                    innerDeviceSize / mScaleX,
+                    innerDeviceSize / mScaleY);
             }
-        }
-
-        static readonly Dictionary<double, IPen> sPenCache = new Dictionary<double, IPen>();
-
-        static IPen BorderPen(double thickness)
-        {
-            if (sPenCache.TryGetValue(thickness, out IPen cached)) return cached;
-            var pen = new ImmutablePen(sBorderBrush.ToImmutable(), thickness);
-            if (sPenCache.Count < 64)
-                sPenCache[thickness] = pen;
-            return pen;
         }
 
         static readonly Dictionary<AccessibilityLevel, IBrush> sBrushCache =
