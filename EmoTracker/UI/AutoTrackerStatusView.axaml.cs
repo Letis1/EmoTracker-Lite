@@ -6,17 +6,17 @@ using EmoTracker.Data.Settings;
 using System;
 using System.ComponentModel;
 
-namespace EmoTracker.Extensions.AutoTracker
+namespace EmoTracker.UI
 {
-    public partial class AutoTrackerExtensionView : UserControl
+    public partial class AutoTrackerStatusView : UserControl
     {
-        public AutoTrackerExtensionView()
+        public AutoTrackerStatusView()
         {
             InitializeComponent();
             DataContextChanged += OnDataContextChanged;
         }
 
-        private AutoTrackerExtension _extension;
+        private AutoTracker _autoTracker;
 
         private DispatcherTimer _pulseTimer;
         private double _pulsePhase = 0.0;
@@ -25,13 +25,13 @@ namespace EmoTracker.Extensions.AutoTracker
 
         private void OnDataContextChanged(object sender, EventArgs e)
         {
-            if (_extension != null)
-                _extension.PropertyChanged -= Extension_PropertyChanged;
+            if (_autoTracker != null)
+                _autoTracker.PropertyChanged -= AutoTracker_PropertyChanged;
 
-            _extension = DataContext as AutoTrackerExtension;
+            _autoTracker = DataContext as AutoTracker;
 
-            if (_extension != null)
-                _extension.PropertyChanged += Extension_PropertyChanged;
+            if (_autoTracker != null)
+                _autoTracker.PropertyChanged += AutoTracker_PropertyChanged;
 
             UpdateStatusColor();
             AttachContextMenuHandler();
@@ -52,24 +52,24 @@ namespace EmoTracker.Extensions.AutoTracker
             RebuildContextMenu();
         }
 
-        private void Extension_PropertyChanged(object sender, PropertyChangedEventArgs e)
+        private void AutoTracker_PropertyChanged(object sender, PropertyChangedEventArgs e)
         {
             switch (e.PropertyName)
             {
-                case nameof(AutoTrackerExtension.Connected):
-                case nameof(AutoTrackerExtension.Error):
-                case nameof(AutoTrackerExtension.ActiveProvider):
-                case nameof(AutoTrackerExtension.SelectedProvider):
+                case nameof(AutoTracker.Connected):
+                case nameof(AutoTracker.Error):
+                case nameof(AutoTracker.ActiveProvider):
+                case nameof(AutoTracker.SelectedProvider):
                     UpdateStatusColor();
                     break;
             }
         }
 
         private bool CanStartAutoTracking =>
-            _extension != null &&
-            _extension.ActiveProvider == null &&
-            _extension.SelectedProvider != null &&
-            _extension.SelectedProvider.DefaultDevice != null;
+            _autoTracker != null &&
+            _autoTracker.ActiveProvider == null &&
+            _autoTracker.SelectedProvider != null &&
+            _autoTracker.SelectedProvider.DefaultDevice != null;
 
         private void StartPulse()
         {
@@ -113,24 +113,24 @@ namespace EmoTracker.Extensions.AutoTracker
             if (this.FindControl<TextBlock>("StatusIcon") is not TextBlock icon)
                 return;
 
-            if (_extension == null)
+            if (_autoTracker == null)
             {
                 StopPulse();
                 icon.Foreground = SolidColorBrush.Parse("#717171");
                 return;
             }
 
-            if (_extension.Error)
+            if (_autoTracker.Error)
             {
                 StopPulse();
                 icon.Foreground = SolidColorBrush.Parse(ApplicationColors.Instance.Status_Generic_Error);
             }
-            else if (!_extension.Connected && _extension.ActiveProvider != null)
+            else if (!_autoTracker.Connected && _autoTracker.ActiveProvider != null)
             {
                 StopPulse();
                 icon.Foreground = SolidColorBrush.Parse(ApplicationColors.Instance.Status_Generic_Warning);
             }
-            else if (_extension.ActiveProvider != null)
+            else if (_autoTracker.ActiveProvider != null)
             {
                 StopPulse();
                 icon.Foreground = new SolidColorBrush(Color.Parse("#35e0b5"));
@@ -148,7 +148,7 @@ namespace EmoTracker.Extensions.AutoTracker
 
         private void RebuildContextMenu()
         {
-            if (_extension == null)
+            if (_autoTracker == null)
                 return;
 
             var grid = this.Content as Grid;
@@ -158,14 +158,14 @@ namespace EmoTracker.Extensions.AutoTracker
             var menu = grid.ContextMenu;
             menu.Items.Clear();
 
-            menu.Items.Add(new MenuItem { Header = "Start", Command = _extension.StartCommand });
-            menu.Items.Add(new MenuItem { Header = "Stop", Command = _extension.StopCommand });
+            menu.Items.Add(new MenuItem { Header = "Start", Command = _autoTracker.StartCommand });
+            menu.Items.Add(new MenuItem { Header = "Stop", Command = _autoTracker.StopCommand });
             menu.Items.Add(new Separator());
 
             var providerMenu = new MenuItem { Header = "Provider" };
-            foreach (var provider in _extension.ApplicableProviders)
+            foreach (var provider in _autoTracker.ApplicableProviders)
             {
-                var isSelected = provider == _extension.SelectedProvider;
+                var isSelected = provider == _autoTracker.SelectedProvider;
                 var providerItem = new MenuItem
                 {
                     Header = provider.DisplayName,
@@ -174,19 +174,19 @@ namespace EmoTracker.Extensions.AutoTracker
                 var capturedProvider = provider;
                 providerItem.Click += (s, e) =>
                 {
-                    if (_extension.SetProviderCommand.CanExecute(capturedProvider))
-                        _extension.SetProviderCommand.Execute(capturedProvider);
+                    if (_autoTracker.SetProviderCommand.CanExecute(capturedProvider))
+                        _autoTracker.SetProviderCommand.Execute(capturedProvider);
                 };
                 providerMenu.Items.Add(providerItem);
             }
             menu.Items.Add(providerMenu);
 
             var deviceMenu = new MenuItem { Header = "Device" };
-            if (_extension.SelectedProvider != null)
+            if (_autoTracker.SelectedProvider != null)
             {
-                foreach (var device in _extension.SelectedProvider.AvailableDevices)
+                foreach (var device in _autoTracker.SelectedProvider.AvailableDevices)
                 {
-                    var isDefault = device == _extension.SelectedProvider.DefaultDevice;
+                    var isDefault = device == _autoTracker.SelectedProvider.DefaultDevice;
                     string status = device.IsConnected ? " [Connected]" : "";
                     var deviceItem = new MenuItem
                     {
@@ -196,39 +196,39 @@ namespace EmoTracker.Extensions.AutoTracker
                     var capturedDevice = device;
                     deviceItem.Click += (s, e) =>
                     {
-                        if (_extension.SetDeviceCommand.CanExecute(capturedDevice))
-                            _extension.SetDeviceCommand.Execute(capturedDevice);
+                        if (_autoTracker.SetDeviceCommand.CanExecute(capturedDevice))
+                            _autoTracker.SetDeviceCommand.Execute(capturedDevice);
                     };
                     deviceMenu.Items.Add(deviceItem);
                 }
             }
             menu.Items.Add(deviceMenu);
 
-            if (_extension.SelectedProvider != null && _extension.SelectedProvider.Options.Count > 0)
+            if (_autoTracker.SelectedProvider != null && _autoTracker.SelectedProvider.Options.Count > 0)
             {
                 menu.Items.Add(new Separator());
 
-                foreach (var option in _extension.SelectedProvider.Options)
+                foreach (var option in _autoTracker.SelectedProvider.Options)
                 {
                     AddOptionMenuItem(menu, option);
                 }
             }
 
-            if (_extension.SelectedProvider?.DefaultDevice != null && _extension.SelectedProvider.DefaultDevice.Options.Count > 0)
+            if (_autoTracker.SelectedProvider?.DefaultDevice != null && _autoTracker.SelectedProvider.DefaultDevice.Options.Count > 0)
             {
                 menu.Items.Add(new Separator());
 
-                foreach (var option in _extension.SelectedProvider.DefaultDevice.Options)
+                foreach (var option in _autoTracker.SelectedProvider.DefaultDevice.Options)
                 {
                     AddOptionMenuItem(menu, option);
                 }
             }
 
-            if (_extension.SelectedProvider?.DefaultDevice != null && _extension.SelectedProvider.DefaultDevice.Operations.Count > 0)
+            if (_autoTracker.SelectedProvider?.DefaultDevice != null && _autoTracker.SelectedProvider.DefaultDevice.Operations.Count > 0)
             {
                 menu.Items.Add(new Separator());
 
-                foreach (var operation in _extension.SelectedProvider.DefaultDevice.Operations)
+                foreach (var operation in _autoTracker.SelectedProvider.DefaultDevice.Operations)
                 {
                     var opItem = new MenuItem
                     {

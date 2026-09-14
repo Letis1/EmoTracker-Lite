@@ -5,7 +5,6 @@
         xmlns:local="clr-namespace:EmoTracker"
         xmlns:data="clr-namespace:EmoTracker.Data;assembly=EmoTracker.Data"
         xmlns:packages="clr-namespace:EmoTracker.Data.Packages;assembly=EmoTracker.Data"
-        xmlns:autotracker="clr-namespace:EmoTracker.Extensions.AutoTracker"
         xmlns:variantswitcher="clr-namespace:EmoTracker.Extensions.VariantSwitcher"
         xmlns:ui="clr-namespace:EmoTracker.UI"
         xmlns:controls="clr-namespace:EmoTracker.UI.Controls;assembly=EmoTracker.UI"
@@ -249,10 +248,10 @@
                         VerticalAlignment="Center" Margin="3,2" MaxHeight="18"
                         DataContext="{Binding PrimaryState, Source={x:Static local:ApplicationModel.Instance}}"
                         IsVisible="{Binding HasActiveState, Source={x:Static local:ApplicationModel.Instance}, FallbackValue=False}"/>
-                <autotracker:AutoTrackerExtensionView
+                <ui:AutoTrackerStatusView
                         VerticalAlignment="Center" Margin="3,2" MaxHeight="18"
-                        DataContext="{Binding PrimaryServices.AutoTracker, Source={x:Static local:ApplicationModel.Instance}}"
-                        IsVisible="{Binding PrimaryServices.AutoTracker.Active, Source={x:Static local:ApplicationModel.Instance}, FallbackValue=False}"/>
+                        DataContext="{Binding PrimaryState.AutoTracker, Source={x:Static local:ApplicationModel.Instance}}"
+                        IsVisible="{Binding PrimaryState.AutoTracker.Active, Source={x:Static local:ApplicationModel.Instance}, FallbackValue=False}"/>
             </StackPanel>
 
             <!-- Resize grip (bottom-right) -->

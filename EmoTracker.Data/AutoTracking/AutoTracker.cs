@@ -1,7 +1,6 @@
 using EmoTracker.Core;
 using EmoTracker.Core.Services;
 using EmoTracker.Data;
-using EmoTracker.Data.AutoTracking;
 using EmoTracker.Data.Packages;
 using EmoTracker.Data.Scripting;
 using EmoTracker.Data.Sessions;
@@ -13,23 +12,20 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Threading.Tasks;
 
-namespace EmoTracker.Extensions.AutoTracker
+namespace EmoTracker.Data.AutoTracking
 {
-    public class AutoTrackerExtension : ObservableObject, IDisposable
+    public class AutoTracker : ObservableObject, IDisposable
     {
         TrackerState mState;
         public TrackerState State => mState;
 
-        public AutoTrackerExtension()
+        internal AutoTracker(TrackerState state)
         {
             StartCommand = new DelegateCommand(StartAutoTracking, CanStartAutoTracking);
             StopCommand = new DelegateCommand(StopAutoTracking, CanStopAutoTracking);
             SetProviderCommand = new DelegateCommand(SetProvider);
             SetDeviceCommand = new DelegateCommand(SetDevice);
-        }
 
-        public void OnAttachedToState(TrackerState state)
-        {
             mState = state ?? throw new ArgumentNullException(nameof(state));
 
             state.Scripts.SetGlobalObject("AutoTracker", this);
@@ -48,12 +44,12 @@ namespace EmoTracker.Extensions.AutoTracker
             NotifyPropertyChanged(nameof(Active));
         }
 
-        public void OnDetachedFromState(TrackerState state)
+        void Detach()
         {
             PackageLoader.OnPackageLoadStarting -= OnAnyPackageLoadStarting;
             PackageLoader.OnPackageLoadComplete -= OnAnyPackageLoadComplete;
-            if (state?.Scripts != null)
-                state.Scripts.PropertyChanged -= OnScriptsPropertyChanged;
+            if (mState?.Scripts != null)
+                mState.Scripts.PropertyChanged -= OnScriptsPropertyChanged;
             StopAutoTracking();
             if (mSelectedProvider != null)
             {
@@ -509,7 +505,7 @@ namespace EmoTracker.Extensions.AutoTracker
         public override void Dispose()
         {
             if (mState != null)
-                OnDetachedFromState(mState);
+                Detach();
             base.Dispose();
         }
     }

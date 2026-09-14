@@ -1,4 +1,5 @@
 using EmoTracker.Core;
+using EmoTracker.Data.AutoTracking;
 using EmoTracker.Data.Items;
 using EmoTracker.Data.Layout;
 using EmoTracker.Data.Locations;
@@ -45,6 +46,8 @@ namespace EmoTracker.Data.Sessions
 
         public NoteTakingSite NoteTakingSite { get; } = new NoteTakingSite();
 
+        public AutoTracker AutoTracker { get; }
+
         bool mIsDirty;
         public bool IsDirty
         {
@@ -69,6 +72,7 @@ namespace EmoTracker.Data.Sessions
             Settings = new SessionSettings();
             Settings.OwnerState = this;
 
+            AutoTracker = new AutoTracker(this);
             WireCatalogStateBackRefs();
         }
 
@@ -96,6 +100,7 @@ namespace EmoTracker.Data.Sessions
             Settings.OwnerState = this;
             ApplicationSettings.Instance.SeedIntoSession(Settings);
 
+            AutoTracker = new AutoTracker(this);
             WireCatalogStateBackRefs();
         }
 
@@ -112,6 +117,7 @@ namespace EmoTracker.Data.Sessions
 
         public override void Dispose()
         {
+            AutoTracker.Dispose();
             if (!mAdoptedCollaborators)
                 Scripts?.Dispose();
             NoteTakingSite.Dispose();

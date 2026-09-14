@@ -54,7 +54,6 @@ namespace EmoTracker.Data.Sessions
             if (mPublished) return State;
 
             mPublished = true;
-            StateLifecycle.Observer?.OnStateRegistered(State);
             return State;
         }
 
@@ -67,8 +66,6 @@ namespace EmoTracker.Data.Sessions
         {
             if (State != null)
             {
-                if (mPublished)
-                    StateLifecycle.Observer?.OnStateUnregistered(State);
                 State.Dispose();
                 State = null;
             }

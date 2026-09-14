@@ -13,7 +13,6 @@ using EmoTracker.Data.Locations;
 using EmoTracker.Data.Packages;
 using EmoTracker.Data.Scripting;
 using EmoTracker.Data.Sessions;
-using EmoTracker.Extensions;
 using EmoTracker.Notifications;
 using EmoTracker.Services;
 using EmoTracker.UI;
@@ -35,7 +34,7 @@ using System.Timers;
 
 namespace EmoTracker;
 
-public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProvider, INotificationService, IStateLifecycleObserver
+public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProvider, INotificationService
 {
     public AsyncDelegateCommand RefreshCommand { get; private set; }
     public DelegateCommand ResetUserDataCommand { get; private set; }
@@ -83,8 +82,6 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         set => SetProperty(ref mIsSendingNdi, value);
     }
 
-    public Extensions.TrackerServices PrimaryServices => ServicesFor(PrimaryState);
-
     void PersistLastActivePackage()
     {
         var pi = PrimaryState?.PackageInstance;
@@ -127,7 +124,6 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
             NotifyPropertyChanged(nameof(MainWindowTitle));
             NotifyPropertyChanged(nameof(HasActiveState));
             NotifyPropertyChanged(nameof(BroadcastLayout));
-            NotifyPropertyChanged(nameof(PrimaryServices));
             NotifyPropertyChanged(nameof(ActiveGamePackage));
             NotifyPropertyChanged(nameof(ActiveGamePackageVariant));
             PersistLastActivePackage();
@@ -279,8 +275,6 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
             .Register(() => new Providers.NWA.NwaProvider());
         EmoTracker.Data.AutoTracking.AutoTrackingProviderRegistry.Instance
             .Register(() => new Providers.SNI.SniProvider());
-
-        StateLifecycle.Observer = this;
 
         StartApplicationServices();
 
@@ -646,33 +640,6 @@ Failed to create the default save directory at ```{0}```.",
     {
         try { mLuaDebugServer?.Stop(); } catch (Exception e) { Log.Warn("Lua debugger failed to stop: {0}", e); }
         mLuaDebugServer = null;
-    }
-
-    readonly Dictionary<TrackerState, TrackerServices> mTrackerServices
-        = new Dictionary<TrackerState, TrackerServices>();
-
-    public TrackerServices ServicesFor(TrackerState state)
-    {
-        if (state == null) return null;
-        return mTrackerServices.TryGetValue(state, out var services) ? services : null;
-    }
-
-    public void OnStateRegistered(TrackerState state)
-    {
-        if (state == null || mTrackerServices.ContainsKey(state)) return;
-
-        var services = new TrackerServices();
-        mTrackerServices[state] = services;
-        services.Attach(state);
-    }
-
-    public void OnStateUnregistered(TrackerState state)
-    {
-        if (state == null) return;
-        if (!mTrackerServices.TryGetValue(state, out var services)) return;
-
-        services.Detach(state);
-        mTrackerServices.Remove(state);
     }
 
     public bool SaveProgress(string path)
