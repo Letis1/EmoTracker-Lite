@@ -48,13 +48,21 @@ namespace EmoTracker.UI
 
         void OnOpened(object sender, EventArgs e)
         {
-            BindToState(ApplicationModel.Instance?.PrimaryState);
+            ApplicationModel.Instance.PropertyChanged += OnApplicationModelPropertyChanged;
+            BindToState(ApplicationModel.Instance.PrimaryState);
             this.FindControl<TextBox>("InputField")?.Focus();
         }
 
         void OnClosed(object sender, EventArgs e)
         {
+            ApplicationModel.Instance.PropertyChanged -= OnApplicationModelPropertyChanged;
             UnbindCurrentState();
+        }
+
+        void OnApplicationModelPropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(ApplicationModel.PrimaryState))
+                Dispatcher.UIThread.Post(() => BindToState(ApplicationModel.Instance.PrimaryState));
         }
 
         void BindToState(TrackerState state)
@@ -76,7 +84,6 @@ namespace EmoTracker.UI
                 input.CaretIndex = input.Text.Length;
             }
 
-            UpdateStatePickerLabel();
             mAutoScrollSticky = true;
             ScrollToEnd();
         }
@@ -88,15 +95,6 @@ namespace EmoTracker.UI
                 sDraft = input.Text ?? "";
             if (mBoundState?.Scripts?.LogOutput is INotifyCollectionChanged ncc)
                 ncc.CollectionChanged -= OnLogOutputChanged;
-        }
-
-        void UpdateStatePickerLabel()
-        {
-            var label = this.FindControl<TextBlock>("StatePickerLabel");
-            if (label == null) return;
-            label.Text = mBoundState == null
-                ? "(no state)"
-                : (mBoundState.Name ?? "(unnamed)");
         }
 
         static IReadOnlyList<TerminalCommand> BuildCommands()
@@ -637,108 +635,6 @@ namespace EmoTracker.UI
         void OnClearClicked(object sender, Avalonia.Interactivity.RoutedEventArgs e)
         {
             mBoundState?.Scripts?.ClearLogCommand?.Execute(null);
-        }
-
-        void OnStatePickerClicked(object sender, Avalonia.Interactivity.RoutedEventArgs e)
-        {
-            var popup = this.FindControl<Popup>("StatePickerPopup");
-            var items = this.FindControl<ItemsControl>("StatePickerItems");
-            if (popup == null || items == null) return;
-
-            var entries = new List<Control>();
-            var pi = ApplicationModel.Instance.ActivePackageInstance;
-            if (pi != null)
-            {
-                entries.Add(new TextBlock
-                {
-                    Text = pi.GamePackage?.DisplayName ?? "(no pack)",
-                    Foreground = new SolidColorBrush(Color.FromRgb(0x88, 0x88, 0x88)),
-                    FontSize = 11,
-                    Padding = new Thickness(10, 6, 10, 2),
-                });
-
-                if (pi.State != null)
-                    entries.Add(BuildStatePickerEntry(pi.State, popup));
-            }
-            items.ItemsSource = entries;
-
-            popup.IsOpen = !popup.IsOpen;
-        }
-
-        Border BuildStatePickerEntry(TrackerState state, Popup popup)
-        {
-            bool isBound = ReferenceEquals(state, mBoundState);
-
-            var grid = new Grid();
-            grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
-            grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(1, GridUnitType.Star)));
-            grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
-
-            var dot = new TextBlock
-            {
-                Text = "●",
-                FontSize = 12,
-                Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xB4, 0x54)),
-                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 6, 0),
-                IsVisible = state.IsDirty,
-            };
-            Grid.SetColumn(dot, 0);
-            grid.Children.Add(dot);
-
-            var name = new TextBlock
-            {
-                Text = state.Name ?? "(unnamed)",
-                FontSize = 12,
-                Foreground = new SolidColorBrush(Color.FromRgb(0xCC, 0xCC, 0xCC)),
-                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                MinWidth = 160,
-            };
-            Grid.SetColumn(name, 1);
-            grid.Children.Add(name);
-
-            if (isBound)
-            {
-                var check = new TextBlock
-                {
-                    Text = "✓",
-                    FontSize = 12,
-                    Foreground = new SolidColorBrush(Color.FromRgb(0x4F, 0xC1, 0xFF)),
-                    VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                    Margin = new Thickness(8, 0, 0, 0),
-                };
-                Grid.SetColumn(check, 2);
-                grid.Children.Add(check);
-            }
-
-            var entry = new Border
-            {
-                Padding = new Thickness(18, 6, 10, 6),
-                Background = isBound
-                    ? new SolidColorBrush(Color.FromRgb(0x2D, 0x2D, 0x2D))
-                    : new SolidColorBrush(Color.FromArgb(0, 0, 0, 0)),
-                Cursor = new Cursor(StandardCursorType.Hand),
-                Child = grid,
-            };
-            entry.PointerEntered += (_, __) =>
-            {
-                if (!isBound) entry.Background = new SolidColorBrush(Color.FromRgb(0x35, 0x35, 0x35));
-            };
-            entry.PointerExited += (_, __) =>
-            {
-                if (!isBound) entry.Background = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));
-            };
-
-            var capturedState = state;
-            entry.PointerReleased += (_, ev) =>
-            {
-                if (ev.InitialPressMouseButton != MouseButton.Left) return;
-                BindToState(capturedState);
-                popup.IsOpen = false;
-                this.FindControl<TextBox>("InputField")?.Focus();
-            };
-
-            return entry;
         }
     }
 }
