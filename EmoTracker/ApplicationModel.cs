@@ -1037,7 +1037,6 @@ Failed to save progress to ```{0}```.
     {
         IsPackageLoading = true;
         PackageLoadStatus = "Scanning installed packs…";
-        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
         try
         {
             await PackageManager.Instance.InitializeAsync();
