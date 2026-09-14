@@ -76,7 +76,12 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
 
     internal MainWindow MainWindow { get; set; }
 
-    public Extensions.NDI.NDIExtension Ndi { get; } = new Extensions.NDI.NDIExtension();
+    bool mIsSendingNdi;
+    public bool IsSendingNdi
+    {
+        get => mIsSendingNdi;
+        set => SetProperty(ref mIsSendingNdi, value);
+    }
 
     public Extensions.TrackerServices PrimaryServices => ServicesFor(PrimaryState);
 
@@ -277,7 +282,6 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
 
         StateLifecycle.Observer = this;
 
-        LuaDebugger = new Extensions.LuaDebugger.LuaDebuggerExtension();
         StartApplicationServices();
 
         NotifyPropertyChanged("MainWindowTitle");
@@ -610,16 +614,38 @@ Failed to create the default save directory at ```{0}```.",
         tcs?.TrySetResult(null);
     }
 
-    public Extensions.LuaDebugger.LuaDebuggerExtension LuaDebugger { get; private set; }
+    EmoTracker.Data.Debugging.LuaDebugServer mLuaDebugServer;
 
     void StartApplicationServices()
     {
-        try { LuaDebugger.Start(); } catch (Exception e) { Log.Warn("Lua debugger failed to start: {0}", e); }
+        if (!UserDirectory.IsDevMode) return;
+
+        int port = EmoTracker.Data.Debugging.LuaDebugServer.DefaultPort;
+        string portEnv = Environment.GetEnvironmentVariable("EMOTRACKER_DAP_PORT");
+        if (!string.IsNullOrEmpty(portEnv) && int.TryParse(portEnv, out int envPort))
+            port = envPort;
+
+        EmoTracker.Data.Debugging.LuaDebuggee.Sink = message => Log.Info("{0}", message);
+
+        try
+        {
+            mLuaDebugServer = new EmoTracker.Data.Debugging.LuaDebugServer(port);
+            mLuaDebugServer.Start();
+            Log.Info("[LuaDbg] DAP server listening on port {0}", port);
+            if (EmoTracker.Data.Debugging.LuaDebuggee.sTrace)
+                Log.Info("[LuaDbg] EMOTRACKER_DAP_TRACE is on, verbose tracing enabled");
+        }
+        catch (Exception e)
+        {
+            mLuaDebugServer = null;
+            Log.Error(e, "[LuaDbg] Failed to start DAP server");
+        }
     }
 
     public void StopApplicationServices()
     {
-        try { LuaDebugger?.Stop(); } catch (Exception e) { Log.Warn("Lua debugger failed to stop: {0}", e); }
+        try { mLuaDebugServer?.Stop(); } catch (Exception e) { Log.Warn("Lua debugger failed to stop: {0}", e); }
+        mLuaDebugServer = null;
     }
 
     readonly Dictionary<TrackerState, TrackerServices> mTrackerServices

@@ -1,7 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Input;
-using EmoTracker.Extensions;
-using EmoTracker.Extensions.NDI;
+using EmoTracker.UI.Ndi;
 using System;
 using System.ComponentModel;
 
@@ -21,7 +20,7 @@ namespace EmoTracker.UI
             Title = "EmoTracker: Broadcast View";
 
             NDIHost.PropertyChanged += NDIHost_PropertyChanged;
-            UpdateNDIExtensionStatus();
+            UpdateNdiStatus();
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
@@ -42,7 +41,7 @@ namespace EmoTracker.UI
             ApplicationModel.Instance.PropertyChanged -= OnBroadcastLayoutChanged;
             NDIHost.PropertyChanged -= NDIHost_PropertyChanged;
             NDIHost.Dispose();
-            UpdateNDIExtensionStatus();
+            UpdateNdiStatus();
             base.OnClosing(e);
         }
 
@@ -55,12 +54,12 @@ namespace EmoTracker.UI
         private void NDIHost_PropertyChanged(object sender, PropertyChangedEventArgs e)
         {
             if (e.PropertyName == nameof(NdiSendContainer.IsSendPaused))
-                UpdateNDIExtensionStatus();
+                UpdateNdiStatus();
         }
 
-        private void UpdateNDIExtensionStatus()
+        private void UpdateNdiStatus()
         {
-            ApplicationModel.Instance.Ndi.Active = !_closed && !NDIHost.IsSendPaused;
+            ApplicationModel.Instance.IsSendingNdi = !_closed && !NDIHost.IsSendPaused;
         }
     }
 }

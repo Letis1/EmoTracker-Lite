@@ -14,7 +14,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace EmoTracker.Extensions.NDI
+namespace EmoTracker.UI.Ndi
 {
     public class NdiSendContainer : ContentControl, INotifyPropertyChanged, IDisposable
     {

@@ -6,7 +6,6 @@
         xmlns:data="clr-namespace:EmoTracker.Data;assembly=EmoTracker.Data"
         xmlns:packages="clr-namespace:EmoTracker.Data.Packages;assembly=EmoTracker.Data"
         xmlns:autotracker="clr-namespace:EmoTracker.Extensions.AutoTracker"
-        xmlns:ndi="clr-namespace:EmoTracker.Extensions.NDI"
         xmlns:variantswitcher="clr-namespace:EmoTracker.Extensions.VariantSwitcher"
         xmlns:ui="clr-namespace:EmoTracker.UI"
         xmlns:controls="clr-namespace:EmoTracker.UI.Controls;assembly=EmoTracker.UI"
@@ -239,10 +238,9 @@
 
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
                         VerticalAlignment="Center" Margin="0,2,20,2">
-                <ndi:NDIStatusIndicator
-                        VerticalAlignment="Center" Margin="3,2" MaxHeight="18"
-                        DataContext="{Binding Ndi, Source={x:Static local:ApplicationModel.Instance}}"
-                        IsVisible="{Binding Ndi.Active, Source={x:Static local:ApplicationModel.Instance}, FallbackValue=False}"/>
+                <Image Source="avares://EmoTracker/Resources/ndi.png"
+                        VerticalAlignment="Center" Margin="3,2" Height="12"
+                        IsVisible="{Binding IsSendingNdi, Source={x:Static local:ApplicationModel.Instance}, FallbackValue=False}"/>
                 <ui:NoteTakingIconPopup EmptyForeground="#717171"
                         VerticalAlignment="Center" Margin="3,2" MaxHeight="18"
                         DataContext="{Binding PrimaryState.NoteTakingSite, Source={x:Static local:ApplicationModel.Instance}}"

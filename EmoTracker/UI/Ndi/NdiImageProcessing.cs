@@ -2,7 +2,7 @@
 using System;
 using System.Diagnostics;
 
-namespace EmoTracker.Extensions.NDI
+namespace EmoTracker.UI.Ndi
 {
     internal class NdiBlurStack
     {

@@ -4,7 +4,7 @@
         xmlns:local="clr-namespace:EmoTracker.UI"
         xmlns:app="clr-namespace:EmoTracker"
         xmlns:data="clr-namespace:EmoTracker.Data;assembly=EmoTracker.Data"
-        xmlns:ndi="clr-namespace:EmoTracker.Extensions.NDI"
+        xmlns:ndi="clr-namespace:EmoTracker.UI.Ndi"
         Title="EmoTracker: Broadcast View"
         MinWidth="200" MinHeight="100"
         SizeToContent="WidthAndHeight"
