@@ -46,6 +46,24 @@ public class V1ItemLoadingTests : IDisposable
     }
 
     [Fact]
+    public void An_item_loaded_after_a_code_lookup_is_found_by_its_code()
+    {
+        GamePack package = LoadPackWithItems("""[{ "name": "Left", "type": "toggle", "codes": "left", "img": "left.png" }]""");
+        File.WriteAllText(
+            Path.Combine(_root, "more_items.json"),
+            """[{ "name": "Right", "type": "toggle", "codes": "right", "img": "right.png" }]""");
+        File.WriteAllBytes(Path.Combine(_root, "right.png"), OnePixelPng);
+        var state = new TrackerState("test");
+        using PackageInstance packageInstance = PackageInstance.Adopt(state, package, null);
+
+        Assert.True(state.Items.IncrementalLoad("items.json", package, state: state));
+        Assert.Equal("Left", Assert.IsAssignableFrom<ITrackableItem>(state.Items.FindObjectForCode("left")).Name);
+
+        Assert.True(state.Items.IncrementalLoad("more_items.json", package, state: state));
+        Assert.Equal("Right", Assert.IsAssignableFrom<ITrackableItem>(state.Items.FindObjectForCode("right")).Name);
+    }
+
+    [Fact]
     public void Database_materializes_every_builtin_v1_item_type()
     {
         const string json = """

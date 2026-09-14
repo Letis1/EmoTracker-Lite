@@ -23,6 +23,7 @@ namespace EmoTracker.Data
 
         Dictionary<string, List<ITrackableItem>> mCodeToProviders = new Dictionary<string, List<ITrackableItem>>(StringComparer.OrdinalIgnoreCase);
         List<ITrackableItem> mDynamicCodeItems = new List<ITrackableItem>();
+        List<ITrackableItem> mUnindexedItems = new List<ITrackableItem>();
         bool mCodeIndexBuilt = false;
 
         bool mCodeIndexDirty = false;
@@ -48,6 +49,7 @@ namespace EmoTracker.Data
             mItemIndex.Clear();
             mCodeToProviders.Clear();
             mDynamicCodeItems.Clear();
+            mUnindexedItems.Clear();
             mCodeIndexBuilt = false;
         }
 
@@ -55,38 +57,44 @@ namespace EmoTracker.Data
         {
             mCodeToProviders.Clear();
             mDynamicCodeItems.Clear();
+            mUnindexedItems.Clear();
 
             foreach (var item in mItems)
             {
-                if (item is ItemBase itemBase)
-                {
-                    var codes = itemBase.GetAllProvidedCodes();
-                    if (codes == null)
-                    {
-                        mDynamicCodeItems.Add(item);
-                    }
-                    else
-                    {
-                        foreach (string code in codes)
-                        {
-                            string key = code;
-                            if (!mCodeToProviders.TryGetValue(key, out var list))
-                            {
-                                list = new List<ITrackableItem>();
-                                mCodeToProviders[key] = list;
-                            }
-                            list.Add(item);
-                        }
-                    }
-                }
-                else
-                {
-                    mDynamicCodeItems.Add(item);
-                }
+                IndexItem(item);
             }
 
             mCodeIndexBuilt = true;
             mCodeIndexDirty = false;
+        }
+
+        void IndexItem(ITrackableItem item)
+        {
+            if (item is ItemBase itemBase)
+            {
+                var codes = itemBase.GetAllProvidedCodes();
+                if (codes == null)
+                {
+                    mDynamicCodeItems.Add(item);
+                }
+                else
+                {
+                    foreach (string code in codes)
+                    {
+                        string key = code;
+                        if (!mCodeToProviders.TryGetValue(key, out var list))
+                        {
+                            list = new List<ITrackableItem>();
+                            mCodeToProviders[key] = list;
+                        }
+                        list.Add(item);
+                    }
+                }
+            }
+            else
+            {
+                mDynamicCodeItems.Add(item);
+            }
         }
 
         public void InvalidateCodeIndex()
@@ -96,13 +104,27 @@ namespace EmoTracker.Data
 
         void EnsureCodeIndex()
         {
-            if (!mCodeIndexBuilt || mCodeIndexDirty) BuildCodeIndex();
+            if (!mCodeIndexBuilt || mCodeIndexDirty)
+            {
+                BuildCodeIndex();
+                return;
+            }
+
+            if (mUnindexedItems.Count == 0) return;
+
+            // Indexing calls into pack scripts, which may add items or look codes up.
+            List<ITrackableItem> pending = mUnindexedItems;
+            mUnindexedItems = new List<ITrackableItem>();
+            foreach (var item in pending)
+            {
+                IndexItem(item);
+            }
         }
 
         public void ReindexItem(ITrackableItem item)
         {
             if (item == null) return;
-            if (!mCodeIndexBuilt) return;
+            if (!mCodeIndexBuilt || mCodeIndexDirty || mUnindexedItems.Contains(item)) return;
 
             foreach (var list in mCodeToProviders.Values)
             {
@@ -143,7 +165,7 @@ namespace EmoTracker.Data
             {
                 mItemIndex[item] = mItems.Count;
                 mItems.Add(item);
-                mCodeIndexDirty = true;
+                mUnindexedItems.Add(item);
             }
         }
 
@@ -178,7 +200,7 @@ namespace EmoTracker.Data
                                 ITrackableItem instance = ItemMaterializer.Materialize(definition, state);
                                 mItemIndex[instance] = mItems.Count;
                                 mItems.Add(instance);
-                                mCodeIndexDirty = true;
+                                mUnindexedItems.Add(instance);
                             }
                         }
 
