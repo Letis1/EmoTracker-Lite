@@ -17,14 +17,6 @@ namespace EmoTracker.UI.Media.Utility
 {
     public class IconUtility : ObservableSingleton<IconUtility>
     {
-        private bool mbEnableDpiConversion = true;
-
-        public bool EnableDpiConversion
-        {
-            get { return mbEnableDpiConversion; }
-            set { SetProperty(ref mbEnableDpiConversion, value); }
-        }
-
         public enum LuminanceMode
         {
             Avg,

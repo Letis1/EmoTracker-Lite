@@ -67,8 +67,7 @@ namespace EmoTracker
             if (ApplicationSettings.Instance.InitialMaximized)
                 WindowState = WindowState.Maximized;
 
-            if (this.FindControl<Button>("SettingsButton") is Button settingsBtn)
-                settingsBtn.Click += SettingsButton_Click;
+            WireMenuButton("SettingsButton", PopulateMenu);
 
             var (_, message) = await ApplicationModel.Instance.LoadDefaultPackageAsync();
             if (!string.IsNullOrWhiteSpace(message))
@@ -112,41 +111,45 @@ namespace EmoTracker
             }
         }
 
-        private void SettingsButton_Click(object sender, RoutedEventArgs e)
+        private void WireMenuButton(string name, Action<ContextMenu> populate)
         {
-            if (sender is Button btn && btn.ContextMenu != null)
+            if (this.FindControl<Button>(name) is not Button button)
+                return;
+
+            button.Click += (_, _) =>
             {
-                PopulateInstalledPackagesMenu();
-                btn.ContextMenu.Open(btn);
+                if (button.ContextMenu == null)
+                    return;
+
+                populate?.Invoke(button.ContextMenu);
+                button.ContextMenu.Open(button);
+            };
+        }
+
+        private static void DetachCommands(ItemCollection items)
+        {
+            foreach (var item in items)
+            {
+                if (item is MenuItem menuItem)
+                {
+                    menuItem.Command = null;
+                    DetachCommands(menuItem.Items);
+                }
             }
         }
 
-        private void PopulateInstalledPackagesMenu()
+        private void PopulateMenu(ContextMenu menu)
         {
-            if (this.FindControl<Button>("SettingsButton")?.ContextMenu is not ContextMenu menu)
-                return;
-
-            var installedMenu = menu.Items.OfType<MenuItem>()
+            var installed = menu.Items.OfType<MenuItem>()
+                .FirstOrDefault(m => m.Name == "PackMenu")?.Items.OfType<MenuItem>()
                 .FirstOrDefault(m => m.Name == "InstalledPackagesMenu");
-            if (installedMenu == null)
+            if (installed == null)
                 return;
 
-            foreach (var item in installedMenu.Items)
-            {
-                if (item is MenuItem outerMi)
-                {
-                    outerMi.Command = null;
-                    foreach (var sub in outerMi.Items)
-                    {
-                        if (sub is MenuItem innerMi)
-                            innerMi.Command = null;
-                    }
-                }
-            }
-            installedMenu.Items.Clear();
+            DetachCommands(installed.Items);
+            installed.Items.Clear();
 
-            var groups = ApplicationModel.Instance.InstalledPackagesGroupedView;
-            foreach (var group in groups)
+            foreach (var group in ApplicationModel.Instance.InstalledPackagesGroupedView)
             {
                 var gameMenuItem = new MenuItem { Header = group.Name };
 
@@ -164,21 +167,23 @@ namespace EmoTracker
                     {
                         foreach (var variant in variants)
                         {
-                            var variantMenuItem = new MenuItem
+                            packageMenuItem.Items.Add(new MenuItem
                             {
                                 Header = FormatVariantHeader(variant),
                                 Command = ApplicationModel.Instance.ActivatePackCommand,
                                 CommandParameter = variant,
-                            };
-                            packageMenuItem.Items.Add(variantMenuItem);
+                            });
                         }
                     }
 
                     gameMenuItem.Items.Add(packageMenuItem);
                 }
 
-                installedMenu.Items.Add(gameMenuItem);
+                installed.Items.Add(gameMenuItem);
             }
+
+            if (installed.Items.Count == 0)
+                installed.Items.Add(new MenuItem { Header = "No packs installed", IsEnabled = false });
         }
 
         private static object FormatPackageHeader(GamePack package)

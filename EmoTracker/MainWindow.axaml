@@ -7,7 +7,6 @@
         xmlns:packages="clr-namespace:EmoTracker.Data.Packages;assembly=EmoTracker.Data"
         xmlns:ui="clr-namespace:EmoTracker.UI"
         xmlns:controls="clr-namespace:EmoTracker.UI.Controls;assembly=EmoTracker.UI"
-        xmlns:media_utility="clr-namespace:EmoTracker.UI.Media.Utility;assembly=EmoTracker.UI"
         xmlns:converters="clr-namespace:EmoTracker.UI.Converters;assembly=EmoTracker.UI"
         xmlns:settings="clr-namespace:EmoTracker.Data.Settings;assembly=EmoTracker.Data"
         x:Class="EmoTracker.MainWindow"
@@ -45,7 +44,7 @@
                 <TextBlock Foreground="WhiteSmoke"
                            HorizontalAlignment="Center" VerticalAlignment="Center"
                            TextWrapping="Wrap" Margin="15"
-                           Text="No package loaded. Install packages using the Package Manager (arrow icon in the status bar)."/>
+                           Text="No pack loaded. Install packs with the package manager (cloud icon in the status bar)."/>
             </Grid>
 
             <!-- Notifications overlay -->
@@ -90,119 +89,98 @@
                 </LinearGradientBrush>
             </Grid.Background>
 
-            <!-- App buttons (left) -->
+            <Grid.Styles>
+                <Style Selector="Button.footer">
+                    <Setter Property="Width" Value="24"/>
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Setter Property="BorderThickness" Value="0"/>
+                    <Setter Property="Padding" Value="0"/>
+                    <Setter Property="VerticalContentAlignment" Value="Center"/>
+                </Style>
+                <Style Selector="TextBlock.footerIcon">
+                    <Setter Property="FontFamily" Value="{StaticResource FontAwesome5Free}"/>
+                    <Setter Property="Foreground" Value="#717171"/>
+                    <Setter Property="VerticalAlignment" Value="Center"/>
+                    <Setter Property="HorizontalAlignment" Value="Center"/>
+                </Style>
+                <Style Selector="TextBlock.footerIcon.sending">
+                    <Setter Property="Foreground" Value="#35e0b5"/>
+                </Style>
+                <Style Selector="MenuItem.section">
+                    <Setter Property="FontSize" Value="11"/>
+                </Style>
+            </Grid.Styles>
+
+            <!-- Settings, pack and tracker (left) -->
             <StackPanel HorizontalAlignment="Left" Orientation="Horizontal"
                         VerticalAlignment="Center" Margin="5,2">
-                <Button Name="SettingsButton" Width="24" Background="Transparent"
-                        BorderThickness="0" Padding="0" VerticalContentAlignment="Center"
-                        ToolTip.Tip="Settings">
+                <Button Name="SettingsButton" Classes="footer" ToolTip.Tip="Menu">
                     <Button.ContextMenu>
                         <ContextMenu Placement="Top">
-                            <MenuItem Name="InstalledPackagesMenu" Header="Installed Packages" />
-                            <Separator />
-                            <MenuItem Header="Application">
-                                <MenuItem Header="File">
-                                    <!-- {ui:PlatformGesture X} resolves to the platform-default
-                                         command modifier (Ctrl on Windows / Linux, ⌘ on macOS),
-                                         so menu shortcuts display correctly on every host. The
-                                         plain "Cmd+X" string parses as KeyModifiers.Meta — the
-                                         Win key on Windows — which is what landed us in #66. -->
-                                    <MenuItem Header="Open" Command="{Binding OpenCommand, Source={x:Static local:ApplicationModel.Instance}}" InputGesture="{ui:PlatformGesture O}" />
-                                    <Separator />
-                                    <MenuItem Header="Save" Command="{Binding SaveCommand, Source={x:Static local:ApplicationModel.Instance}}" InputGesture="{ui:PlatformGesture S}" />
-                                    <MenuItem Header="Save As..." Command="{Binding SaveAsCommand, Source={x:Static local:ApplicationModel.Instance}}" InputGesture="{ui:PlatformGesture Shift+S}" />
-                                </MenuItem>
-                                <Separator />
-                                <MenuItem Header="Broadcast View" Command="{Binding ShowBroadcastViewCommand, Source={x:Static local:ApplicationModel.Instance}}" InputGesture="F2" />
-                                <MenuItem Header="Manage Packages" Command="{Binding ShowPackageManagerCommand, Source={x:Static local:ApplicationModel.Instance}}" />
+                            <MenuItem Name="PackMenu" Header="Pack">
+                                <MenuItem Name="InstalledPackagesMenu" Header="Installed Packages"/>
+                                <Separator/>
+                                <MenuItem Header="Manage Packages"
+                                          Command="{Binding ShowPackageManagerCommand, Source={x:Static local:ApplicationModel.Instance}}"/>
+                                <MenuItem Header="Pack Documentation" InputGesture="F1"
+                                          Command="{Binding OpenPackageDocumentationCommand, Source={x:Static local:ApplicationModel.Instance}}"/>
+                                <Separator/>
+                                <MenuItem Header="Export Overrides"
+                                          Command="{Binding ExportPackageOverrideCommand, Source={x:Static local:ApplicationModel.Instance}}"/>
+                                <MenuItem Header="Open Override Folder"
+                                          Command="{Binding OpenPackOverrideFolderCommand, Source={x:Static local:ApplicationModel.Instance}}"/>
+                                <MenuItem Header="Clear Overrides"
+                                          Command="{Binding ResetUserDataCommand, Source={x:Static local:ApplicationModel.Instance}}"/>
+                                <Separator/>
+                                <MenuItem Header="Report Lua 5.3 to Pack Scripts" ToggleType="CheckBox"
+                                          ToolTip.Tip="Some packs only load auto tracking when they see Lua 5.3. Takes effect the next time a pack loads."
+                                          IsChecked="{Binding SupportLua53VersionChecks, Mode=TwoWay, Source={x:Static data:ApplicationSettings.Instance}}"/>
+                            </MenuItem>
+                            <MenuItem Header="Tracker">
+                                <MenuItem Header="Save" InputGesture="{ui:PlatformGesture S}"
+                                          Command="{Binding SaveCommand, Source={x:Static local:ApplicationModel.Instance}}"/>
+                                <MenuItem Header="Save As..." InputGesture="{ui:PlatformGesture Shift+S}"
+                                          Command="{Binding SaveAsCommand, Source={x:Static local:ApplicationModel.Instance}}"/>
+                                <MenuItem Header="Open..." InputGesture="{ui:PlatformGesture O}"
+                                          Command="{Binding OpenCommand, Source={x:Static local:ApplicationModel.Instance}}"/>
+                                <Separator/>
+                                <MenuItem Header="Ignore All Logic" ToggleType="CheckBox"
+                                          IsChecked="{Binding PrimaryState.Settings.IgnoreAllLogic, Mode=TwoWay}"/>
+                                <MenuItem Header="Always Allow Chest Manipulation" ToggleType="CheckBox"
+                                          IsChecked="{Binding PrimaryState.Settings.AlwaysAllowClearing, Mode=TwoWay}"/>
+                                <MenuItem Header="Show All Locations" InputGesture="F11" ToggleType="CheckBox"
+                                          IsChecked="{Binding PrimaryState.Settings.DisplayAllLocations, Mode=TwoWay}"/>
+                                <MenuItem Header="Pin Locations on Item Capture" ToggleType="CheckBox"
+                                          IsChecked="{Binding PrimaryState.Settings.PinLocationsOnItemCapture, Mode=TwoWay}"/>
+                                <MenuItem Header="Unpin Locations when Cleared" ToggleType="CheckBox"
+                                          IsChecked="{Binding PrimaryState.Settings.AutoUnpinLocationsOnClear, Mode=TwoWay}"/>
                             </MenuItem>
                             <MenuItem Header="Layout">
-                                <MenuItem Header="Switch Orientation"
-                                          InputGesture="F9"
-                                          Click="SwitchOrientationMenuItem_Click" />
-                                <MenuItem Header="Always On Top"
-                                          ToggleType="CheckBox"
-                                          IsChecked="{Binding AlwaysOnTop, Mode=TwoWay, Source={x:Static data:ApplicationSettings.Instance}}" />
-                                <Separator />
-                                <!-- Phase 7 XAML migration: per-window active state's Settings -->
-                                <MenuItem Header="Enable Map"
-                                          ToggleType="CheckBox"
-                                          IsChecked="{Binding PrimaryState.Settings.MapEnabled, Mode=TwoWay}" />
-                                <MenuItem Header="Swap Left/Right"
-                                          ToggleType="CheckBox"
-                                          IsChecked="{Binding PrimaryState.Settings.SwapLeftRight, Mode=TwoWay}" />
-                                <Separator />
-                                <MenuItem Header="Map DPI Awareness"
-                                          ToggleType="CheckBox"
-                                          IsChecked="{Binding EnableDpiConversion, Mode=TwoWay, Source={x:Static media_utility:IconUtility.Instance}}" />
-                                <Separator />
-                                <MenuItem Header="Reset Layout Scale" Command="{Binding ResetLayoutScaleCommand, Source={x:Static local:ApplicationModel.Instance}}" InputGesture="{ui:PlatformGesture D0}" />
+                                <MenuItem Header="Enable Map" ToggleType="CheckBox"
+                                          IsChecked="{Binding PrimaryState.Settings.MapEnabled, Mode=TwoWay}"/>
+                                <MenuItem Header="Swap Left/Right" ToggleType="CheckBox"
+                                          IsChecked="{Binding PrimaryState.Settings.SwapLeftRight, Mode=TwoWay}"/>
+                                <MenuItem Header="Switch Orientation" InputGesture="F9" Click="SwitchOrientationMenuItem_Click"/>
+                                <MenuItem Header="Always On Top" ToggleType="CheckBox"
+                                          IsChecked="{Binding AlwaysOnTop, Mode=TwoWay, Source={x:Static data:ApplicationSettings.Instance}}"/>
+                                <MenuItem Header="Reset Layout Scale" InputGesture="{ui:PlatformGesture D0}"
+                                          Command="{Binding ResetLayoutScaleCommand, Source={x:Static local:ApplicationModel.Instance}}"/>
                             </MenuItem>
-                            <MenuItem Header="Tracking">
-                                <!-- Phase 7 XAML migration: the six per-state toggles route
-                                     through ApplicationModel.PrimaryState.Settings.
-                                     PromptOnRefreshClose stays app-wide (it's a UI behavior). -->
-                                <MenuItem Header="Always Allow Chest Manipulation"
-                                          ToggleType="CheckBox"
-                                          IsChecked="{Binding PrimaryState.Settings.AlwaysAllowClearing, Mode=TwoWay}" />
-                                <MenuItem Header="Ignore All Logic"
-                                          ToggleType="CheckBox"
-                                          IsChecked="{Binding PrimaryState.Settings.IgnoreAllLogic, Mode=TwoWay}" />
-                                <MenuItem Header="Prompt When Refreshing/Closing"
-                                          ToggleType="CheckBox"
-                                          IsChecked="{Binding PromptOnRefreshClose, Mode=TwoWay, Source={x:Static data:ApplicationSettings.Instance}}" />
-                                <MenuItem Header="Show All Locations" InputGesture="F11"
-                                          ToggleType="CheckBox"
-                                          IsChecked="{Binding PrimaryState.Settings.DisplayAllLocations, Mode=TwoWay}" />
-                                <Separator />
-                                <MenuItem Header="Pin Locations on Item Capture"
-                                          ToggleType="CheckBox"
-                                          IsChecked="{Binding PrimaryState.Settings.PinLocationsOnItemCapture, Mode=TwoWay}" />
-                                <MenuItem Header="Unpin Locations when Cleared"
-                                          ToggleType="CheckBox"
-                                          IsChecked="{Binding PrimaryState.Settings.AutoUnpinLocationsOnClear, Mode=TwoWay}" />
-                                <Separator />
-                                <MenuItem Header="Reload" Command="{Binding RefreshCommand, Source={x:Static local:ApplicationModel.Instance}}" InputGesture="F5" />
-                            </MenuItem>
-                            <Separator />
-                            <MenuItem Header="Assistance">
-                                <MenuItem Header="Package Documentation" Command="{Binding OpenPackageDocumentationCommand, Source={x:Static local:ApplicationModel.Instance}}" InputGesture="F1" />
-                                <Separator />
-                                <MenuItem Header="Fast Tool Tips"
-                                          ToggleType="CheckBox"
-                                          IsChecked="{Binding FastToolTips, Mode=TwoWay, Source={x:Static data:ApplicationSettings.Instance}}" />
-                            </MenuItem>
-                            <Separator />
-                            <MenuItem Header="Advanced">
-                                <MenuItem Header="Export Overrides" Command="{Binding ExportPackageOverrideCommand, Source={x:Static local:ApplicationModel.Instance}}" />
-                                <Separator />
-                                <MenuItem Header="Open Override Folder" Command="{Binding OpenPackOverrideFolderCommand, Source={x:Static local:ApplicationModel.Instance}}" />
-                                <MenuItem Header="Clear Overrides" Command="{Binding ResetUserDataCommand, Source={x:Static local:ApplicationModel.Instance}}" />
-                                <Separator />
-                                <MenuItem Header="Lua Environment">
-                                    <MenuItem Header="Support Lua 5.3 Version Checks"
-                                              ToggleType="CheckBox"
-                                              IsChecked="{Binding SupportLua53VersionChecks, Mode=TwoWay, Source={x:Static data:ApplicationSettings.Instance}}" />
-                                </MenuItem>
-                                <Separator />
-                                <MenuItem Header="Developer Terminal" Command="{Binding ShowDeveloperTerminalCommand, Source={x:Static local:ApplicationModel.Instance}}" />
+                            <MenuItem Header="Application">
+                                <MenuItem Header="Prompt When Resetting or Closing" ToggleType="CheckBox"
+                                          IsChecked="{Binding PromptOnRefreshClose, Mode=TwoWay, Source={x:Static data:ApplicationSettings.Instance}}"/>
+                                <MenuItem Header="Fast Tool Tips" ToggleType="CheckBox"
+                                          IsChecked="{Binding FastToolTips, Mode=TwoWay, Source={x:Static data:ApplicationSettings.Instance}}"/>
+                                <MenuItem Header="Developer Terminal"
+                                          Command="{Binding ShowDeveloperTerminalCommand, Source={x:Static local:ApplicationModel.Instance}}"/>
                             </MenuItem>
                         </ContextMenu>
                     </Button.ContextMenu>
-                    <TextBlock Text="&#xf013;" Foreground="#717171"
-                               FontFamily="avares://EmoTrackerLite/Resources/Fonts#Font Awesome 5 Free Solid"
-                               VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                    <TextBlock Classes="footerIcon" Text="&#xf013;"/>
                 </Button>
-                <Button Name="PackageManagerButton" Width="24" Background="Transparent"
-                        BorderThickness="0" Padding="0" VerticalContentAlignment="Center"
+
+                <Button Classes="footer"
                         Command="{Binding ShowPackageManagerCommand, Source={x:Static local:ApplicationModel.Instance}}">
-                    <Button.Tag>
-                        <MultiBinding Converter="{x:Static converters:PackageManagerTooltipConverter.Instance}">
-                            <Binding Path="UpdatesAvailable" Source="{x:Static packages:PackageManager.Instance}" />
-                            <Binding Path="CurrentPackageHasUpdateAvailable" Source="{x:Static packages:PackageManager.Instance}" />
-                            <Binding Path="AnyPackagesInstalled" Source="{x:Static packages:PackageManager.Instance}" />
-                        </MultiBinding>
-                    </Button.Tag>
                     <ToolTip.Tip>
                         <MultiBinding Converter="{x:Static converters:PackageManagerTooltipConverter.Instance}">
                             <Binding Path="UpdatesAvailable" Source="{x:Static packages:PackageManager.Instance}" />
@@ -210,9 +188,7 @@
                             <Binding Path="AnyPackagesInstalled" Source="{x:Static packages:PackageManager.Instance}" />
                         </MultiBinding>
                     </ToolTip.Tip>
-                    <TextBlock Text="&#xf381;"
-                               FontFamily="avares://EmoTrackerLite/Resources/Fonts#Font Awesome 5 Free Solid"
-                               VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <TextBlock Classes="footerIcon" Text="&#xf381;">
                         <TextBlock.Foreground>
                             <MultiBinding Converter="{x:Static converters:PackageManagerForegroundConverter.Instance}">
                                 <Binding Path="UpdatesAvailable" Source="{x:Static packages:PackageManager.Instance}" />
@@ -222,28 +198,26 @@
                         </TextBlock.Foreground>
                     </TextBlock>
                 </Button>
-                <Button Width="24" Background="Transparent" BorderThickness="0"
-                        Padding="0" VerticalContentAlignment="Center"
+
+                <Button Classes="footer"
                         Command="{Binding RefreshCommand, Source={x:Static local:ApplicationModel.Instance}}"
-                        ToolTip.Tip="Reset the tracker to its default state">
-                    <TextBlock Text="&#xf021;" Foreground="#717171"
-                               FontFamily="avares://EmoTrackerLite/Resources/Fonts#Font Awesome 5 Free Solid"
-                               VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        ToolTip.Tip="Reset the tracker to its default state (F5)">
+                    <TextBlock Classes="footerIcon" Text="&#xf021;"/>
                 </Button>
             </StackPanel>
 
+            <!-- Status (right) -->
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
                         VerticalAlignment="Center" Margin="0,2,20,2">
-                <Image Source="avares://EmoTrackerLite/Resources/ndi.png"
-                        VerticalAlignment="Center" Margin="3,2" Height="12"
-                        IsVisible="{Binding IsSendingNdi, Source={x:Static local:ApplicationModel.Instance}, FallbackValue=False}"/>
+                <Button Classes="footer"
+                        Command="{Binding ShowBroadcastViewCommand, Source={x:Static local:ApplicationModel.Instance}}"
+                        ToolTip.Tip="Broadcast View (F2)">
+                    <TextBlock Classes="footerIcon" Text="&#xf26c;"
+                               Classes.sending="{Binding IsSendingNdi, Source={x:Static local:ApplicationModel.Instance}}"/>
+                </Button>
                 <ui:NoteTakingIconPopup EmptyForeground="#717171"
                         VerticalAlignment="Center" Margin="3,2" MaxHeight="18"
                         DataContext="{Binding PrimaryState.NoteTakingSite, Source={x:Static local:ApplicationModel.Instance}}"
-                        IsVisible="{Binding HasActiveState, Source={x:Static local:ApplicationModel.Instance}, FallbackValue=False}"/>
-                <ui:VariantSwitcherControl
-                        VerticalAlignment="Center" Margin="3,2" MaxHeight="18"
-                        DataContext="{Binding PrimaryState, Source={x:Static local:ApplicationModel.Instance}}"
                         IsVisible="{Binding HasActiveState, Source={x:Static local:ApplicationModel.Instance}, FallbackValue=False}"/>
                 <ui:AutoTrackerStatusView
                         VerticalAlignment="Center" Margin="3,2" MaxHeight="18"

@@ -39,7 +39,6 @@ namespace EmoTracker.Data
         double mNDIFrameRate = 30.0;
         int mNDIOutputScale = 1;
         bool mbAlwaysOnTop = false;
-        bool mbEnableDiscordRichPresence = false;
         bool mbPromptOnRefreshClose = false;
 
         bool mbSeedDisplayAllLocations = Sessions.SessionSettings.DefaultDisplayAllLocations;
@@ -219,12 +218,6 @@ namespace EmoTracker.Data
             set { SetProperty(ref mbPromptOnRefreshClose, value); }
         }
 
-        public bool EnableDiscordRichPresence
-        {
-            get { return mbEnableDiscordRichPresence; }
-            set { SetProperty(ref mbEnableDiscordRichPresence, value); }
-        }
-
         public string ServiceBaseURL
         {
             get { return mServiceBaseURL; }
@@ -312,7 +305,6 @@ namespace EmoTracker.Data
                         NdiFrameRate = root.GetValue<double>("ndi_frame_rate", 30.0);
                         NdiOutputScale = root.GetValue<int>("ndi_output_scale", 1);
                         AlwaysOnTop = root.GetValue<bool>("always_on_top", false);
-                        EnableDiscordRichPresence = root.GetValue<bool>("discord_rich_presence", false);
                         PromptOnRefreshClose = root.GetValue<bool>("prompt_on_refresh_close", false);
                         LastActivePackage = root.GetValue<string>("last_active_package");
                         LastActivePackageVariant = root.GetValue<string>("last_active_package_variant");
@@ -414,7 +406,6 @@ namespace EmoTracker.Data
                             root.Add("ndi_output_scale", JToken.FromObject(NdiOutputScale));
 
                         root.Add("always_on_top", JToken.FromObject(AlwaysOnTop));
-                        root.Add("discord_rich_presence", JToken.FromObject(EnableDiscordRichPresence));
                         root.Add("prompt_on_refresh_close", JToken.FromObject(PromptOnRefreshClose));
 
                         if (!string.IsNullOrWhiteSpace(ServiceBaseURL))

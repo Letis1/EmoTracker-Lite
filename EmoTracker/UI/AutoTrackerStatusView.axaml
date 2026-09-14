@@ -4,20 +4,15 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              mc:Ignorable="d">
-    <Grid Background="Transparent" ToolTip.Tip="Auto-Tracking">
-        <Grid.ContextMenu>
-            <ContextMenu>
-                <MenuItem Header="Start" Command="{Binding StartCommand}"/>
-                <MenuItem Header="Stop" Command="{Binding StopCommand}"/>
-                <Separator />
-                <MenuItem Name="ProviderMenu" Header="Provider" />
-                <MenuItem Name="DeviceMenu" Header="Device" />
-            </ContextMenu>
-        </Grid.ContextMenu>
+    <Button Name="StatusButton" Classes="footer" ToolTip.Tip="Auto Tracking">
+        <Button.ContextMenu>
+            <ContextMenu Placement="Top"/>
+        </Button.ContextMenu>
         <TextBlock Name="StatusIcon"
                    FontFamily="avares://EmoTrackerLite/Resources/Fonts#Font Awesome 5 Free Solid"
                    Text="&#xf544;"
                    Foreground="#717171"
-                   VerticalAlignment="Center"/>
-    </Grid>
+                   VerticalAlignment="Center"
+                   HorizontalAlignment="Center"/>
+    </Button>
 </UserControl>

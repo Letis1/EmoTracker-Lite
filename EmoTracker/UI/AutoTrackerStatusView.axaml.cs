@@ -14,6 +14,12 @@ namespace EmoTracker.UI
         {
             InitializeComponent();
             DataContextChanged += OnDataContextChanged;
+
+            if (this.FindControl<Button>("StatusButton") is Button button)
+            {
+                button.Click += StatusButton_Click;
+                button.ContextMenu.Opening += ContextMenu_Opening;
+            }
         }
 
         private AutoTracker _autoTracker;
@@ -33,23 +39,22 @@ namespace EmoTracker.UI
             if (_autoTracker != null)
                 _autoTracker.PropertyChanged += AutoTracker_PropertyChanged;
 
-            UpdateStatusColor();
-            AttachContextMenuHandler();
+            UpdateStatus();
         }
 
-        private void AttachContextMenuHandler()
+        private void StatusButton_Click(object sender, Avalonia.Interactivity.RoutedEventArgs e)
         {
-            var grid = this.Content as Grid;
-            if (grid?.ContextMenu != null)
-            {
-                grid.ContextMenu.Opening -= ContextMenu_Opening;
-                grid.ContextMenu.Opening += ContextMenu_Opening;
-            }
+            if (sender is not Button button || button.ContextMenu == null)
+                return;
+
+            RebuildContextMenu(button.ContextMenu);
+            button.ContextMenu.Open(button);
         }
 
         private void ContextMenu_Opening(object sender, CancelEventArgs e)
         {
-            RebuildContextMenu();
+            if (sender is ContextMenu menu)
+                RebuildContextMenu(menu);
         }
 
         private void AutoTracker_PropertyChanged(object sender, PropertyChangedEventArgs e)
@@ -60,7 +65,7 @@ namespace EmoTracker.UI
                 case nameof(AutoTracker.Error):
                 case nameof(AutoTracker.ActiveProvider):
                 case nameof(AutoTracker.SelectedProvider):
-                    UpdateStatusColor();
+                    UpdateStatus();
                     break;
             }
         }
@@ -108,8 +113,11 @@ namespace EmoTracker.UI
                 icon.Foreground = new SolidColorBrush(new Color(255, r, g, b));
         }
 
-        private void UpdateStatusColor()
+        private void UpdateStatus()
         {
+            if (this.FindControl<Button>("StatusButton") is Button button)
+                ToolTip.SetTip(button, DescribeStatus());
+
             if (this.FindControl<TextBlock>("StatusIcon") is not TextBlock icon)
                 return;
 
@@ -146,30 +154,60 @@ namespace EmoTracker.UI
             }
         }
 
-        private void RebuildContextMenu()
+        private string DescribeStatus()
         {
+            if (_autoTracker == null)
+                return "Auto Tracking";
+
+            var provider = _autoTracker.ActiveProvider ?? _autoTracker.SelectedProvider;
+            var device = provider?.DefaultDevice;
+            string target = device != null ? $"{provider.DisplayName}, {device.DisplayName}" : provider?.DisplayName;
+
+            if (_autoTracker.Error)
+                return $"Auto Tracking: error ({target})";
+            if (_autoTracker.ActiveProvider != null && !_autoTracker.Connected)
+                return $"Auto Tracking: not connected to {target}";
+            if (_autoTracker.ActiveProvider != null)
+                return $"Auto Tracking: connected to {target}";
+            if (CanStartAutoTracking)
+                return $"Auto Tracking: ready to start with {target}";
+            if (provider == null)
+                return "Auto Tracking: no provider selected";
+            return $"Auto Tracking: no device found for {provider.DisplayName}";
+        }
+
+        private static MenuItem Heading(string text)
+        {
+            var item = new MenuItem { Header = text, IsEnabled = false };
+            item.Classes.Add("section");
+            return item;
+        }
+
+        private static TextBlock CheckMark(bool isChecked)
+        {
+            return isChecked ? new TextBlock { Text = "\u2713" } : null;
+        }
+
+        private void RebuildContextMenu(ContextMenu menu)
+        {
+            UpdateStatus();
+            menu.Items.Clear();
+
             if (_autoTracker == null)
                 return;
 
-            var grid = this.Content as Grid;
-            if (grid?.ContextMenu == null)
-                return;
-
-            var menu = grid.ContextMenu;
-            menu.Items.Clear();
-
+            menu.Items.Add(Heading("Connection"));
             menu.Items.Add(new MenuItem { Header = "Start", Command = _autoTracker.StartCommand });
             menu.Items.Add(new MenuItem { Header = "Stop", Command = _autoTracker.StopCommand });
-            menu.Items.Add(new Separator());
 
-            var providerMenu = new MenuItem { Header = "Provider" };
+            menu.Items.Add(new Separator());
+            menu.Items.Add(Heading("Provider"));
             foreach (var provider in _autoTracker.ApplicableProviders)
             {
-                var isSelected = provider == _autoTracker.SelectedProvider;
                 var providerItem = new MenuItem
                 {
                     Header = provider.DisplayName,
-                    Icon = isSelected ? new TextBlock { Text = "\u2713" } : null
+                    Icon = CheckMark(provider == _autoTracker.SelectedProvider),
                 };
                 var capturedProvider = provider;
                 providerItem.Click += (s, e) =>
@@ -177,21 +215,24 @@ namespace EmoTracker.UI
                     if (_autoTracker.SetProviderCommand.CanExecute(capturedProvider))
                         _autoTracker.SetProviderCommand.Execute(capturedProvider);
                 };
-                providerMenu.Items.Add(providerItem);
+                menu.Items.Add(providerItem);
             }
-            menu.Items.Add(providerMenu);
 
-            var deviceMenu = new MenuItem { Header = "Device" };
-            if (_autoTracker.SelectedProvider != null)
+            menu.Items.Add(new Separator());
+            menu.Items.Add(Heading("Device"));
+            var selected = _autoTracker.SelectedProvider;
+            if (selected == null || selected.AvailableDevices.Count == 0)
             {
-                foreach (var device in _autoTracker.SelectedProvider.AvailableDevices)
+                menu.Items.Add(new MenuItem { Header = "No devices found", IsEnabled = false });
+            }
+            else
+            {
+                foreach (var device in selected.AvailableDevices)
                 {
-                    var isDefault = device == _autoTracker.SelectedProvider.DefaultDevice;
-                    string status = device.IsConnected ? " [Connected]" : "";
                     var deviceItem = new MenuItem
                     {
-                        Header = device.DisplayName + status,
-                        Icon = isDefault ? new TextBlock { Text = "\u2713" } : null
+                        Header = device.DisplayName + (device.IsConnected ? " [Connected]" : ""),
+                        Icon = CheckMark(device == selected.DefaultDevice),
                     };
                     var capturedDevice = device;
                     deviceItem.Click += (s, e) =>
@@ -199,41 +240,37 @@ namespace EmoTracker.UI
                         if (_autoTracker.SetDeviceCommand.CanExecute(capturedDevice))
                             _autoTracker.SetDeviceCommand.Execute(capturedDevice);
                     };
-                    deviceMenu.Items.Add(deviceItem);
+                    menu.Items.Add(deviceItem);
                 }
             }
-            menu.Items.Add(deviceMenu);
 
-            if (_autoTracker.SelectedProvider != null && _autoTracker.SelectedProvider.Options.Count > 0)
+            if (selected != null && selected.Options.Count > 0)
             {
                 menu.Items.Add(new Separator());
-
-                foreach (var option in _autoTracker.SelectedProvider.Options)
-                {
+                menu.Items.Add(Heading("Provider Options"));
+                foreach (var option in selected.Options)
                     AddOptionMenuItem(menu, option);
-                }
             }
 
-            if (_autoTracker.SelectedProvider?.DefaultDevice != null && _autoTracker.SelectedProvider.DefaultDevice.Options.Count > 0)
+            var defaultDevice = selected?.DefaultDevice;
+            if (defaultDevice != null && defaultDevice.Options.Count > 0)
             {
                 menu.Items.Add(new Separator());
-
-                foreach (var option in _autoTracker.SelectedProvider.DefaultDevice.Options)
-                {
+                menu.Items.Add(Heading("Device Options"));
+                foreach (var option in defaultDevice.Options)
                     AddOptionMenuItem(menu, option);
-                }
             }
 
-            if (_autoTracker.SelectedProvider?.DefaultDevice != null && _autoTracker.SelectedProvider.DefaultDevice.Operations.Count > 0)
+            if (defaultDevice != null && defaultDevice.Operations.Count > 0)
             {
                 menu.Items.Add(new Separator());
-
-                foreach (var operation in _autoTracker.SelectedProvider.DefaultDevice.Operations)
+                menu.Items.Add(Heading("Device Actions"));
+                foreach (var operation in defaultDevice.Operations)
                 {
                     var opItem = new MenuItem
                     {
                         Header = operation.DisplayName,
-                        IsEnabled = operation.CanExecute
+                        IsEnabled = operation.CanExecute,
                     };
                     var capturedOp = operation;
                     opItem.Click += async (s, e) =>
@@ -253,11 +290,10 @@ namespace EmoTracker.UI
                 var optionMenu = new MenuItem { Header = option.DisplayName };
                 foreach (var val in option.AvailableValues)
                 {
-                    var isActive = Equals(option.Value, val);
                     var valItem = new MenuItem
                     {
                         Header = val.ToString(),
-                        Icon = isActive ? new TextBlock { Text = "\u2713" } : null
+                        Icon = CheckMark(Equals(option.Value, val)),
                     };
                     var capturedVal = val;
                     var capturedOption = option;
@@ -271,7 +307,7 @@ namespace EmoTracker.UI
                 var toggleItem = new MenuItem
                 {
                     Header = option.DisplayName,
-                    Icon = Equals(option.Value, true) ? new TextBlock { Text = "\u2713" } : null
+                    Icon = CheckMark(Equals(option.Value, true)),
                 };
                 var capturedOption = option;
                 toggleItem.Click += (s, e) => { capturedOption.Value = !Equals(capturedOption.Value, true); };
