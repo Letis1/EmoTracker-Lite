@@ -76,12 +76,24 @@
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0"
-                               TextTrimming="CharacterEllipsis"
-                               FontSize="11"
-                               Foreground="WhiteSmoke"
-                               FontWeight="DemiBold"
-                               Text="{Binding TitleText, RelativeSource={RelativeSource AncestorType=local:LocationControl}}" />
+                    <!-- Bind the title text directly to this card's Location. A computed
+                         property on the ancestor LocationControl can be shared by Avalonia's
+                         repeated-template binding cache, causing every card to show the same
+                         location name. -->
+                    <Grid Grid.Column="0">
+                        <TextBlock TextTrimming="CharacterEllipsis"
+                                   FontSize="11"
+                                   Foreground="WhiteSmoke"
+                                   FontWeight="DemiBold"
+                                   Text="{Binding Name}"
+                                   IsVisible="{Binding Compact, RelativeSource={RelativeSource AncestorType=local:LocationControl}, Converter={x:Static converters:BoolInverseConverter.Instance}}" />
+                        <TextBlock TextTrimming="CharacterEllipsis"
+                                   FontSize="11"
+                                   Foreground="WhiteSmoke"
+                                   FontWeight="DemiBold"
+                                   Text="{Binding ShortName}"
+                                   IsVisible="{Binding Compact, RelativeSource={RelativeSource AncestorType=local:LocationControl}}" />
+                    </Grid>
                     <local:NoteTakingIconPopup Grid.Column="1"
                                               Margin="10,-2,0,0"
                                               DataContext="{Binding NoteTakingSite}"
