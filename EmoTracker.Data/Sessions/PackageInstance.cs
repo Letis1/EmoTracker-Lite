@@ -26,6 +26,10 @@ namespace EmoTracker.Data.Sessions
 
         public object SourceImageCacheLock { get; } = new object();
 
+        // Null for a path with no file behind it.
+        internal ConcurrentDictionary<string, (int Width, int Height)?> PackImageSizes { get; }
+            = new ConcurrentDictionary<string, (int Width, int Height)?>();
+
         public PackageInstance(GamePack gamePackage, PackVariant activeVariant)
             : this(gamePackage, activeVariant, new TrackerState("__loading__"), published: false)
         {

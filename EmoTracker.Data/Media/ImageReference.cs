@@ -151,29 +151,18 @@ namespace EmoTracker.Data.Media
             }
         }
 
-        static void PopulateDimensions(ImageReference result, GamePack package, PackVariant variant, string rawPath)
+        static (int Width, int Height)? ProbePackImage(GamePack package, PackVariant variant, string path)
         {
             try
             {
-                string filePath = rawPath;
-                if (filePath.StartsWith("gamepackage://"))
-                    filePath = filePath.Substring("gamepackage://".Length);
-
-                // ReadImageDimensions gives up past 64 KB, and a zip entry has
-                // to be decompressed to be read, so cap it there rather than
-                // inflating whole images to read a header.
-                using (Stream s = package.Open(filePath, variant))
+                using (Stream s = package.Open(path, variant))
                 {
-                    if (s != null)
-                    {
-                        var (w, h) = ReadImageDimensions(s);
-                        result.SourceWidth = w;
-                        result.SourceHeight = h;
-                    }
+                    return s == null ? null : ReadImageDimensions(s);
                 }
             }
             catch
             {
+                return (0, 0);
             }
         }
 
@@ -191,8 +180,10 @@ namespace EmoTracker.Data.Media
             path = path.TrimStart(',', '/', '\\');
 
             var package = pi?.GamePackage;
-            if (package == null || !package.Exists(path))
-                return null;
+            if (package == null) { return null; }
+
+            (int Width, int Height)? size = pi.PackImageSizes.GetOrAdd(path, p => ProbePackImage(package, pi.ActiveVariant, p));
+            if (size == null) { return null; }
 
             if (!path.StartsWith("gamepackage://"))
             {
@@ -204,9 +195,10 @@ namespace EmoTracker.Data.Media
                 URI = new Uri(path),
                 Filter = filter,
                 PackageInstance = pi,
+                SourceWidth = size.Value.Width,
+                SourceHeight = size.Value.Height,
             };
 
-            PopulateDimensions(result, package, pi?.ActiveVariant, path);
             NotifyCreated(result);
 
             return result;
