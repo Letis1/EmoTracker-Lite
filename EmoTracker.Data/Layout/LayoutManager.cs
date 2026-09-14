@@ -69,9 +69,18 @@ namespace EmoTracker.Data.Layout
             try
             {
                 string json;
-                using (StreamReader reader = new StreamReader(package.Open(path, this.State?.PackageInstance?.ActiveVariant)))
+                using (Stream s = package.Open(path, this.State?.PackageInstance?.ActiveVariant))
                 {
-                    json = reader.ReadToEnd();
+                    if (s == null)
+                    {
+                        this.State?.Scripts.Output("File not found");
+                        return true;
+                    }
+
+                    using (StreamReader reader = new StreamReader(s))
+                    {
+                        json = reader.ReadToEnd();
+                    }
                 }
 
                 var definitions = rootProperty != null
