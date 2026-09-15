@@ -91,6 +91,22 @@ public sealed class ChangeFeedTests
     }
 
     [Fact]
+    public void Script_output_and_clearing_reach_log_listeners()
+    {
+        TrackerState state = PublishedState();
+        List<string> lines = [];
+        int clears = 0;
+        state.Scripts.LineLogged += line => lines.Add(line.Text);
+        state.Scripts.LogCleared += () => clears++;
+
+        state.Scripts.Output("first\nsecond");
+        state.Scripts.ClearLogCommand.Execute(null);
+
+        Assert.Equal(["first", "second"], lines);
+        Assert.Equal(1, clears);
+    }
+
+    [Fact]
     public void Selecting_a_tab_on_a_published_state_reaches_listeners()
     {
         TrackerState state = PublishedState();

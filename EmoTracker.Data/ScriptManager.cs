@@ -463,6 +463,10 @@ end
 
         public Debugging.LuaDebuggee Debuggee { get; private set; }
 
+        public event Action<LogLine> LineLogged;
+
+        public event Action LogCleared;
+
         [NLua.LuaHide]
         public IEnumerable<LogLine> LogOutput
         {
@@ -626,6 +630,7 @@ end
         private void ClearLogOutput(object obj = null)
         {
             mLogOutput.Clear();
+            LogCleared?.Invoke();
         }
 
         readonly List<AutoTracking.LuaMemorySegment> mMemorySegments = new();
@@ -769,7 +774,9 @@ end
                         while (mLogOutput.Count > 500)
                             mLogOutput.RemoveAt(0);
 
-                        mLogOutput.Add(new LogLine() { Text = string.Format("{0}{1}", mIndentText, s), Color = color });
+                        LogLine line = new LogLine() { Text = string.Format("{0}{1}", mIndentText, s), Color = color };
+                        mLogOutput.Add(line);
+                        LineLogged?.Invoke(line);
                         s = reader.ReadLine();
                     }
                 }

@@ -18,6 +18,7 @@ namespace EmoTracker.UI
     public partial class DeveloperTerminal : Window
     {
         TrackerState mBoundState;
+        ScriptLogCopy _boundLog;
 
         static readonly List<string> sInputHistory = new();
         static string sDraft = "";
@@ -71,10 +72,11 @@ namespace EmoTracker.UI
 
             UnbindCurrentState();
             mBoundState = state;
+            _boundLog = TrackerCopies.ScriptLogFor(state);
 
             RenderScrollback();
 
-            if (state?.Scripts?.LogOutput is INotifyCollectionChanged ncc)
+            if (_boundLog?.Lines is INotifyCollectionChanged ncc)
                 ncc.CollectionChanged += OnLogOutputChanged;
 
             var input = this.FindControl<TextBox>("InputField");
@@ -93,7 +95,7 @@ namespace EmoTracker.UI
             var input = this.FindControl<TextBox>("InputField");
             if (input != null)
                 sDraft = input.Text ?? "";
-            if (mBoundState?.Scripts?.LogOutput is INotifyCollectionChanged ncc)
+            if (_boundLog?.Lines is INotifyCollectionChanged ncc)
                 ncc.CollectionChanged -= OnLogOutputChanged;
         }
 
@@ -105,7 +107,7 @@ namespace EmoTracker.UI
                 {
                     Name = "clear",
                     Description = "Clear the terminal scrollback for the bound state.",
-                    Execute = (s, _) => s?.Scripts.ClearLogCommand?.Execute(null),
+                    Execute = (s, _) => TrackerCopies.ScriptLogFor(s)?.RequestClear(),
                 },
                 new TerminalCommand
                 {
@@ -184,7 +186,7 @@ namespace EmoTracker.UI
             if (tb == null) return;
             tb.Inlines = null;
 
-            var lines = mBoundState?.Scripts?.LogOutput;
+            var lines = _boundLog?.Lines;
             if (lines == null) return;
 
             var inlines = new Avalonia.Controls.Documents.InlineCollection();
@@ -280,7 +282,7 @@ namespace EmoTracker.UI
                     break;
 
                 case Key.L when e.KeyModifiers.HasFlag(KeyModifiers.Control):
-                    mBoundState?.Scripts?.ClearLogCommand?.Execute(null);
+                    _boundLog?.RequestClear();
                     e.Handled = true;
                     break;
             }
@@ -623,9 +625,9 @@ namespace EmoTracker.UI
 
         void OnCopyAllClicked(object sender, Avalonia.Interactivity.RoutedEventArgs e)
         {
-            if (mBoundState?.Scripts?.LogOutput == null) return;
+            if (_boundLog == null) { return; }
             var sb = new StringBuilder();
-            foreach (var line in mBoundState.Scripts.LogOutput)
+            foreach (ScriptLogLine line in _boundLog.Lines)
                 sb.AppendLine(line.Text ?? "");
             var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
             if (clipboard != null)
@@ -634,7 +636,7 @@ namespace EmoTracker.UI
 
         void OnClearClicked(object sender, Avalonia.Interactivity.RoutedEventArgs e)
         {
-            mBoundState?.Scripts?.ClearLogCommand?.Execute(null);
+            _boundLog?.RequestClear();
         }
     }
 }

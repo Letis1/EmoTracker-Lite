@@ -42,12 +42,18 @@ public sealed class TrackerCopies
         new ConditionalWeakTable<MapLocation, MapLocationCopy>();
     readonly ConditionalWeakTable<Map, MapCopy> _maps =
         new ConditionalWeakTable<Map, MapCopy>();
+    readonly ScriptLogCopy _scriptLog;
     readonly ConditionalWeakTable<Section, SectionCopy> _sections =
         new ConditionalWeakTable<Section, SectionCopy>();
     readonly ConditionalWeakTable<SessionSettings, SettingsCopy> _settings =
         new ConditionalWeakTable<SessionSettings, SettingsCopy>();
     readonly ConditionalWeakTable<TabPanel.Tab, TabCopy> _tabs =
         new ConditionalWeakTable<TabPanel.Tab, TabCopy>();
+
+    TrackerCopies(ScriptManager scripts)
+    {
+        _scriptLog = new ScriptLogCopy(scripts);
+    }
 
     public static IValueConverter MapCopyConverter { get; } = new FuncValueConverter<Map, MapCopy?>(MapFor);
 
@@ -56,10 +62,20 @@ public sealed class TrackerCopies
     {
         if (state == null || _copies.TryGetValue(state, out _)) { return; }
 
-        var copies = new TrackerCopies();
+        var copies = new TrackerCopies(state.Scripts);
         _copies.Add(state, copies);
         state.Changed += copies.OnChanged;
+        state.Scripts.LineLogged += copies.OnLineLogged;
+        state.Scripts.LogCleared += copies.OnLogCleared;
+        copies.OnLinesLogged(state.Scripts.LogOutput);
         copies.OnChanged(state.SnapshotAll());
+    }
+
+    public static ScriptLogCopy? ScriptLogFor(TrackerState? state)
+    {
+        if (state == null || !_copies.TryGetValue(state, out TrackerCopies? copies)) { return null; }
+
+        return copies._scriptLog;
     }
 
     public static ItemCopy? ItemFor(ITrackableItem? item)
@@ -188,17 +204,30 @@ public sealed class TrackerCopies
         };
     }
 
-    void OnChanged(ChangeBatch batch)
+    static void OnUiThread(Action action)
     {
         if (Dispatcher.UIThread.CheckAccess())
         {
-            Apply(batch);
+            action();
         }
         else
         {
-            Dispatcher.UIThread.Post(() => Apply(batch));
+            Dispatcher.UIThread.Post(action);
         }
     }
+
+    void OnChanged(ChangeBatch batch) => OnUiThread(() => Apply(batch));
+
+    void OnLineLogged(ScriptManager.LogLine line) => OnLinesLogged([line]);
+
+    // Lines are copied on the tracker thread.
+    void OnLinesLogged(IEnumerable<ScriptManager.LogLine> lines)
+    {
+        ScriptLogLine[] copied = lines.Select(line => new ScriptLogLine(line.Text, line.Color)).ToArray();
+        OnUiThread(() => _scriptLog.Add(copied));
+    }
+
+    void OnLogCleared() => OnUiThread(_scriptLog.Clear);
 
     void Apply(ChangeBatch batch)
     {
