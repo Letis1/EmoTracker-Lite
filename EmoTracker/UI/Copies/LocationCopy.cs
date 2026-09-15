@@ -52,6 +52,15 @@ public sealed class LocationCopy(Location model) : CopyBase
 
     public bool NotesEmpty => _notesEmpty;
 
+    public void ClearAll()
+    {
+        TrackerRequests.Submit($"Clearing {Name}", Model, () =>
+        {
+            Model.FullClearAllPossible();
+            Model.ModifiedByUser = true;
+        });
+    }
+
     internal void Apply(LocationSnapshot snapshot, TrackerCopies copies)
     {
         Set(ref _name, snapshot.Name, nameof(Name));

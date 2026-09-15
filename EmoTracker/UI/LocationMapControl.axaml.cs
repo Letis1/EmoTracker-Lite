@@ -404,15 +404,18 @@ namespace EmoTracker.UI
 
         public void ClearLocationRequested(MapLocation ml)
         {
-            if (ml?.Location == null || mShiftKeyDown) return;
-            ml.Location.FullClearAllPossible();
-            ml.Location.ModifiedByUser = true;
+            LocationCopy? location = TrackerCopies.MapLocationFor(ml)?.Location;
+            if (location == null || mShiftKeyDown) { return; }
+
+            location.ClearAll();
         }
 
         public void PinLocationRequested(MapLocation ml)
         {
-            if (ml?.Location == null) return;
-            ml.Location.Pinned = true;
+            LocationCopy? location = TrackerCopies.MapLocationFor(ml)?.Location;
+            if (location == null) { return; }
+
+            location.Pinned = true;
             LocationDetails.IsOpen = false;
         }
 

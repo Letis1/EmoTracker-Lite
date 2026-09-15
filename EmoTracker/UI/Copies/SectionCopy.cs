@@ -2,6 +2,7 @@
 using EmoTracker.Data;
 using EmoTracker.Data.Locations;
 using EmoTracker.Data.Media;
+using System;
 
 namespace EmoTracker.UI;
 
@@ -47,12 +48,7 @@ public sealed class SectionCopy(Section model) : CopyBase
 
     public uint ChestCount => _chestCount;
 
-    public uint AvailableChestCount
-    {
-        get => _availableChestCount;
-        // The copy changes when the next batch confirms the model's value.
-        set => TrackerRequests.Submit($"Updating {Name}", Model, () => Model.AvailableChestCount = value);
-    }
+    public uint AvailableChestCount => _availableChestCount;
 
     public bool ClearAsGroup => _clearAsGroup;
 
@@ -65,6 +61,25 @@ public sealed class SectionCopy(Section model) : CopyBase
     public ImageReference? UnavailableOpenChestImage => _unavailableOpenChestImage;
 
     public ImageReference? UnavailableClosedChestImage => _unavailableClosedChestImage;
+
+    // Counts change relative to the model's value, so clicks queued behind a slow tracker all apply.
+    public void ClearChest()
+    {
+        TrackerRequests.Submit($"Clearing {Name}", Model, () =>
+        {
+            uint available = Model.AvailableChestCount;
+            Model.AvailableChestCount = Model.ClearAsGroup || available == 0 ? 0 : available - 1;
+        });
+    }
+
+    public void RestoreChest()
+    {
+        TrackerRequests.Submit($"Restoring {Name}", Model, () =>
+        {
+            uint count = Model.ChestCount;
+            Model.AvailableChestCount = Model.ClearAsGroup ? count : Math.Min(count, Model.AvailableChestCount + 1);
+        });
+    }
 
     internal void Apply(SectionSnapshot snapshot, TrackerCopies copies)
     {

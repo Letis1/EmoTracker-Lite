@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
-using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Media;
 
@@ -70,8 +69,7 @@ namespace EmoTracker.UI
         }
 
         public static readonly StyledProperty<uint> AvailableProperty =
-            AvaloniaProperty.Register<ChestListControl, uint>(nameof(Available), defaultValue: 3u,
-                defaultBindingMode: BindingMode.TwoWay);
+            AvaloniaProperty.Register<ChestListControl, uint>(nameof(Available), defaultValue: 3u);
 
         public uint Available
         {
@@ -177,18 +175,12 @@ namespace EmoTracker.UI
 
             if (point.Properties.IsLeftButtonPressed)
             {
-                if (ClearAsGroup)
-                    Available = 0;
-                else
-                    Available = (uint)Math.Max(0, (int)Available - 1);
+                (DataContext as SectionCopy)?.ClearChest();
                 e.Handled = true;
             }
             else if (point.Properties.IsRightButtonPressed)
             {
-                if (ClearAsGroup)
-                    Available = Count;
-                else
-                    Available = (uint)Math.Min(Count, (int)Available + 1);
+                (DataContext as SectionCopy)?.RestoreChest();
                 e.Handled = true;
             }
         }
