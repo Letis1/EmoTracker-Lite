@@ -930,6 +930,7 @@ end
             if (mLua == null)
                 throw new InvalidOperationException("No Lua environment is loaded");
 
+            using (OwnerState?.Activity.Begin("Running pack scripts"))
             using (LuaFunction safeCall = mLua["_safe_call"] as LuaFunction)
             {
                 if (safeCall == null)

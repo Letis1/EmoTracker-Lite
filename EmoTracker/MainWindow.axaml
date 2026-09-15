@@ -208,6 +208,8 @@
             <!-- Status (right) -->
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
                         VerticalAlignment="Center" Margin="0,2,20,2">
+                <ui:TrackerWaitingText VerticalAlignment="Center" Margin="3,0,8,0"
+                        FontSize="11" Foreground="#B0B0B0"/>
                 <Button Classes="footer"
                         Command="{Binding ShowBroadcastViewCommand, Source={x:Static local:ApplicationModel.Instance}}"
                         ToolTip.Tip="Broadcast View (F2)">

@@ -9,6 +9,8 @@ public sealed partial class TrackerState
 {
     static readonly HashSet<string> _reportedViolations = [];
 
+    public TrackerActivity Activity { get; } = new TrackerActivity();
+
     [Conditional("DEBUG")]
     internal void VerifyAccess()
     {

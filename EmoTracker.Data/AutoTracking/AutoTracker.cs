@@ -252,8 +252,10 @@ namespace EmoTracker.Data.AutoTracking
                 if (ActiveProvider != null && Connected)
                 {
                     byte val = defaultVal;
-                    if (ActiveProvider.Read8(address, out val))
-                        return val;
+                    using (mState?.Activity.Begin("Reading memory"))
+                    {
+                        if (ActiveProvider.Read8(address, out val)) { return val; }
+                    }
                 }
             }
             catch (Exception e)
@@ -274,8 +276,10 @@ namespace EmoTracker.Data.AutoTracking
                 if (ActiveProvider != null && Connected)
                 {
                     ushort val = defaultVal;
-                    if (ActiveProvider.Read16(address, out val))
-                        return val;
+                    using (mState?.Activity.Begin("Reading memory"))
+                    {
+                        if (ActiveProvider.Read16(address, out val)) { return val; }
+                    }
                 }
             }
             catch (Exception e)
