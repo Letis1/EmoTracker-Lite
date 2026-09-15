@@ -104,6 +104,7 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
             NotifyPropertyChanged(nameof(PrimaryState));
             NotifyPropertyChanged(nameof(PrimarySettings));
             NotifyPropertyChanged(nameof(PrimaryNoteTakingSite));
+            NotifyPropertyChanged(nameof(PrimaryAutoTracker));
         }
     }
 
@@ -125,6 +126,7 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
 
             NotifyPropertyChanged(nameof(PrimarySettings));
             NotifyPropertyChanged(nameof(PrimaryNoteTakingSite));
+            NotifyPropertyChanged(nameof(PrimaryAutoTracker));
             NotifyPropertyChanged(nameof(MainWindowTitle));
             NotifyPropertyChanged(nameof(HasActiveState));
             NotifyPropertyChanged(nameof(BroadcastLayout));
@@ -139,6 +141,8 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
     public SettingsCopy PrimarySettings => TrackerCopies.SettingsFor(PrimaryState);
 
     public NoteTakingSiteCopy PrimaryNoteTakingSite => TrackerCopies.NoteSiteFor(PrimaryState);
+
+    public AutoTrackerCopy PrimaryAutoTracker => TrackerCopies.AutoTrackerFor(PrimaryState);
 
     public string MainWindowTitle
     {

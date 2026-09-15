@@ -105,6 +105,14 @@ namespace EmoTracker.Data.AutoTracking
             }
         }
 
+        protected override void NotifyPropertyChanged(
+            [System.Runtime.CompilerServices.CallerMemberName] string propertyName = null
+        )
+        {
+            mState?.RecordChange(this);
+            base.NotifyPropertyChanged(propertyName);
+        }
+
         public bool Active
         {
             get

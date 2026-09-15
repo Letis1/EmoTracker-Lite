@@ -220,8 +220,8 @@
                         IsVisible="{Binding HasActiveState, Source={x:Static local:ApplicationModel.Instance}, FallbackValue=False}"/>
                 <ui:AutoTrackerStatusView
                         VerticalAlignment="Center" Margin="3,2" MaxHeight="18"
-                        DataContext="{Binding PrimaryState.AutoTracker, Source={x:Static local:ApplicationModel.Instance}}"
-                        IsVisible="{Binding PrimaryState.AutoTracker.Active, Source={x:Static local:ApplicationModel.Instance}, FallbackValue=False}"/>
+                        DataContext="{Binding PrimaryAutoTracker, Source={x:Static local:ApplicationModel.Instance}}"
+                        IsVisible="{Binding PrimaryAutoTracker.Active, Source={x:Static local:ApplicationModel.Instance}, FallbackValue=False}"/>
             </StackPanel>
 
             <!-- Resize grip (bottom-right) -->

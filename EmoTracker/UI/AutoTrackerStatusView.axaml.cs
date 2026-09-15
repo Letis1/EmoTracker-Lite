@@ -23,7 +23,7 @@ namespace EmoTracker.UI
             }
         }
 
-        private AutoTracker _autoTracker;
+        private AutoTrackerCopy _autoTracker;
 
         private DispatcherTimer _pulseTimer;
         private double _pulsePhase = 0.0;
@@ -35,7 +35,7 @@ namespace EmoTracker.UI
             if (_autoTracker != null)
                 _autoTracker.PropertyChanged -= AutoTracker_PropertyChanged;
 
-            _autoTracker = DataContext as AutoTracker;
+            _autoTracker = DataContext as AutoTrackerCopy;
 
             if (_autoTracker != null)
                 _autoTracker.PropertyChanged += AutoTracker_PropertyChanged;
@@ -62,10 +62,12 @@ namespace EmoTracker.UI
         {
             switch (e.PropertyName)
             {
-                case nameof(AutoTracker.Connected):
-                case nameof(AutoTracker.Error):
-                case nameof(AutoTracker.ActiveProvider):
-                case nameof(AutoTracker.SelectedProvider):
+                case nameof(AutoTrackerCopy.Connected):
+                case nameof(AutoTrackerCopy.Error):
+                case nameof(AutoTrackerCopy.ActiveProvider):
+                case nameof(AutoTrackerCopy.ActiveDevice):
+                case nameof(AutoTrackerCopy.SelectedProvider):
+                case nameof(AutoTrackerCopy.SelectedDevice):
                     UpdateStatus();
                     break;
             }
@@ -75,7 +77,7 @@ namespace EmoTracker.UI
             _autoTracker != null &&
             _autoTracker.ActiveProvider == null &&
             _autoTracker.SelectedProvider != null &&
-            _autoTracker.SelectedProvider.DefaultDevice != null;
+            _autoTracker.SelectedDevice != null;
 
         private void StartPulse()
         {
@@ -161,7 +163,9 @@ namespace EmoTracker.UI
                 return "Auto Tracking";
 
             var provider = _autoTracker.ActiveProvider ?? _autoTracker.SelectedProvider;
-            var device = provider?.DefaultDevice;
+            IAutoTrackingDevice device = _autoTracker.ActiveProvider != null
+                ? _autoTracker.ActiveDevice
+                : _autoTracker.SelectedDevice;
             string target = device != null ? $"{provider.DisplayName}, {device.DisplayName}" : provider?.DisplayName;
 
             if (_autoTracker.Error)
@@ -198,8 +202,8 @@ namespace EmoTracker.UI
                 return;
 
             menu.Items.Add(Heading("Connection"));
-            menu.Items.Add(new MenuItem { Header = "Start", Command = _autoTracker.StartCommand });
-            menu.Items.Add(new MenuItem { Header = "Stop", Command = _autoTracker.StopCommand });
+            menu.Items.Add(new MenuItem { Header = "Start", Command = _autoTracker.Model.StartCommand });
+            menu.Items.Add(new MenuItem { Header = "Stop", Command = _autoTracker.Model.StopCommand });
 
             menu.Items.Add(new Separator());
             menu.Items.Add(Heading("Provider"));
@@ -213,8 +217,8 @@ namespace EmoTracker.UI
                 var capturedProvider = provider;
                 providerItem.Click += (s, e) =>
                 {
-                    if (_autoTracker.SetProviderCommand.CanExecute(capturedProvider))
-                        _autoTracker.SetProviderCommand.Execute(capturedProvider);
+                    if (_autoTracker.Model.SetProviderCommand.CanExecute(capturedProvider))
+                        _autoTracker.Model.SetProviderCommand.Execute(capturedProvider);
                 };
                 menu.Items.Add(providerItem);
             }
@@ -238,8 +242,8 @@ namespace EmoTracker.UI
                     var capturedDevice = device;
                     deviceItem.Click += (s, e) =>
                     {
-                        if (_autoTracker.SetDeviceCommand.CanExecute(capturedDevice))
-                            _autoTracker.SetDeviceCommand.Execute(capturedDevice);
+                        if (_autoTracker.Model.SetDeviceCommand.CanExecute(capturedDevice))
+                            _autoTracker.Model.SetDeviceCommand.Execute(capturedDevice);
                     };
                     menu.Items.Add(deviceItem);
                 }

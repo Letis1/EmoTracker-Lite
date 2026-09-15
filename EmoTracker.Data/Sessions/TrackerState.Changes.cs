@@ -21,7 +21,7 @@ public sealed partial class TrackerState
     {
         VerifyAccess();
 
-        List<object> models = [Settings];
+        List<object> models = [Settings, AutoTracker];
         AddNotes(models, NoteTakingSite);
         foreach (ITrackableItem item in Items.Items)
         {

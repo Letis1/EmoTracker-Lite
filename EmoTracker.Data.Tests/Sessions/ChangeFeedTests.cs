@@ -1,4 +1,5 @@
 ﻿#nullable enable
+using EmoTracker.Data.AutoTracking;
 using EmoTracker.Data.Items;
 using EmoTracker.Data.Layout;
 using EmoTracker.Data.Layout.Definitions;
@@ -76,6 +77,17 @@ public sealed class ChangeFeedTests
         NoteSnapshot latest = batches.SelectMany(b => b.Notes).Last(s => ReferenceEquals(s.Model, note));
         Assert.Equal("Needs bombs", latest.MarkdownSource);
         Assert.Equal([item], latest.Items!);
+    }
+
+    [Fact]
+    public void Auto_tracker_changes_on_a_published_state_reach_listeners()
+    {
+        TrackerState state = PublishedState();
+        List<ChangeBatch> batches = Listen(state);
+
+        state.AutoTracker.ForceRefreshProperty(nameof(AutoTracker.Active));
+
+        Assert.Contains(batches.SelectMany(b => b.AutoTrackers), s => ReferenceEquals(s.Model, state.AutoTracker));
     }
 
     [Fact]

@@ -2,6 +2,7 @@
 using Avalonia.Data.Converters;
 using Avalonia.Threading;
 using EmoTracker.Data;
+using EmoTracker.Data.AutoTracking;
 using EmoTracker.Data.Items;
 using EmoTracker.Data.Layout;
 using EmoTracker.Data.Locations;
@@ -23,6 +24,8 @@ public sealed class TrackerCopies
     static readonly ConditionalWeakTable<TrackerState, TrackerCopies> _copies =
         new ConditionalWeakTable<TrackerState, TrackerCopies>();
 
+    readonly ConditionalWeakTable<AutoTracker, AutoTrackerCopy> _autoTrackers =
+        new ConditionalWeakTable<AutoTracker, AutoTrackerCopy>();
     readonly ConditionalWeakTable<ITrackableItem, ItemCopy> _items =
         new ConditionalWeakTable<ITrackableItem, ItemCopy>();
     readonly ConditionalWeakTable<LayoutItem, LayoutItemCopy> _layoutItems =
@@ -103,9 +106,21 @@ public sealed class TrackerCopies
         return copies.NoteSite(state.NoteTakingSite);
     }
 
+    public static AutoTrackerCopy? AutoTrackerFor(TrackerState? state)
+    {
+        if (state == null || !_copies.TryGetValue(state, out TrackerCopies? copies)) { return null; }
+
+        return copies.AutoTrackerCopyOf(state.AutoTracker);
+    }
+
     internal ItemCopy Item(ITrackableItem item) => _items.GetValue(item, _ => new ItemCopy());
 
     internal SettingsCopy Settings(SessionSettings settings) => _settings.GetValue(settings, m => new SettingsCopy(m));
+
+    internal AutoTrackerCopy AutoTrackerCopyOf(AutoTracker autoTracker)
+    {
+        return _autoTrackers.GetValue(autoTracker, m => new AutoTrackerCopy(m));
+    }
 
     internal NoteCopy Note(Note note) => _notes.GetValue(note, m => new NoteCopy(m));
 
@@ -230,6 +245,10 @@ public sealed class TrackerCopies
         foreach (SessionSettingsSnapshot snapshot in batch.Settings)
         {
             Settings(snapshot.Model).Apply(snapshot);
+        }
+        foreach (AutoTrackerSnapshot snapshot in batch.AutoTrackers)
+        {
+            AutoTrackerCopyOf(snapshot.Model).Apply(snapshot);
         }
     }
 }

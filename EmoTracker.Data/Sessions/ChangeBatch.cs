@@ -1,4 +1,5 @@
 ﻿#nullable enable
+using EmoTracker.Data.AutoTracking;
 using EmoTracker.Data.Items;
 using EmoTracker.Data.Layout;
 using EmoTracker.Data.Locations;
@@ -22,7 +23,8 @@ public sealed class ChangeBatch
         IReadOnlyList<TabSnapshot> tabs,
         IReadOnlyList<SessionSettingsSnapshot> settings,
         IReadOnlyList<NoteTakingSiteSnapshot> noteSites,
-        IReadOnlyList<NoteSnapshot> notes)
+        IReadOnlyList<NoteSnapshot> notes,
+        IReadOnlyList<AutoTrackerSnapshot> autoTrackers)
     {
         Items = items;
         Locations = locations;
@@ -35,6 +37,7 @@ public sealed class ChangeBatch
         Settings = settings;
         NoteSites = noteSites;
         Notes = notes;
+        AutoTrackers = autoTrackers;
     }
 
     public IReadOnlyList<ItemSnapshot> Items { get; }
@@ -59,10 +62,12 @@ public sealed class ChangeBatch
 
     public IReadOnlyList<NoteSnapshot> Notes { get; }
 
+    public IReadOnlyList<AutoTrackerSnapshot> AutoTrackers { get; }
+
     internal static bool IsCopied(object model)
     {
         return model is ITrackableItem or Location or Section or MapLocation or Map
-            or LayoutModel or LayoutItem or TabPanel.Tab or SessionSettings or NoteTakingSite or Note;
+            or LayoutModel or LayoutItem or TabPanel.Tab or SessionSettings or NoteTakingSite or Note or AutoTracker;
     }
 
     internal static ChangeBatch Of(IEnumerable<object> models)
@@ -78,6 +83,7 @@ public sealed class ChangeBatch
         List<SessionSettingsSnapshot> settings = [];
         List<NoteTakingSiteSnapshot> noteSites = [];
         List<NoteSnapshot> notes = [];
+        List<AutoTrackerSnapshot> autoTrackers = [];
 
         foreach (object model in models)
         {
@@ -116,6 +122,9 @@ public sealed class ChangeBatch
                 case Note note:
                     notes.Add(NoteSnapshot.Of(note));
                     break;
+                case AutoTracker autoTracker:
+                    autoTrackers.Add(AutoTrackerSnapshot.Of(autoTracker));
+                    break;
             }
         }
 
@@ -130,7 +139,8 @@ public sealed class ChangeBatch
             tabs,
             settings,
             noteSites,
-            notes
+            notes,
+            autoTrackers
         );
     }
 }
