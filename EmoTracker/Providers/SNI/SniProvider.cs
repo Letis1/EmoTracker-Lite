@@ -40,7 +40,9 @@ namespace EmoTracker.Providers.SNI
                 new SniProviderOption("address_space", "Address Space", ProviderOptionKind.Dropdown,
                     "SnesABus", new List<object> { "SnesABus", "FxPakPro", "Raw" }),
                 new SniProviderOption("memory_mapping", "Memory Mapping", ProviderOptionKind.Dropdown,
-                    "Auto", new List<object> { "Auto", "LoROM", "HiROM", "ExHiROM", "SA1" })
+                    "Auto", new List<object> { "Auto", "LoROM", "HiROM", "ExHiROM", "SA1" }),
+                new SniProviderOption("report_fxpakpro_as_sd2snes", "Report FxPakPro as SD2SNES", ProviderOptionKind.Toggle,
+                    true, new List<object>())
             };
         }
 
@@ -49,10 +51,12 @@ namespace EmoTracker.Providers.SNI
 
         // Packs written for the SD2SNES connector read the FxPakPro address space when they see its name.
         public override string ConnectorName =>
-            ApplicationSettings.Instance.ReportFxPakProAsSd2Snes
-                && Options.FirstOrDefault(o => o.Key == "address_space")?.Value is not ("SnesABus" or "Raw")
+            Equals(OptionValue("report_fxpakpro_as_sd2snes"), true)
+                && OptionValue("address_space") is not ("SnesABus" or "Raw")
                 ? "SD2SNES"
                 : DisplayName;
+
+        object OptionValue(string key) => mOptions.FirstOrDefault(o => o.Key == key)?.Value;
 
         public override IReadOnlyList<GamePlatform> SupportedPlatforms => sSupportedPlatforms;
         public override IReadOnlyList<IAutoTrackingDevice> AvailableDevices => mAvailableDevices;

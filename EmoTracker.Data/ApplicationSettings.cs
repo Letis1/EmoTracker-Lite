@@ -167,13 +167,6 @@ namespace EmoTracker.Data
             set { SetProperty(ref mbSupportLua53VersionChecks, value); }
         }
 
-        bool mbReportFxPakProAsSd2Snes = true;
-        public bool ReportFxPakProAsSd2Snes
-        {
-            get { return mbReportFxPakProAsSd2Snes; }
-            set { SetProperty(ref mbReportFxPakProAsSd2Snes, value); }
-        }
-
         string mServiceBaseURL = "https://emotracker-community.github.io/EmoTracker-Service/service/";
         string mLastActivePackage;
         string mLastActivePackageVariant;
@@ -325,7 +318,6 @@ namespace EmoTracker.Data
 
                         FastToolTips = root.GetValue<bool>("assistance_fast_tool_tips", false);
                         SupportLua53VersionChecks = root.GetValue<bool>("lua_support_53_version_checks", true);
-                        ReportFxPakProAsSd2Snes = root.GetValue<bool>("autotracking_report_fxpakpro_as_sd2snes", true);
 
                         JArray repositories = root.GetValue<JArray>("package_repositories");
                         if (repositories != null)
@@ -434,7 +426,6 @@ namespace EmoTracker.Data
 
                         root.Add("assistance_fast_tool_tips", JToken.FromObject(FastToolTips));
                         root.Add("lua_support_53_version_checks", JToken.FromObject(SupportLua53VersionChecks));
-                        root.Add("autotracking_report_fxpakpro_as_sd2snes", JToken.FromObject(ReportFxPakProAsSd2Snes));
 
                         JArray reposVal = JArray.FromObject(AdditionalRepositories);
                         if (reposVal != null)
