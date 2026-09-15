@@ -433,6 +433,8 @@ Failed to find or create the active pack's override folder at `{0}`.",
 
     private void ShowPackManagerHandler(object obj)
     {
+        PackageManager.Instance.RefreshRemoteRepositories();
+
         PackageManagerWindow window = new PackageManagerWindow();
         _ = window.ShowDialog(
             (Application.Current?.ApplicationLifetime as
@@ -1387,12 +1389,6 @@ Failed to save progress to ```{0}```.
 
         PackageManager.Instance.OnGameListDownloaded += PackageManager_OnGameListDownloaded;
         PackageManager.Instance.OnInstalledPackagesChanged += PackageManager_OnInstalledPackagesChanged;
-
-        Timer timer = new Timer(TimeSpan.FromMinutes(30).TotalMilliseconds);
-        timer.Elapsed += (s, e) => OnRefreshPackageRepositoriesTimer(s, e);
-        timer.AutoReset = true;
-        timer.Start();
-
         PackageManager.Instance.OnRepositoryUpdated += PackageManager_OnRepositoryUpdated;
     }
 
@@ -1407,11 +1403,6 @@ Failed to save progress to ```{0}```.
         NotifyPropertyChanged(nameof(AvailablePackagesGroupedView));
         NotifyPropertyChanged(nameof(InstalledPackagesView));
         NotifyPropertyChanged(nameof(InstalledPackagesGroupedView));
-    }
-
-    private void OnRefreshPackageRepositoriesTimer(object sender, EventArgs e)
-    {
-        PackageManager.Instance.RefreshRemoteRepositories();
     }
 
     private void PackageManager_OnGameListDownloaded(object sender, EventArgs e)

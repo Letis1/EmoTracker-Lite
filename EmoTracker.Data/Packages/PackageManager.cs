@@ -312,17 +312,19 @@ namespace EmoTracker.Data.Packages
             }
         }
 
-        public PackageRepository AddRepository(PackageRepository repository)
+        public PackageRepository AddRepository(string url, string defaultName = null)
         {
             foreach (PackageRepository existing in Repositories)
             {
-                if (existing.URL.Equals(repository.URL, StringComparison.OrdinalIgnoreCase))
+                if (existing.URL.Equals(url, StringComparison.OrdinalIgnoreCase))
                 {
                     existing.Reload();
                     return existing;
                 }
             }
 
+            // Constructing a repository starts its download.
+            PackageRepository repository = new PackageRepository(url, defaultName);
             mRepositories.Add(repository);
             mAvailablePackagesSync.AddSource(repository.Packages);
             return repository;
@@ -379,7 +381,7 @@ namespace EmoTracker.Data.Packages
 
             foreach (string url in ApplicationSettings.Instance.AdditionalRepositories)
             {
-                AddRepository(new PackageRepository(url));
+                AddRepository(url);
             }
 
             DownloadGameList();
@@ -403,6 +405,9 @@ namespace EmoTracker.Data.Packages
 
         private void DownloadRepositoryList()
         {
+            if (mRepositoryListWebClient != null && mRepositoryListWebClient.IsBusy)
+                return;
+
             try
             {
                 mRepositoryListWebClient = new WebClient();
@@ -562,7 +567,7 @@ namespace EmoTracker.Data.Packages
                                 try
                                 {
                                     string url = root.GetValue<string>(property.Name);
-                                    repositoriesToRemove.Remove(AddRepository(new PackageRepository(url, property.Name)));
+                                    repositoriesToRemove.Remove(AddRepository(url, property.Name));
                                 }
                                 catch
                                 {
@@ -579,7 +584,7 @@ namespace EmoTracker.Data.Packages
 
                 foreach (string url in ApplicationSettings.Instance.AdditionalRepositories)
                 {
-                    AddRepository(new PackageRepository(url));
+                    AddRepository(url);
                 }
 
                 CommunityRepositoryListError = false;
