@@ -381,6 +381,7 @@ namespace EmoTracker.Data.Locations
         public void AddLocation(MapLocation location)
         {
             mLocations.Add(location);
+            OwnerState?.RecordChange(this);
         }
 
         public override void Dispose()

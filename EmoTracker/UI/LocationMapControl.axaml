@@ -68,11 +68,12 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="locations:Map">
-                        <Grid Name="MapHost" Margin="25,25">
+                        <Grid Name="MapHost" Margin="25,25"
+                              DataContext="{Binding Converter={x:Static local:TrackerCopies.MapCopyConverter}}">
                             <controls:InputMaskingImage Name="MapImage"
                                                         Source="{Binding Image.ResolvedImage, FallbackValue={x:Null}}"/>
                             <!-- Custom-drawn pin layer (replaces the per-location ItemsControl;
-                                 see MapView.cs). DataContext is the Map (inherited). -->
+                                 see MapView.cs). DataContext is the map copy (inherited). -->
                             <local:MapView ClipToBounds="False" />
                         </Grid>
                     </DataTemplate>

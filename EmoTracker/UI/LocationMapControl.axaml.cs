@@ -214,26 +214,30 @@ namespace EmoTracker.UI
         {
             mBadgeImages.Clear();
 
-            if (location != null)
+            LocationCopy? copy = TrackerCopies.LocationFor(location);
+            if (copy != null)
             {
-                var items = new HashSet<ITrackableItem>();
-                foreach (Section s in location.Sections)
+                var items = new HashSet<ItemCopy>();
+                foreach (SectionCopy s in copy.Sections)
                 {
-                    if (s.CapturedItem != null && items.Add(s.CapturedItem))
-                    {
-                    }
+                    if (s.CapturedItem != null)
+                        items.Add(s.CapturedItem);
                 }
 
-                foreach (Data.Notes.Note note in location.NoteTakingSite.Notes)
+                foreach (Data.Notes.Note note in copy.NoteTakingSite.Notes)
                 {
                     if (note is IItemCollection itemsContainer)
                     {
                         foreach (ITrackableItem item in itemsContainer.Items)
-                            items.Add(item);
+                        {
+                            ItemCopy? itemCopy = TrackerCopies.ItemFor(item);
+                            if (itemCopy != null)
+                                items.Add(itemCopy);
+                        }
                     }
                 }
 
-                foreach (ITrackableItem item in items)
+                foreach (ItemCopy item in items)
                 {
                     if (item.PotentialIcon != null)
                         mBadgeImages.Add(item.PotentialIcon);

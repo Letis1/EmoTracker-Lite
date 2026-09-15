@@ -11,11 +11,9 @@ using EmoTracker.Data.Settings;
 using EmoTracker.UI.Converters;
 using System;
 using System.Collections.Generic;
-using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
-using Location = EmoTracker.Data.Locations.Location;
 
 namespace EmoTracker.UI
 {
@@ -27,13 +25,14 @@ namespace EmoTracker.UI
             new FontFamily("avares://EmoTrackerLite/Resources/Fonts#Font Awesome 5 Free Solid");
         static readonly Typeface sNoteTypeface = new Typeface(sFontAwesome);
 
-        Map mMap;
+        MapCopy mMap;
+        ImageReference _hookedMapImage;
 
-        readonly List<MapLocation> mLocations = new List<MapLocation>();
-        readonly Dictionary<MapLocation, Location> mHookedLocations =
-            new Dictionary<MapLocation, Location>();
+        readonly List<MapLocationCopy> mLocations = new List<MapLocationCopy>();
+        readonly Dictionary<MapLocationCopy, LocationCopy> mHookedLocations =
+            new Dictionary<MapLocationCopy, LocationCopy>();
 
-        readonly List<(MapLocation Loc, Rect Rect)> mHitRects = new List<(MapLocation, Rect)>();
+        readonly List<(MapLocationCopy Loc, Rect Rect)> mHitRects = new List<(MapLocationCopy, Rect)>();
 
         readonly HashSet<ImageReference> mBadgeImageSubs =
             new HashSet<ImageReference>();
@@ -54,7 +53,7 @@ namespace EmoTracker.UI
         protected override void OnDataContextChanged(EventArgs e)
         {
             base.OnDataContextChanged(e);
-            Attach(DataContext as Map);
+            Attach(DataContext as MapCopy);
         }
 
         protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -86,7 +85,7 @@ namespace EmoTracker.UI
             InvalidateVisual();
         }
 
-        void Attach(Map map)
+        void Attach(MapCopy map)
         {
             if (ReferenceEquals(map, mMap)) return;
             Detach();
@@ -94,7 +93,7 @@ namespace EmoTracker.UI
             if (mMap != null)
             {
                 mMap.PropertyChanged += OnMapChanged;
-                if (mMap.Image != null) mMap.Image.PropertyChanged += OnImageChanged;
+                HookMapImage();
                 HookLocations();
             }
             InvalidateMeasure();
@@ -106,28 +105,44 @@ namespace EmoTracker.UI
             if (mMap != null)
             {
                 mMap.PropertyChanged -= OnMapChanged;
-                if (mMap.Image != null) mMap.Image.PropertyChanged -= OnImageChanged;
             }
+            if (_hookedMapImage != null)
+            {
+                _hookedMapImage.PropertyChanged -= OnImageChanged;
+            }
+            _hookedMapImage = null;
             UnhookLocations();
             mMap = null;
+        }
+
+        void HookMapImage()
+        {
+            if (ReferenceEquals(_hookedMapImage, mMap?.Image)) { return; }
+
+            if (_hookedMapImage != null)
+            {
+                _hookedMapImage.PropertyChanged -= OnImageChanged;
+            }
+            _hookedMapImage = mMap?.Image;
+            if (_hookedMapImage != null)
+            {
+                _hookedMapImage.PropertyChanged += OnImageChanged;
+            }
         }
 
         void HookLocations()
         {
             UnhookLocations();
             if (mMap == null) return;
-            foreach (MapLocation ml in mMap.Locations)
+            foreach (MapLocationCopy ml in mMap.Locations)
             {
-                if (ml == null) continue;
                 mLocations.Add(ml);
                 ml.PropertyChanged += OnLocationModelChanged;
-                Location loc = ml.Location;
+                LocationCopy loc = ml.Location;
                 mHookedLocations[ml] = loc;
                 if (loc != null)
                 {
                     loc.PropertyChanged += OnLocationChanged;
-                    if (loc.NoteTakingSite != null) loc.NoteTakingSite.PropertyChanged += OnLocationChanged;
-                    if (loc.BadgeItems is INotifyCollectionChanged ncc) ncc.CollectionChanged += OnBadgesChanged;
                 }
             }
             ResyncBadgeImageSubs();
@@ -137,12 +152,12 @@ namespace EmoTracker.UI
         void ResyncBadgeImageSubs()
         {
             var current = new HashSet<ImageReference>();
-            foreach (MapLocation ml in mLocations)
+            foreach (MapLocationCopy ml in mLocations)
             {
                 var badges = ml.Location?.BadgeItems;
                 if (badges == null) continue;
-                foreach (BadgeEntry be in badges)
-                    if (be?.Image != null) current.Add(be.Image);
+                foreach (BadgeSnapshot be in badges)
+                    if (be.Image != null) current.Add(be.Image);
             }
             foreach (var img in mBadgeImageSubs)
                 if (!current.Contains(img)) img.PropertyChanged -= OnBadgeImageChanged;
@@ -155,14 +170,12 @@ namespace EmoTracker.UI
 
         void UnhookLocations()
         {
-            foreach (MapLocation ml in mLocations)
+            foreach (MapLocationCopy ml in mLocations)
             {
                 ml.PropertyChanged -= OnLocationModelChanged;
-                if (mHookedLocations.TryGetValue(ml, out Location loc) && loc != null)
+                if (mHookedLocations.TryGetValue(ml, out LocationCopy loc) && loc != null)
                 {
                     loc.PropertyChanged -= OnLocationChanged;
-                    if (loc.NoteTakingSite != null) loc.NoteTakingSite.PropertyChanged -= OnLocationChanged;
-                    if (loc.BadgeItems is INotifyCollectionChanged ncc) ncc.CollectionChanged -= OnBadgesChanged;
                 }
             }
             mLocations.Clear();
@@ -172,29 +185,39 @@ namespace EmoTracker.UI
         }
 
         void OnSettingsChanged(object sender, PropertyChangedEventArgs e) => InvalidateVisual();
-        void OnBadgesChanged(object sender, NotifyCollectionChangedEventArgs e) { ResyncBadgeImageSubs(); InvalidateVisual(); }
         void OnImageChanged(object sender, PropertyChangedEventArgs e) { InvalidateMeasure(); InvalidateVisual(); }
-        void OnMapChanged(object sender, PropertyChangedEventArgs e) { HookLocations(); InvalidateMeasure(); InvalidateVisual(); }
-        void OnLocationChanged(object sender, PropertyChangedEventArgs e) => InvalidateVisual();
+
+        void OnMapChanged(object sender, PropertyChangedEventArgs e)
+        {
+            HookMapImage();
+            HookLocations();
+            InvalidateMeasure();
+            InvalidateVisual();
+        }
+
+        void OnLocationChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(LocationCopy.BadgeItems))
+            {
+                ResyncBadgeImageSubs();
+            }
+            InvalidateVisual();
+        }
 
         void OnLocationModelChanged(object sender, PropertyChangedEventArgs e)
         {
-            if (sender is MapLocation ml && mHookedLocations.TryGetValue(ml, out Location prev))
+            if (sender is MapLocationCopy ml && mHookedLocations.TryGetValue(ml, out LocationCopy prev))
             {
-                Location now = ml.Location;
+                LocationCopy now = ml.Location;
                 if (!ReferenceEquals(now, prev))
                 {
                     if (prev != null)
                     {
                         prev.PropertyChanged -= OnLocationChanged;
-                        if (prev.NoteTakingSite != null) prev.NoteTakingSite.PropertyChanged -= OnLocationChanged;
-                        if (prev.BadgeItems is INotifyCollectionChanged pncc) pncc.CollectionChanged -= OnBadgesChanged;
                     }
                     if (now != null)
                     {
                         now.PropertyChanged += OnLocationChanged;
-                        if (now.NoteTakingSite != null) now.NoteTakingSite.PropertyChanged += OnLocationChanged;
-                        if (now.BadgeItems is INotifyCollectionChanged nncc) nncc.CollectionChanged += OnBadgesChanged;
                     }
                     mHookedLocations[ml] = now;
                     ResyncBadgeImageSubs();
@@ -218,9 +241,9 @@ namespace EmoTracker.UI
             return MapImageSize();
         }
 
-        bool IsLocationVisible(MapLocation ml)
+        bool IsLocationVisible(MapLocationCopy ml)
         {
-            Location loc = ml.Location;
+            LocationCopy loc = ml.Location;
             var values = new object[]
             {
                 ml.ForceVisible,
@@ -228,8 +251,8 @@ namespace EmoTracker.UI
                 loc?.HasVisibleSections ?? false,
                 loc?.AccessibilityLevel ?? AccessibilityLevel.None,
                 loc?.HasAvailableItems ?? false,
-                loc?.BadgeItems?.Count ?? 0,
-                loc?.NoteTakingSite?.Empty ?? true,
+                loc?.BadgeItems.Count ?? 0,
+                loc?.NotesEmpty ?? true,
                 ApplicationSettings.Instance.DisplayAllLocations,
                 Owner?.IsShiftPressed ?? false,
             };
@@ -252,7 +275,7 @@ namespace EmoTracker.UI
             _renderedGrid = grid;
             _hasRenderedGrid = true;
 
-            foreach (MapLocation ml in mLocations)
+            foreach (MapLocationCopy ml in mLocations)
             {
                 if (!IsLocationVisible(ml)) { continue; }
 
@@ -279,14 +302,16 @@ namespace EmoTracker.UI
                     context.DrawRectangle(fill, null, snapped);
                 }
 
-                if (ml.Location?.NoteTakingSite != null && !ml.Location.NoteTakingSite.Empty)
+                if (ml.Location != null && !ml.Location.NotesEmpty)
+                {
                     DrawNoteIndicator(context, rect, ml.NoteIndicatorSize);
+                }
 
                 DrawBadges(context, ml);
             }
         }
 
-        void DrawBadges(DrawingContext context, MapLocation ml)
+        void DrawBadges(DrawingContext context, MapLocationCopy ml)
         {
             double badgeSize = ml.BadgeSize;
             if (badgeSize <= 0) return;
@@ -294,9 +319,9 @@ namespace EmoTracker.UI
             if (badges == null) return;
 
             var bm = ml.BadgeMargin;
-            foreach (BadgeEntry be in badges)
+            foreach (BadgeSnapshot be in badges)
             {
-                if (be?.Image?.ResolvedImage is IImage img)
+                if (be.Image?.ResolvedImage is IImage img)
                 {
                     var brect = new Rect(
                         ml.X + bm.Left + be.OffsetX,
@@ -414,7 +439,7 @@ namespace EmoTracker.UI
             if (sNoteGlyphCache.TryGetValue(key, out FormattedText cached))
                 return cached;
             var ft = new FormattedText(
-                "", CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                "", CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
                 sNoteTypeface, size, foreground);
             if (sNoteGlyphCache.Count < 64)
                 sNoteGlyphCache[key] = ft;
@@ -442,7 +467,7 @@ namespace EmoTracker.UI
             catch { return Brushes.White; }
         }
 
-        MapLocation HitLocation(Point p)
+        MapLocationCopy HitLocation(Point p)
         {
             for (int i = mHitRects.Count - 1; i >= 0; i--)
                 if (mHitRects[i].Rect.Contains(p)) return mHitRects[i].Loc;
@@ -454,9 +479,9 @@ namespace EmoTracker.UI
             base.OnPointerMoved(e);
             LocationMapControl owner = Owner;
             if (owner == null) return;
-            MapLocation hit = HitLocation(e.GetPosition(this));
+            MapLocationCopy hit = HitLocation(e.GetPosition(this));
             if (hit != null)
-                owner.ShowBadgesFor(hit, this, PinRectFor(hit));
+                owner.ShowBadgesFor(hit.Model, this, PinRectFor(hit));
             else
                 owner.HideBadges();
             e.Handled = true;
@@ -468,17 +493,17 @@ namespace EmoTracker.UI
             LocationMapControl owner = Owner;
             if (owner == null) return;
             var props = e.GetCurrentPoint(this).Properties;
-            MapLocation hit = HitLocation(e.GetPosition(this));
+            MapLocationCopy hit = HitLocation(e.GetPosition(this));
             if (hit == null) return;
 
             if (props.IsLeftButtonPressed)
             {
-                owner.OpenDetailsFor(hit, this, PinRectFor(hit));
+                owner.OpenDetailsFor(hit.Model, this, PinRectFor(hit));
                 e.Handled = true;
             }
             else if (props.IsRightButtonPressed)
             {
-                owner.ClearLocationRequested(hit);
+                owner.ClearLocationRequested(hit.Model);
                 e.Handled = true;
             }
         }
@@ -487,15 +512,15 @@ namespace EmoTracker.UI
         {
             LocationMapControl owner = Owner;
             if (owner == null) return;
-            MapLocation hit = HitLocation(e.GetPosition(this));
+            MapLocationCopy hit = HitLocation(e.GetPosition(this));
             if (hit != null)
             {
-                owner.PinLocationRequested(hit);
+                owner.PinLocationRequested(hit.Model);
                 e.Handled = true;
             }
         }
 
-        Rect PinRectFor(MapLocation ml)
+        Rect PinRectFor(MapLocationCopy ml)
         {
             double size = ml.Size;
             return new Rect(ml.X - size / 2.0, ml.Y - size / 2.0, size, size);
