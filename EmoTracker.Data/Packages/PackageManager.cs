@@ -405,8 +405,7 @@ namespace EmoTracker.Data.Packages
 
         private void DownloadRepositoryList()
         {
-            if (mRepositoryListWebClient != null && mRepositoryListWebClient.IsBusy)
-                return;
+            if (mRepositoryListWebClient != null && mRepositoryListWebClient.IsBusy) { return; }
 
             try
             {

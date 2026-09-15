@@ -1,31 +1,17 @@
-#nullable enable
-using System.Collections.Generic;
-using System.Linq;
+﻿#nullable enable
 using EmoTracker.Data.Items;
 using EmoTracker.Data.Locations;
 using EmoTracker.Data.Notes;
 using EmoTracker.Data.Scripting;
 using EmoTracker.Data.Sessions;
+using System.Collections.Generic;
+using System.Linq;
 using Xunit;
 
 namespace EmoTracker.Data.Tests.Sessions;
 
-public class ChangeFeedTests
+public sealed class ChangeFeedTests
 {
-    static TrackerState PublishedState()
-    {
-        var state = new TrackerState("test");
-        PackageInstance.Adopt(state, null, null);
-        return state;
-    }
-
-    static List<ChangeBatch> Listen(TrackerState state)
-    {
-        var batches = new List<ChangeBatch>();
-        state.Changed += batches.Add;
-        return batches;
-    }
-
     [Fact]
     public void Item_changes_on_a_published_state_reach_listeners_with_current_values()
     {
@@ -82,5 +68,19 @@ public class ChangeFeedTests
 
         Assert.Empty(batches);
         Assert.Equal("Sword", Assert.Single(state.SnapshotAll().Items).Name);
+    }
+
+    static TrackerState PublishedState()
+    {
+        var state = new TrackerState("test");
+        PackageInstance.Adopt(state, null, null);
+        return state;
+    }
+
+    static List<ChangeBatch> Listen(TrackerState state)
+    {
+        List<ChangeBatch> batches = [];
+        state.Changed += batches.Add;
+        return batches;
     }
 }

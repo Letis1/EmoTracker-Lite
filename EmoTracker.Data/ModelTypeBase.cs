@@ -15,7 +15,7 @@ namespace EmoTracker.Data
 
         protected override void NotifyPropertyChanged([CallerMemberName] string propertyName = null)
         {
-            var state = OwnerState;
+            Sessions.TrackerState state = OwnerState;
             if (state != null)
             {
                 state.VerifyAccess();
@@ -27,9 +27,7 @@ namespace EmoTracker.Data
         [Conditional("DEBUG")]
         internal void VerifyTrackerAccess()
         {
-            var state = OwnerState;
-            if (state != null)
-                state.VerifyAccess();
+            OwnerState?.VerifyAccess();
         }
     }
 }

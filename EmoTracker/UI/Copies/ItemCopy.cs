@@ -1,44 +1,45 @@
+﻿#nullable enable
 using EmoTracker.Data.Items;
 using EmoTracker.Data.Media;
 
-namespace EmoTracker.UI
+namespace EmoTracker.UI;
+
+public sealed class ItemCopy : CopyBase
 {
-    public sealed class ItemCopy : CopyBase
+    string? _badgeText;
+    string? _badgeTextColor;
+    bool _capturable;
+    ImageReference? _icon;
+    bool _ignoreUserInput;
+    bool _maskInput;
+    string? _name;
+    ImageReference? _potentialIcon;
+
+    public string? Name => _name;
+
+    public ImageReference? Icon => _icon;
+
+    public ImageReference? PotentialIcon => _potentialIcon;
+
+    public string? BadgeText => _badgeText;
+
+    public string? BadgeTextColor => _badgeTextColor;
+
+    public bool MaskInput => _maskInput;
+
+    public bool IgnoreUserInput => _ignoreUserInput;
+
+    public bool Capturable => _capturable;
+
+    internal void Apply(ItemSnapshot snapshot)
     {
-        string mName;
-        public string Name => mName;
-
-        ImageReference mIcon;
-        public ImageReference Icon => mIcon;
-
-        ImageReference mPotentialIcon;
-        public ImageReference PotentialIcon => mPotentialIcon;
-
-        string mBadgeText;
-        public string BadgeText => mBadgeText;
-
-        string mBadgeTextColor;
-        public string BadgeTextColor => mBadgeTextColor;
-
-        bool mMaskInput;
-        public bool MaskInput => mMaskInput;
-
-        bool mIgnoreUserInput;
-        public bool IgnoreUserInput => mIgnoreUserInput;
-
-        bool mCapturable;
-        public bool Capturable => mCapturable;
-
-        internal void Apply(ItemSnapshot snapshot)
-        {
-            Set(ref mName, snapshot.Name, nameof(Name));
-            Set(ref mIcon, snapshot.Icon, nameof(Icon));
-            Set(ref mPotentialIcon, snapshot.PotentialIcon, nameof(PotentialIcon));
-            Set(ref mBadgeText, snapshot.BadgeText, nameof(BadgeText));
-            Set(ref mBadgeTextColor, snapshot.BadgeTextColor, nameof(BadgeTextColor));
-            Set(ref mMaskInput, snapshot.MaskInput, nameof(MaskInput));
-            Set(ref mIgnoreUserInput, snapshot.IgnoreUserInput, nameof(IgnoreUserInput));
-            Set(ref mCapturable, snapshot.Capturable, nameof(Capturable));
-        }
+        Set(ref _name, snapshot.Name, nameof(Name));
+        Set(ref _icon, snapshot.Icon, nameof(Icon));
+        Set(ref _potentialIcon, snapshot.PotentialIcon, nameof(PotentialIcon));
+        Set(ref _badgeText, snapshot.BadgeText, nameof(BadgeText));
+        Set(ref _badgeTextColor, snapshot.BadgeTextColor, nameof(BadgeTextColor));
+        Set(ref _maskInput, snapshot.MaskInput, nameof(MaskInput));
+        Set(ref _ignoreUserInput, snapshot.IgnoreUserInput, nameof(IgnoreUserInput));
+        Set(ref _capturable, snapshot.Capturable, nameof(Capturable));
     }
 }

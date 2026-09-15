@@ -1,53 +1,29 @@
+﻿#nullable enable
+using EmoTracker.Core.Services.Backends;
 using System;
-using System.Threading;
 
-namespace EmoTracker.Core.Services
+namespace EmoTracker.Core.Services;
+
+// Runs work on the thread that owns Lua and the tracker model.
+public static class TrackerDispatch
 {
-    #region -- Backend --
-    namespace Backends
+    // Without a backend, as in tests, every thread counts as the tracker thread.
+    public static bool CheckAccess()
     {
-        public interface ITrackerDispatchBackend
-        {
-            bool CheckAccess();
-
-            void Post(Action action);
-        }
-
-        public static class TrackerDispatchService
-        {
-            static ITrackerDispatchBackend mActiveBackend;
-
-            public static void SetServiceBackend(ITrackerDispatchBackend backend)
-            {
-                Interlocked.Exchange(ref mActiveBackend, backend);
-            }
-
-            public static ITrackerDispatchBackend Backend
-            {
-                get { return mActiveBackend; }
-            }
-        }
+        ITrackerDispatchBackend? backend = TrackerDispatchService.Backend;
+        return backend == null || backend.CheckAccess();
     }
 
-    #endregion
-
-    // Runs work on the thread that owns Lua and the tracker model.
-    public static class TrackerDispatch
+    public static void Post(Action action)
     {
-        // Without a backend, as in tests, every thread counts as the tracker thread.
-        public static bool CheckAccess()
+        ITrackerDispatchBackend? backend = TrackerDispatchService.Backend;
+        if (backend == null)
         {
-            var backend = Backends.TrackerDispatchService.Backend;
-            return backend == null || backend.CheckAccess();
+            action();
         }
-
-        public static void Post(Action action)
+        else
         {
-            var backend = Backends.TrackerDispatchService.Backend;
-            if (backend != null)
-                backend.Post(action);
-            else
-                action();
+            backend.Post(action);
         }
     }
 }

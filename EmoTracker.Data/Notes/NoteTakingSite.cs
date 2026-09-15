@@ -169,8 +169,7 @@ namespace EmoTracker.Data.Notes
         protected override void NotifyPropertyChanged([CallerMemberName] string propertyName = null)
         {
             // A location's copy shows whether it has notes.
-            if (Owner != null)
-                Owner.OwnerState?.RecordChange(Owner);
+            Owner?.OwnerState?.RecordChange(Owner);
             base.NotifyPropertyChanged(propertyName);
         }
 
