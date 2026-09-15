@@ -224,11 +224,11 @@ namespace EmoTracker.UI
                         items.Add(s.CapturedItem);
                 }
 
-                foreach (Data.Notes.Note note in copy.NoteTakingSite.Notes)
+                foreach (NoteCopy note in copy.NoteTakingSite?.Notes ?? Array.Empty<NoteCopy>())
                 {
-                    if (note is IItemCollection itemsContainer)
+                    if (note.Items != null)
                     {
-                        foreach (ITrackableItem item in itemsContainer.Items)
+                        foreach (ITrackableItem item in note.Items)
                         {
                             ItemCopy? itemCopy = TrackerCopies.ItemFor(item);
                             if (itemCopy != null)

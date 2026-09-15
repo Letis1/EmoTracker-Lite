@@ -216,7 +216,7 @@
                 </Button>
                 <ui:NoteTakingIconPopup EmptyForeground="#717171"
                         VerticalAlignment="Center" Margin="3,2" MaxHeight="18"
-                        DataContext="{Binding PrimaryState.NoteTakingSite, Source={x:Static local:ApplicationModel.Instance}}"
+                        DataContext="{Binding PrimaryNoteTakingSite, Source={x:Static local:ApplicationModel.Instance}}"
                         IsVisible="{Binding HasActiveState, Source={x:Static local:ApplicationModel.Instance}, FallbackValue=False}"/>
                 <ui:AutoTrackerStatusView
                         VerticalAlignment="Center" Margin="3,2" MaxHeight="18"

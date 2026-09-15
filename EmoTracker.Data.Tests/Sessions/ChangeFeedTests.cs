@@ -61,6 +61,24 @@ public sealed class ChangeFeedTests
     }
 
     [Fact]
+    public void Editing_a_note_on_a_published_state_reaches_listeners()
+    {
+        TrackerState state = PublishedState();
+        var location = new Location(state) { Name = "Cave" };
+        var note = new MarkdownTextWithItemsNote();
+        location.NoteTakingSite.AddNote(note);
+        LuaItem item = state.Scripts.CreateLuaItem();
+        List<ChangeBatch> batches = Listen(state);
+
+        note.MarkdownSource = "Needs bombs";
+        note.AddItem(item);
+
+        NoteSnapshot latest = batches.SelectMany(b => b.Notes).Last(s => ReferenceEquals(s.Model, note));
+        Assert.Equal("Needs bombs", latest.MarkdownSource);
+        Assert.Equal([item], latest.Items!);
+    }
+
+    [Fact]
     public void Selecting_a_tab_on_a_published_state_reaches_listeners()
     {
         TrackerState state = PublishedState();

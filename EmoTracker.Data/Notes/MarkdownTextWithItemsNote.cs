@@ -22,6 +22,7 @@ namespace EmoTracker.Data.Notes
             if (!mItems.Contains(item))
             {
                 mItems.Add(item);
+                NotifyPropertyChanged(nameof(Items));
                 return true;
             }
 
@@ -33,6 +34,7 @@ namespace EmoTracker.Data.Notes
             if (mItems.Contains(item))
             {
                 mItems.Remove(item);
+                NotifyPropertyChanged(nameof(Items));
                 return true;
             }
 

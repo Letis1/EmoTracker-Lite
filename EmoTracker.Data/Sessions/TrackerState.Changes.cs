@@ -2,6 +2,7 @@
 using EmoTracker.Core.Services;
 using EmoTracker.Data.Layout;
 using EmoTracker.Data.Locations;
+using EmoTracker.Data.Notes;
 using System;
 using System.Collections.Generic;
 using LayoutModel = EmoTracker.Data.Layout.Layout;
@@ -21,6 +22,7 @@ public sealed partial class TrackerState
         VerifyAccess();
 
         List<object> models = [Settings];
+        AddNotes(models, NoteTakingSite);
         foreach (ITrackableItem item in Items.Items)
         {
             if (item == null) { continue; }
@@ -31,6 +33,7 @@ public sealed partial class TrackerState
         {
             models.Add(location);
             models.AddRange(location.Sections);
+            AddNotes(models, location.NoteTakingSite);
         }
         foreach (Map map in Maps.Maps)
         {
@@ -65,6 +68,12 @@ public sealed partial class TrackerState
         {
             RecordChange(model);
         }
+    }
+
+    static void AddNotes(List<object> models, NoteTakingSite site)
+    {
+        models.Add(site);
+        models.AddRange(site.Notes);
     }
 
     static void AddLayout(List<object> models, LayoutModel layout)

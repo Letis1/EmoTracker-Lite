@@ -5,6 +5,7 @@ using EmoTracker.Data;
 using EmoTracker.Data.Items;
 using EmoTracker.Data.Layout;
 using EmoTracker.Data.Locations;
+using EmoTracker.Data.Notes;
 using EmoTracker.Data.Sessions;
 using System;
 using System.Collections.Generic;
@@ -30,6 +31,10 @@ public sealed class TrackerCopies
         new ConditionalWeakTable<LayoutModel, LayoutCopy>();
     readonly ConditionalWeakTable<Location, LocationCopy> _locations =
         new ConditionalWeakTable<Location, LocationCopy>();
+    readonly ConditionalWeakTable<Note, NoteCopy> _notes =
+        new ConditionalWeakTable<Note, NoteCopy>();
+    readonly ConditionalWeakTable<NoteTakingSite, NoteTakingSiteCopy> _noteSites =
+        new ConditionalWeakTable<NoteTakingSite, NoteTakingSiteCopy>();
     readonly ConditionalWeakTable<MapLocation, MapLocationCopy> _mapLocations =
         new ConditionalWeakTable<MapLocation, MapLocationCopy>();
     readonly ConditionalWeakTable<Map, MapCopy> _maps =
@@ -91,9 +96,23 @@ public sealed class TrackerCopies
         return copies.Settings(state.Settings);
     }
 
+    public static NoteTakingSiteCopy? NoteSiteFor(TrackerState? state)
+    {
+        if (state == null || !_copies.TryGetValue(state, out TrackerCopies? copies)) { return null; }
+
+        return copies.NoteSite(state.NoteTakingSite);
+    }
+
     internal ItemCopy Item(ITrackableItem item) => _items.GetValue(item, _ => new ItemCopy());
 
     internal SettingsCopy Settings(SessionSettings settings) => _settings.GetValue(settings, m => new SettingsCopy(m));
+
+    internal NoteCopy Note(Note note) => _notes.GetValue(note, m => new NoteCopy(m));
+
+    internal NoteTakingSiteCopy NoteSite(NoteTakingSite site)
+    {
+        return _noteSites.GetValue(site, m => new NoteTakingSiteCopy(m));
+    }
 
     internal LocationCopy Location(Location location) => _locations.GetValue(location, m => new LocationCopy(m));
 
@@ -171,6 +190,14 @@ public sealed class TrackerCopies
         foreach (ItemSnapshot snapshot in batch.Items)
         {
             Item(snapshot.Item).Apply(snapshot);
+        }
+        foreach (NoteSnapshot snapshot in batch.Notes)
+        {
+            Note(snapshot.Model).Apply(snapshot);
+        }
+        foreach (NoteTakingSiteSnapshot snapshot in batch.NoteSites)
+        {
+            NoteSite(snapshot.Model).Apply(snapshot, this);
         }
         foreach (SectionSnapshot snapshot in batch.Sections)
         {

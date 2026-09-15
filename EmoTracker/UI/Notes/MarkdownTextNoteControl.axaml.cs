@@ -109,7 +109,7 @@ namespace EmoTracker.UI.Notes
         private void SyncMarkdownSourceEmpty()
         {
             bool empty = true;
-            if (DataContext is Data.Notes.MarkdownTextNote note)
+            if (DataContext is NoteCopy note)
                 empty = note.MarkdownSourceEmpty;
             MarkdownSourceEmpty = empty;
         }

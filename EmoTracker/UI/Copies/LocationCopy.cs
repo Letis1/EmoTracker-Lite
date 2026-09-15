@@ -1,7 +1,6 @@
 ﻿#nullable enable
 using EmoTracker.Core.Services;
 using EmoTracker.Data.Locations;
-using EmoTracker.Data.Notes;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -16,13 +15,14 @@ public sealed class LocationCopy(Location model) : CopyBase
     bool _hasVisibleSections;
     string? _name;
     bool _notesEmpty = true;
+    NoteTakingSiteCopy? _noteTakingSite;
     bool _pinned;
     IReadOnlyList<SectionCopy> _sections = [];
     string? _shortName;
 
     public Location Model { get; } = model;
 
-    public NoteTakingSite NoteTakingSite => Model.NoteTakingSite;
+    public NoteTakingSiteCopy? NoteTakingSite => _noteTakingSite;
 
     public string? Name => _name;
 
@@ -61,5 +61,6 @@ public sealed class LocationCopy(Location model) : CopyBase
         SetList(ref _sections, snapshot.Sections.Select(copies.Section).ToArray(), nameof(Sections));
         SetList(ref _badgeItems, snapshot.Badges, nameof(BadgeItems));
         Set(ref _notesEmpty, snapshot.NotesEmpty, nameof(NotesEmpty));
+        Set(ref _noteTakingSite, copies.NoteSite(snapshot.NoteTakingSite), nameof(NoteTakingSite));
     }
 }

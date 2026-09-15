@@ -62,7 +62,7 @@ namespace EmoTracker.UI
             public void Execute(object? parameter)
             {
                 Section? section = mHost.HostSection;
-                IItemCollection? itemCollection = mHost.DataContext as IItemCollection;
+                NoteCopy? note = mHost.DataContext as NoteCopy;
 
                 if (section != null)
                 {
@@ -74,12 +74,12 @@ namespace EmoTracker.UI
 
                     mHost.PopupInstance.IsOpen = false;
                 }
-                else if (itemCollection != null)
+                else if (note != null)
                 {
                     ITrackableItem? item = parameter as ITrackableItem;
                     if (item != null)
                     {
-                        itemCollection.AddItem(item);
+                        note.AddItem(item);
                         mHost.PopupInstance.IsOpen = false;
                     }
                 }

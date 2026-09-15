@@ -43,6 +43,7 @@ namespace EmoTracker.Data.Notes
             {
                 note.PropertyChanged += Note_PropertyChanged;
                 mNotes.Add(note);
+                OwnerState?.RecordChange(note);
                 return true;
             }
 
@@ -164,10 +165,12 @@ namespace EmoTracker.Data.Notes
 
         private void Note_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
+            OwnerState?.RecordChange(sender);
         }
 
         protected override void NotifyPropertyChanged([CallerMemberName] string propertyName = null)
         {
+            OwnerState?.RecordChange(this);
             // A location's copy shows whether it has notes.
             Owner?.OwnerState?.RecordChange(Owner);
             base.NotifyPropertyChanged(propertyName);

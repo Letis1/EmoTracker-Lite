@@ -2,6 +2,7 @@
 using EmoTracker.Data.Items;
 using EmoTracker.Data.Layout;
 using EmoTracker.Data.Locations;
+using EmoTracker.Data.Notes;
 using System.Collections.Generic;
 using LayoutModel = EmoTracker.Data.Layout.Layout;
 
@@ -19,7 +20,9 @@ public sealed class ChangeBatch
         IReadOnlyList<LayoutSnapshot> layouts,
         IReadOnlyList<LayoutItemSnapshot> layoutItems,
         IReadOnlyList<TabSnapshot> tabs,
-        IReadOnlyList<SessionSettingsSnapshot> settings)
+        IReadOnlyList<SessionSettingsSnapshot> settings,
+        IReadOnlyList<NoteTakingSiteSnapshot> noteSites,
+        IReadOnlyList<NoteSnapshot> notes)
     {
         Items = items;
         Locations = locations;
@@ -30,6 +33,8 @@ public sealed class ChangeBatch
         LayoutItems = layoutItems;
         Tabs = tabs;
         Settings = settings;
+        NoteSites = noteSites;
+        Notes = notes;
     }
 
     public IReadOnlyList<ItemSnapshot> Items { get; }
@@ -50,10 +55,14 @@ public sealed class ChangeBatch
 
     public IReadOnlyList<SessionSettingsSnapshot> Settings { get; }
 
+    public IReadOnlyList<NoteTakingSiteSnapshot> NoteSites { get; }
+
+    public IReadOnlyList<NoteSnapshot> Notes { get; }
+
     internal static bool IsCopied(object model)
     {
         return model is ITrackableItem or Location or Section or MapLocation or Map
-            or LayoutModel or LayoutItem or TabPanel.Tab or SessionSettings;
+            or LayoutModel or LayoutItem or TabPanel.Tab or SessionSettings or NoteTakingSite or Note;
     }
 
     internal static ChangeBatch Of(IEnumerable<object> models)
@@ -67,6 +76,8 @@ public sealed class ChangeBatch
         List<LayoutItemSnapshot> layoutItems = [];
         List<TabSnapshot> tabs = [];
         List<SessionSettingsSnapshot> settings = [];
+        List<NoteTakingSiteSnapshot> noteSites = [];
+        List<NoteSnapshot> notes = [];
 
         foreach (object model in models)
         {
@@ -99,9 +110,27 @@ public sealed class ChangeBatch
                 case SessionSettings sessionSettings:
                     settings.Add(SessionSettingsSnapshot.Of(sessionSettings));
                     break;
+                case NoteTakingSite noteSite:
+                    noteSites.Add(NoteTakingSiteSnapshot.Of(noteSite));
+                    break;
+                case Note note:
+                    notes.Add(NoteSnapshot.Of(note));
+                    break;
             }
         }
 
-        return new ChangeBatch(items, locations, sections, mapLocations, maps, layouts, layoutItems, tabs, settings);
+        return new ChangeBatch(
+            items,
+            locations,
+            sections,
+            mapLocations,
+            maps,
+            layouts,
+            layoutItems,
+            tabs,
+            settings,
+            noteSites,
+            notes
+        );
     }
 }

@@ -4,9 +4,8 @@ using Avalonia.Controls;
 using Avalonia.Data.Converters;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using Avalonia.Threading;
 using EmoTracker.Data;
-using System;
-using System.Globalization;
 
 namespace EmoTracker.UI
 {
@@ -15,45 +14,38 @@ namespace EmoTracker.UI
         public static readonly IValueConverter NullToFalseConverter =
             new FuncValueConverter<object?, bool>(v => v != null);
 
+        bool _bringNewNoteIntoView;
+
         public NoteTakingSiteView()
         {
             InitializeComponent();
+            NotesItemsControl.ContainerPrepared += NotesItemsControl_ContainerPrepared;
         }
 
         private void DeleteNoteButton_Click(object? sender, RoutedEventArgs e)
         {
-            if (sender is Control elem)
+            if (sender is Control { DataContext: NoteCopy note } && DataContext is NoteTakingSiteCopy site)
             {
-                Data.Notes.Note? note = elem.DataContext as Data.Notes.Note;
-                if (note != null)
-                {
-                    INoteTaking? noteContainer = DataContext as INoteTaking;
-                    noteContainer?.RemoveNote(note);
-                }
+                site.RemoveNote(note);
             }
         }
 
         private void AddNoteButton_Click(object? sender, RoutedEventArgs e)
         {
-            INoteTaking? noteContainer = DataContext as INoteTaking;
-            if (noteContainer != null)
-            {
-                var note = new Data.Notes.MarkdownTextWithItemsNote();
-                noteContainer.AddNote(note);
+            if (DataContext is not NoteTakingSiteCopy site) { return; }
 
-                if (NotesItemsControl.ItemCount > 0)
-                {
-                    Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-                    {
-                        var panel = NotesItemsControl.ItemsPanelRoot;
-                        if (panel != null && panel.Children.Count > 0)
-                        {
-                            var last = panel.Children[panel.Children.Count - 1];
-                            last.BringIntoView();
-                        }
-                    }, Avalonia.Threading.DispatcherPriority.Loaded);
-                }
-            }
+            _bringNewNoteIntoView = true;
+            site.AddNote();
+        }
+
+        // The added note arrives with a later batch.
+        void NotesItemsControl_ContainerPrepared(object? sender, ContainerPreparedEventArgs e)
+        {
+            if (!_bringNewNoteIntoView || e.Index != NotesItemsControl.ItemCount - 1) { return; }
+
+            _bringNewNoteIntoView = false;
+            Control container = e.Container;
+            Dispatcher.UIThread.Post(() => container.BringIntoView(), DispatcherPriority.Loaded);
         }
 
         private T? FindParentDataContextOfType<T>(Visual? child) where T : class
@@ -70,14 +62,9 @@ namespace EmoTracker.UI
 
         private void RemoveNoteItemButton_Click(object? sender, RoutedEventArgs e)
         {
-            if (sender is Control elem)
+            if (sender is Control { DataContext: ITrackableItem item } elem)
             {
-                ITrackableItem? item = elem.DataContext as ITrackableItem;
-                if (item != null)
-                {
-                    IItemCollection? items = FindParentDataContextOfType<IItemCollection>(elem);
-                    items?.RemoveItem(item);
-                }
+                FindParentDataContextOfType<NoteCopy>(elem)?.RemoveItem(item);
             }
         }
     }

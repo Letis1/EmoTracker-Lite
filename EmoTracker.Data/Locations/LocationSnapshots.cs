@@ -1,5 +1,6 @@
 ﻿#nullable enable
 using EmoTracker.Data.Media;
+using EmoTracker.Data.Notes;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -18,6 +19,7 @@ public sealed record LocationSnapshot(
     bool HasAvailableItems,
     IReadOnlyList<Section> Sections,
     IReadOnlyList<BadgeSnapshot> Badges,
+    NoteTakingSite NoteTakingSite,
     bool NotesEmpty)
 {
     internal static LocationSnapshot Of(Location location)
@@ -33,6 +35,7 @@ public sealed record LocationSnapshot(
             location.HasAvailableItems,
             location.Sections.ToArray(),
             location.BadgeItems.Select(b => new BadgeSnapshot(b.Image, b.OffsetX, b.OffsetY)).ToArray(),
+            location.NoteTakingSite,
             location.NoteTakingSite.Empty
         );
     }
