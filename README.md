@@ -32,10 +32,12 @@ Changed:
 
 ## User Data
 
-Packs, saves, settings, and logs are stored in:
+Packs, saves, and settings are stored in:
 
 - Windows: `%APPDATA%\EmoTracker Lite`
 - macOS: `~/Library/Application Support/EmoTracker Lite`
 - Linux: `$XDG_DATA_HOME/emotracker-lite`, which defaults to `~/.local/share/emotracker-lite`
 
-Starting the app with `-dev` uses a `dev` folder inside it.
+Logs are in a `logs` folder inside it, except on Windows, where they are in `%LOCALAPPDATA%\EmoTracker Lite\logs`.
+
+Starting the app with `-dev` uses a `dev` folder inside each of these.
