@@ -1,29 +1,8 @@
 # EmoTracker Lite
 
-EmoTracker Lite is an item and location tracker for randomized games, based on EmoTracker. It uses EmoTracker game packs from the community pack repository.
+A stripped-down fork of [EmoTracker](https://github.com/EmoTracker-Community/EmoTracker) that I maintain for my own use. It runs the same game packs from the community pack repository, with fewer features, better performance and a number of bug fixes. It is published as is, in case it is useful to someone else.
 
-## Features
-
-### Item & Location Tracking
-Track items with toggle, progressive, and consumable states. Locations are organized into sections with item counts and logic-based accessibility rules that update in real time as your inventory changes.
-
-### Interactive Maps
-Visualize your progress on in-game maps with location highlighting and accessibility indicators.
-
-### Game Packs
-Install packs from the pack repository and switch between packs and variants at any time. Pack files can be overridden locally and the overrides exported.
-
-### Auto Tracking
-Connect to an emulator or console through SNI or NWA, and pack scripts update the tracker from game memory.
-
-### Broadcasting
-Show a separate broadcast view and send it over NDI.
-
-### Notes
-Keep Markdown notes next to your tracker. Notes are saved with your progress.
-
-### Developer Tools
-A Lua developer terminal and, in dev mode, a Lua debug server (DAP) help with writing packs.
+Builds are on the Releases page.
 
 ## Differences from EmoTracker
 
@@ -31,20 +10,25 @@ Removed:
 
 - Undo
 - Multiple trackers in tabs and windows, and the bundles that saved them together
-- Save All and workspace files. Existing workspace files still open like any save.
+- Save All and workspace files
 - Voice recognition
 - Twitch chat control
 - The MCP server
-- The built-in updater. New versions are downloaded manually.
+- The built-in updater
 - NDI output without an open broadcast view
-- Location groups, which packs could declare but which never had an effect
+- Location groups
+- The variant switcher in the status bar
+- The VS Code extension
 
 Changed:
-
-- Packs are installed as folders. Packs installed as `.zip` archives have to be downloaded again.
-- A pack cannot open files outside its own folder, and a pack whose UID is not a valid folder name does not load.
+- Added Button to switch orientation (F9)
+- Packs are installed as folders instead of `.zip` archives.
+- A pack cannot open files outside its own folder, and its UID has to be a valid folder name.
 - The `required_app_version` of packs is ignored.
-- User data lives in a new location and is not taken over from `Documents\EmoTracker`.
+- The status bar menus are reorganized.
+- Pack scripts see `_VERSION` as "Lua 5.3" by default. This can be turned off under Application.
+- `AutoTracker.SelectedConnectorType` is available to pack scripts. SNI reports it as "SD2SNES" in the FxPakPro address space, which can be turned off in the SNI provider options.
+- User data is stored separately from EmoTracker's.
 
 ## User Data
 
