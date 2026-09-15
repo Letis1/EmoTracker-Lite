@@ -98,6 +98,9 @@ namespace EmoTracker.Providers.SNI
 
         internal GrpcChannel Channel => mChannel;
 
+        // A call without a deadline never returns from an SNI server that stopped responding.
+        internal static Grpc.Core.CallOptions Deadline() => new Grpc.Core.CallOptions(deadline: DateTime.UtcNow.AddSeconds(2));
+
         static string GetUserAgent()
         {
             return $"EmoTrackerLite/{Core.ApplicationVersion.Current.ToString(1)}";
@@ -198,7 +201,7 @@ namespace EmoTracker.Providers.SNI
             {
                 var channel = EnsureChannel();
                 var devicesClient = new Devices.DevicesClient(channel);
-                var response = await devicesClient.ListDevicesAsync(new DevicesRequest()).ConfigureAwait(false);
+                var response = await devicesClient.ListDevicesAsync(new DevicesRequest(), Deadline()).ConfigureAwait(false);
 
                 Log.Debug("[SNI] Found {Count} device(s)", response.Devices.Count);
 

@@ -33,12 +33,12 @@ namespace EmoTracker.Providers.SNI
                 new SniProviderOperation("reset_system", "Reset System", () => mConnected, async () =>
                 {
                     if (mControlClient != null)
-                        await mControlClient.ResetSystemAsync(new ResetSystemRequest { Uri = mUri }).ConfigureAwait(false);
+                        await mControlClient.ResetSystemAsync(new ResetSystemRequest { Uri = mUri }, SniProvider.Deadline()).ConfigureAwait(false);
                 }),
                 new SniProviderOperation("reset_to_menu", "Reset to Menu", () => mConnected, async () =>
                 {
                     if (mControlClient != null)
-                        await mControlClient.ResetToMenuAsync(new ResetToMenuRequest { Uri = mUri }).ConfigureAwait(false);
+                        await mControlClient.ResetToMenuAsync(new ResetToMenuRequest { Uri = mUri }, SniProvider.Deadline()).ConfigureAwait(false);
                 })
             };
         }
@@ -76,7 +76,7 @@ namespace EmoTracker.Providers.SNI
                 {
                     Uri = mUri,
                     FallbackMemoryMapping = MemoryMapping.Unknown
-                }).ConfigureAwait(false);
+                }, SniProvider.Deadline()).ConfigureAwait(false);
 
                 mDetectedMapping = detectResponse.MemoryMapping;
                 Log.Debug("[SNI] Connected to {DisplayName}, detected mapping: {Mapping}", mDisplayName, mDetectedMapping);
@@ -140,7 +140,7 @@ namespace EmoTracker.Providers.SNI
                 {
                     Uri = mUri,
                     FallbackMemoryMapping = MemoryMapping.Unknown
-                }).ConfigureAwait(false);
+                }, SniProvider.Deadline()).ConfigureAwait(false);
 
                 mDetectedMapping = response.MemoryMapping;
                 Log.Debug("[SNI] Re-detected mapping: {Mapping}", mDetectedMapping);
@@ -173,7 +173,7 @@ namespace EmoTracker.Providers.SNI
                             RequestMemoryMapping = memoryMapping,
                             Size = (uint)length
                         }
-                    }).ConfigureAwait(false);
+                    }, SniProvider.Deadline()).ConfigureAwait(false);
 
                     byte[] data = response.Response.Data.ToByteArray();
                     Log.Debug("[SNI] Read {Length} bytes from 0x{Address:X6} (space={Space}, mapping={Mapping})", length, startAddress, addressSpace, memoryMapping);
@@ -195,7 +195,7 @@ namespace EmoTracker.Providers.SNI
                             RequestMemoryMapping = memoryMapping,
                             Size = (uint)length
                         }
-                    }).ConfigureAwait(false);
+                    }, SniProvider.Deadline()).ConfigureAwait(false);
 
                     byte[] data = response.Response.Data.ToByteArray();
                     Log.Debug("[SNI] Read {Length} bytes from 0x{Address:X6} after re-detect (mapping={Mapping})", length, startAddress, memoryMapping);
@@ -263,7 +263,7 @@ namespace EmoTracker.Providers.SNI
                             RequestMemoryMapping = memoryMapping,
                             Data = ByteString.CopyFrom(buffer)
                         }
-                    }).ConfigureAwait(false);
+                    }, SniProvider.Deadline()).ConfigureAwait(false);
                     Log.Debug("[SNI] Wrote {Length} bytes to 0x{Address:X6} (space={Space}, mapping={Mapping})", buffer.Length, startAddress, addressSpace, memoryMapping);
                     return true;
                 }
@@ -283,7 +283,7 @@ namespace EmoTracker.Providers.SNI
                             RequestMemoryMapping = memoryMapping,
                             Data = ByteString.CopyFrom(buffer)
                         }
-                    }).ConfigureAwait(false);
+                    }, SniProvider.Deadline()).ConfigureAwait(false);
                     Log.Debug("[SNI] Wrote {Length} bytes to 0x{Address:X6} after re-detect (mapping={Mapping})", buffer.Length, startAddress, memoryMapping);
                     return true;
                 }
