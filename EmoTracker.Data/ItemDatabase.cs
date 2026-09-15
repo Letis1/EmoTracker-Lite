@@ -165,6 +165,7 @@ namespace EmoTracker.Data
             {
                 mItemIndex[item] = mItems.Count;
                 mItems.Add(item);
+                State?.RecordChange(item);
                 mUnindexedItems.Add(item);
             }
         }
@@ -200,6 +201,7 @@ namespace EmoTracker.Data
                                 ITrackableItem instance = ItemMaterializer.Materialize(definition, state);
                                 mItemIndex[instance] = mItems.Count;
                                 mItems.Add(instance);
+                                State?.RecordChange(instance);
                                 mUnindexedItems.Add(instance);
                             }
                         }

@@ -38,6 +38,13 @@ namespace EmoTracker.UI
                 Avalonia.Interactivity.RoutingStrategies.Tunnel);
         }
 
+        protected override void OnDataContextChanged(EventArgs e)
+        {
+            base.OnDataContextChanged(e);
+            // The template shows the UI copy. Clicks still go to the model item.
+            Root.DataContext = TrackerView.ItemFor(DataContext as ITrackableItem);
+        }
+
         private void OnPreviewPointerPressed(object? sender, Avalonia.Input.PointerPressedEventArgs e)
         {
             if (e.GetCurrentPoint(this).Properties.IsRightButtonPressed)
@@ -124,7 +131,7 @@ namespace EmoTracker.UI
 
             public void Execute(object? parameter)
             {
-                ITrackableItem? item = parameter as ITrackableItem;
+                ITrackableItem? item = (mOwner as StyledElement)?.DataContext as ITrackableItem;
                 var ownerState = (item as EmoTracker.Data.ModelTypeBase)?.OwnerState;
                 using (new LocationDatabase.SuspendRefreshScope(ownerState?.Locations))
                 {
@@ -163,7 +170,7 @@ namespace EmoTracker.UI
 
             public void Execute(object? parameter)
             {
-                ITrackableItem? item = parameter as ITrackableItem;
+                ITrackableItem? item = (mOwner as StyledElement)?.DataContext as ITrackableItem;
                 var ownerState = (item as EmoTracker.Data.ModelTypeBase)?.OwnerState;
                 using (new LocationDatabase.SuspendRefreshScope(ownerState?.Locations))
                 {

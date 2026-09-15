@@ -9,6 +9,7 @@ namespace EmoTracker.Data.Sessions
         const int kMaxReportedViolations = 50;
         static readonly HashSet<string> sReportedViolations = new HashSet<string>();
 
+        [Conditional("DEBUG")]
         internal void VerifyAccess()
         {
             // A state that is still loading belongs to the thread building it.

@@ -15,14 +15,21 @@ namespace EmoTracker.Data
 
         protected override void NotifyPropertyChanged([CallerMemberName] string propertyName = null)
         {
-            VerifyTrackerAccess();
+            var state = OwnerState;
+            if (state != null)
+            {
+                state.VerifyAccess();
+                state.RecordChange(this);
+            }
             base.NotifyPropertyChanged(propertyName);
         }
 
         [Conditional("DEBUG")]
         internal void VerifyTrackerAccess()
         {
-            OwnerState?.VerifyAccess();
+            var state = OwnerState;
+            if (state != null)
+                state.VerifyAccess();
         }
     }
 }
