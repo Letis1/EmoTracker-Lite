@@ -482,48 +482,52 @@ namespace EmoTracker.UI
 
         void SubmitInput(TextBox input)
         {
-            var text = input.Text ?? "";
+            string text = input.Text ?? "";
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                if (sInputHistory.Count == 0 ||
+                    !string.Equals(sInputHistory[^1], text, StringComparison.Ordinal))
+                {
+                    sInputHistory.Add(text);
+                }
+                mHistoryIndex = -1;
+                sDraft = "";
+                input.Text = "";
+            }
+
+            TrackerState state = mBoundState;
+            if (state == null) { return; }
+
+            string description = text.StartsWith("/") ? $"Running {text.Split(' ')[0]}" : "Running Lua";
+            TrackerRequests.Submit(description, state, () => RunInput(state, text));
+        }
+
+        static void RunInput(TrackerState state, string text)
+        {
             if (string.IsNullOrWhiteSpace(text))
             {
-                mBoundState?.Scripts?.OutputRaw("");
+                state.Scripts.OutputRaw("");
                 return;
             }
 
-            if (sInputHistory.Count == 0 ||
-                !string.Equals(sInputHistory[^1], text, StringComparison.Ordinal))
-            {
-                sInputHistory.Add(text);
-            }
-            mHistoryIndex = -1;
-            sDraft = "";
-
-            mBoundState?.Scripts?.OutputRaw("❯ " + text, "DeepSkyBlue");
-
-            input.Text = "";
-
+            state.Scripts.OutputRaw("❯ " + text, "DeepSkyBlue");
             if (text.StartsWith("/"))
             {
-                ExecuteSlashCommand(text.Substring(1));
+                ExecuteSlashCommand(state, text.Substring(1));
             }
             else
             {
-                ExecuteLuaStatement(text);
+                ExecuteLuaStatement(state, text);
             }
         }
 
-        void ExecuteSlashCommand(string commandLine)
+        static void ExecuteSlashCommand(TrackerState state, string commandLine)
         {
             string name;
             string args;
             int sp = commandLine.IndexOfAny(new[] { ' ', '\t' });
             if (sp < 0) { name = commandLine; args = ""; }
             else { name = commandLine.Substring(0, sp); args = commandLine.Substring(sp + 1); }
-
-            if (mBoundState == null)
-            {
-                mBoundState?.Scripts?.OutputError("No state bound; cannot dispatch slash command.");
-                return;
-            }
 
             {
                 var cmds = sCommands;
@@ -533,11 +537,11 @@ namespace EmoTracker.UI
                     {
                         try
                         {
-                            cmd.Execute?.Invoke(mBoundState, args);
+                            cmd.Execute?.Invoke(state, args);
                         }
                         catch (Exception ex)
                         {
-                            mBoundState.Scripts?.OutputError(
+                            state.Scripts.OutputError(
                                 $"Slash command /{name} threw: {ex.Message}");
                         }
                         return;
@@ -545,25 +549,19 @@ namespace EmoTracker.UI
                 }
             }
 
-            mBoundState.Scripts?.OutputError(
+            state.Scripts.OutputError(
                 $"Unknown slash command: /{name}. Type /help for a list.");
         }
 
-        void ExecuteLuaStatement(string text)
+        static void ExecuteLuaStatement(TrackerState state, string text)
         {
-            if (mBoundState?.Scripts == null)
-            {
-                mBoundState?.Scripts?.OutputError("No state bound; cannot execute Lua.");
-                return;
-            }
-
             try
             {
                 object[] result = null;
                 bool ranAsExpression = false;
                 try
                 {
-                    result = mBoundState.Scripts.ExecuteLuaString("return " + text);
+                    result = state.Scripts.ExecuteLuaString("return " + text);
                     ranAsExpression = true;
                 }
                 catch
@@ -572,18 +570,18 @@ namespace EmoTracker.UI
 
                 if (!ranAsExpression)
                 {
-                    result = mBoundState.Scripts.ExecuteLuaString(text);
+                    result = state.Scripts.ExecuteLuaString(text);
                 }
 
                 if (result != null && result.Length > 0)
                 {
                     foreach (var r in result)
-                        mBoundState.Scripts.Output(FormatLuaValue(r));
+                        state.Scripts.Output(FormatLuaValue(r));
                 }
             }
             catch (Exception ex)
             {
-                mBoundState.Scripts.OutputError(ex.Message);
+                state.Scripts.OutputError(ex.Message);
             }
         }
 

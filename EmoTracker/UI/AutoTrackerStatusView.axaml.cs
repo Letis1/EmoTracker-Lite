@@ -6,6 +6,7 @@ using EmoTracker.Data.Settings;
 using Serilog;
 using System;
 using System.ComponentModel;
+using System.Windows.Input;
 
 namespace EmoTracker.UI
 {
@@ -202,8 +203,18 @@ namespace EmoTracker.UI
                 return;
 
             menu.Items.Add(Heading("Connection"));
-            menu.Items.Add(new MenuItem { Header = "Start", Command = _autoTracker.Model.StartCommand });
-            menu.Items.Add(new MenuItem { Header = "Stop", Command = _autoTracker.Model.StopCommand });
+            menu.Items.Add(RequestItem(
+                header: "Start",
+                enabled: CanStartAutoTracking,
+                description: "Starting auto tracking",
+                work: model => Run(model.StartCommand, null)
+            ));
+            menu.Items.Add(RequestItem(
+                header: "Stop",
+                enabled: _autoTracker.ActiveProvider != null,
+                description: "Stopping auto tracking",
+                work: model => Run(model.StopCommand, null)
+            ));
 
             menu.Items.Add(new Separator());
             menu.Items.Add(Heading("Provider"));
@@ -217,8 +228,10 @@ namespace EmoTracker.UI
                 var capturedProvider = provider;
                 providerItem.Click += (s, e) =>
                 {
-                    if (_autoTracker.Model.SetProviderCommand.CanExecute(capturedProvider))
-                        _autoTracker.Model.SetProviderCommand.Execute(capturedProvider);
+                    Submit(
+                        $"Selecting {capturedProvider.DisplayName}",
+                        model => Run(model.SetProviderCommand, capturedProvider)
+                    );
                 };
                 menu.Items.Add(providerItem);
             }
@@ -242,8 +255,7 @@ namespace EmoTracker.UI
                     var capturedDevice = device;
                     deviceItem.Click += (s, e) =>
                     {
-                        if (_autoTracker.Model.SetDeviceCommand.CanExecute(capturedDevice))
-                            _autoTracker.Model.SetDeviceCommand.Execute(capturedDevice);
+                        Submit($"Selecting {capturedDevice.DisplayName}", model => Run(model.SetDeviceCommand, capturedDevice));
                     };
                     menu.Items.Add(deviceItem);
                 }
@@ -297,6 +309,32 @@ namespace EmoTracker.UI
             }
         }
 
+        MenuItem RequestItem(
+            string header,
+            bool enabled,
+            string description,
+            Action<AutoTracker> work)
+        {
+            var item = new MenuItem { Header = header, IsEnabled = enabled };
+            item.Click += (_, _) => Submit(description, work);
+            return item;
+        }
+
+        void Submit(string description, Action<AutoTracker> work)
+        {
+            AutoTracker model = _autoTracker?.Model;
+            if (model == null) { return; }
+
+            TrackerRequests.Submit(description, model, () => work(model));
+        }
+
+        static void Run(ICommand command, object parameter)
+        {
+            if (!command.CanExecute(parameter)) { return; }
+
+            command.Execute(parameter);
+        }
+
         private void AddOptionMenuItem(ContextMenu menu, IProviderOption option)
         {
             if (option.Kind == ProviderOptionKind.Dropdown)
@@ -311,7 +349,10 @@ namespace EmoTracker.UI
                     };
                     var capturedVal = val;
                     var capturedOption = option;
-                    valItem.Click += (s, e) => { capturedOption.Value = capturedVal; };
+                    valItem.Click += (s, e) =>
+                    {
+                        Submit($"Changing {capturedOption.DisplayName}", _ => capturedOption.Value = capturedVal);
+                    };
                     optionMenu.Items.Add(valItem);
                 }
                 menu.Items.Add(optionMenu);
@@ -324,7 +365,13 @@ namespace EmoTracker.UI
                     Icon = CheckMark(Equals(option.Value, true)),
                 };
                 var capturedOption = option;
-                toggleItem.Click += (s, e) => { capturedOption.Value = !Equals(capturedOption.Value, true); };
+                toggleItem.Click += (s, e) =>
+                {
+                    Submit(
+                        $"Changing {capturedOption.DisplayName}",
+                        _ => capturedOption.Value = !Equals(capturedOption.Value, true)
+                    );
+                };
                 menu.Items.Add(toggleItem);
             }
         }
