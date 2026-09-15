@@ -650,50 +650,83 @@ Failed to create the default save directory at ```{0}```.",
         mLuaDebugServer = null;
     }
 
-    public bool SaveProgress(string path)
+    // Pack scripts run while saving, so the save happens on the tracker and reports back here.
+    public void SaveProgress(string path)
     {
-        if (!CanSave(null))
-            return false;
+        if (!CanSave(null)) { return; }
 
-        var target = PrimaryState;
-        if (target == null) return false;
+        TrackerState? target = PrimaryState;
+        if (target == null) { return; }
 
-        string error = null;
+        double width = WindowService.Instance.MainWindowWidth;
+        double height = WindowService.Instance.MainWindowHeight;
+        TrackerRequests.Submit("Saving progress", target, () =>
+        {
+            bool saved = SaveOnTracker(
+                target,
+                path,
+                width,
+                height,
+                out string? error
+            );
+            Dispatcher.UIThread.Post(() => ReportSave(path, saved, error));
+        });
+    }
+
+    static bool SaveOnTracker(
+        TrackerState target,
+        string path,
+        double width,
+        double height,
+        out string? error)
+    {
+        error = null;
         try
         {
-            bool bResult = target.SaveProgress(path, (JObject root) =>
+            using (target.Activity.Begin("Saving progress"))
             {
-                root["main_window_width"] = WindowService.Instance.MainWindowWidth;
-                root["main_window_height"] = WindowService.Instance.MainWindowHeight;
-            });
-
-            if (bResult)
-            {
-                mCurrentSavePath = path;
-                PrimaryState?.MarkClean();
-
-                PushMarkdownNotification(NotificationType.Message, string.Format(
-                    @"### Progress Saved
-Successfully saved progress to ```{0}```",
-                    path)
-                );
-
-                return true;
+                bool saved = target.SaveProgress(path, root =>
+                {
+                    root["main_window_width"] = width;
+                    root["main_window_height"] = height;
+                });
+                if (saved)
+                {
+                    target.MarkClean();
+                }
+                return saved;
             }
         }
         catch (Exception e)
         {
             error = e.Message;
+            return false;
         }
+    }
 
-        PushMarkdownNotification(NotificationType.Error, string.Format(
-            @"### Failed to Save Progress
+    void ReportSave(string path, bool saved, string? error)
+    {
+        if (!saved)
+        {
+            string failure = string.Format(
+                @"### Failed to Save Progress
 Failed to save progress to ```{0}```.
 
 {1}",
-            path, error));
+                path,
+                error
+            );
+            PushMarkdownNotification(NotificationType.Error, failure);
+            return;
+        }
 
-        return false;
+        mCurrentSavePath = path;
+        string success = string.Format(
+            @"### Progress Saved
+Successfully saved progress to ```{0}```",
+            path
+        );
+        PushMarkdownNotification(NotificationType.Message, success);
     }
 
     // Returns why the file could not be restored, or null once it has been.
@@ -771,7 +804,7 @@ Failed to save progress to ```{0}```.
             {
                 WindowService.Instance.MainWindowWidth = root.GetValue<double>("main_window_width", WindowService.Instance.MainWindowWidth);
                 WindowService.Instance.MainWindowHeight = root.GetValue<double>("main_window_height", WindowService.Instance.MainWindowHeight);
-                state.MarkClean();
+                TrackerDispatch.Post(state.MarkClean);
             });
 
         return loaded ? null : "The saved data does not match the contents of the installed pack.";
@@ -1140,7 +1173,10 @@ Failed to save progress to ```{0}```.
 
         OnActivePackageMetadataChanged();
 
-        loadedState?.MarkClean();
+        if (loadedState != null)
+        {
+            TrackerDispatch.Post(loadedState.MarkClean);
+        }
 
         OpenPackageDocumentationCommand.RaiseCanExecuteChanged();
 

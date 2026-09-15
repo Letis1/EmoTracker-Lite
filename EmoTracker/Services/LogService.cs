@@ -34,14 +34,14 @@ namespace EmoTracker.Services
             switch (logEvent.Level)
             {
                 case LogEventLevel.Information:
-                    Core.Services.Dispatch.BeginInvoke(() =>
+                    Core.Services.TrackerDispatch.Post(() =>
                     {
                         ApplicationModel.Instance?.PrimaryState?.Scripts.Output(message);
                     });
                     break;
 
                 case LogEventLevel.Warning:
-                    Core.Services.Dispatch.BeginInvoke(() =>
+                    Core.Services.TrackerDispatch.Post(() =>
                     {
                         ApplicationModel.Instance?.PrimaryState?.Scripts.OutputWarning(message);
                     });
@@ -49,7 +49,7 @@ namespace EmoTracker.Services
 
                 case LogEventLevel.Error:
                 case LogEventLevel.Fatal:
-                    Core.Services.Dispatch.BeginInvoke(() =>
+                    Core.Services.TrackerDispatch.Post(() =>
                     {
                         ApplicationModel.Instance?.PrimaryState?.Scripts.OutputError(message);
                     });
@@ -58,7 +58,7 @@ namespace EmoTracker.Services
 
             if (logEvent.Exception != null)
             {
-                Core.Services.Dispatch.BeginInvoke(() =>
+                Core.Services.TrackerDispatch.Post(() =>
                 {
                     ApplicationModel.Instance?.PrimaryState?.Scripts.OutputException(logEvent.Exception);
                 });

@@ -1,4 +1,6 @@
-﻿using EmoTracker.Data;
+﻿using Avalonia.Threading;
+using EmoTracker.Core.Services;
+using EmoTracker.Data;
 using EmoTracker.Data.Items;
 using EmoTracker.Data.Locations;
 using EmoTracker.Data.Sessions;
@@ -281,18 +283,11 @@ namespace EmoTracker.UI
                 state.Scripts.OutputError("Usage: /save <path>");
                 return;
             }
-            try
-            {
-                bool ok = ApplicationModel.Instance.SaveProgress(path);
-                state.Scripts.Output(ok ? $"Saved to {path}." : "Save returned false.");
-            }
-            catch (Exception ex)
-            {
-                state.Scripts.OutputError("Save failed: " + ex.Message);
-            }
+            Dispatcher.UIThread.Post(() => ApplicationModel.Instance.SaveProgress(path));
+            state.Scripts.Output($"Saving to {path}.");
         }
 
-        static async void CmdLoad(TrackerState state, string args)
+        static void CmdLoad(TrackerState state, string args)
         {
             if (state?.Scripts == null) return;
             var path = args?.Trim();
@@ -301,19 +296,36 @@ namespace EmoTracker.UI
                 state.Scripts.OutputError("Usage: /load <path>");
                 return;
             }
+            Dispatcher.UIThread.Post(() => LoadOnUi(path));
+        }
+
+        // Loading shows dialogs and replaces the active state, so it runs on the UI and reports to the new state.
+        static async void LoadOnUi(string path)
+        {
+            string failure;
             try
             {
-                string failure = await ApplicationModel.Instance.LoadSaveFileAsync(path);
-                var scripts = ApplicationModel.Instance.PrimaryState?.Scripts;
-                if (failure == null)
-                    scripts?.Output($"Loaded {path}.");
-                else
-                    scripts?.OutputError("Load failed: " + failure);
+                failure = await ApplicationModel.Instance.LoadSaveFileAsync(path);
             }
             catch (Exception ex)
             {
-                ApplicationModel.Instance.PrimaryState?.Scripts?.OutputError("Load failed: " + ex.Message);
+                failure = ex.Message;
             }
+
+            TrackerState loaded = ApplicationModel.Instance.PrimaryState;
+            if (loaded == null) { return; }
+
+            TrackerDispatch.Post(() =>
+            {
+                if (failure == null)
+                {
+                    loaded.Scripts?.Output($"Loaded {path}.");
+                }
+                else
+                {
+                    loaded.Scripts?.OutputError("Load failed: " + failure);
+                }
+            });
         }
 
         static readonly string[] SessionSettingsKeys =
