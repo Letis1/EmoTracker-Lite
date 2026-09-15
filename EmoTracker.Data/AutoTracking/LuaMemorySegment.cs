@@ -28,7 +28,7 @@ namespace EmoTracker.Data.AutoTracking
             if (scripts == null) return;
             if (mCallback == null) return;
 
-            Dispatch.BeginInvoke(() =>
+            TrackerDispatch.Post(() =>
             {
                 try
                 {

@@ -571,6 +571,7 @@ end
         [NLua.LuaHide]
         object[] LoadAndRunBuffer(byte[] buffer, string chunkName)
         {
+            VerifyTrackerAccess();
             var L = mLua.State;
             int topBefore = L.GetTop();
 
@@ -866,6 +867,7 @@ end
         [NLua.LuaHide]
         public void Reset()
         {
+            VerifyTrackerAccess();
             if (Debuggee != null)
             {
                 try { Debugging.LuaDebugServer.Instance?.UnregisterDebuggee(Debuggee); } catch { }
@@ -917,6 +919,7 @@ end
         [NLua.LuaHide]
         public object[] SafeCall(LuaFunction func, params object[] args)
         {
+            VerifyTrackerAccess();
             if (mLua == null)
                 throw new InvalidOperationException("No Lua environment is loaded");
 
@@ -967,6 +970,7 @@ end
         [NLua.LuaHide]
         public object[] ExecuteLuaString(string luaCode)
         {
+            VerifyTrackerAccess();
             if (mLua == null)
                 throw new InvalidOperationException("No Lua environment is loaded");
             return mLua.DoString(luaCode);
@@ -975,6 +979,7 @@ end
         [NLua.LuaHide]
         public object GetLuaGlobal(string name)
         {
+            VerifyTrackerAccess();
             if (mLua == null)
                 throw new InvalidOperationException("No Lua environment is loaded");
             return mLua[name];
@@ -1244,6 +1249,7 @@ end
         [NLua.LuaHide]
         public LuaTable WrapAsLuaProxy(ModelTypeBase target)
         {
+            VerifyTrackerAccess();
             if (target == null) return null;
             if (mLua == null) return null;
             if (target.DefinitionId == Guid.Empty) return null;
@@ -1264,6 +1270,7 @@ end
         [NLua.LuaHide]
         public LuaTable CreateTable()
         {
+            VerifyTrackerAccess();
             if (mLua == null) return null;
             mNewTableFunc ??= mLua["__et_new_table"] as LuaFunction;
             var result = mNewTableFunc?.Call();

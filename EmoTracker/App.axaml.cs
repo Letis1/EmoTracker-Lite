@@ -21,6 +21,7 @@ namespace EmoTracker
         {
             Core.Services.Backends.LogService.SetServiceBackend(new Services.LogService());
             Core.Services.Backends.DispatchService.SetServiceBackend(new Services.DispatchService());
+            Core.Services.Backends.TrackerDispatchService.SetServiceBackend(new Services.TrackerDispatchService());
 
             try
             {

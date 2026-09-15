@@ -1,4 +1,6 @@
 using System;
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using EmoTracker.Core;
 
 namespace EmoTracker.Data
@@ -10,5 +12,17 @@ namespace EmoTracker.Data
         public Sessions.TrackerState OwnerState { get; set; }
 
         public virtual ScriptManager GetScriptManager() => OwnerState?.Scripts;
+
+        protected override void NotifyPropertyChanged([CallerMemberName] string propertyName = null)
+        {
+            VerifyTrackerAccess();
+            base.NotifyPropertyChanged(propertyName);
+        }
+
+        [Conditional("DEBUG")]
+        internal void VerifyTrackerAccess()
+        {
+            OwnerState?.VerifyAccess();
+        }
     }
 }

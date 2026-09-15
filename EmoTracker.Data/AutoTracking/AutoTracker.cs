@@ -178,7 +178,7 @@ namespace EmoTracker.Data.AutoTracking
 
         private void SelectedProvider_AvailableDevicesChanged(object sender, EventArgs e)
         {
-            Dispatch.BeginInvoke(() =>
+            TrackerDispatch.Post(() =>
             {
                 if (SelectedProvider != null && SelectedProvider.DefaultDevice == null && SelectedProvider.AvailableDevices.Count > 0)
                     SelectedProvider.DefaultDevice = SelectedProvider.AvailableDevices[0];
@@ -230,7 +230,7 @@ namespace EmoTracker.Data.AutoTracking
 
         private void ActiveProvider_ConnectionStatusChanged(object sender, bool connected)
         {
-            Dispatch.BeginInvoke(() =>
+            TrackerDispatch.Post(() =>
             {
                 if (mActiveProvider != null)
                     Connected = connected;
@@ -427,7 +427,7 @@ namespace EmoTracker.Data.AutoTracking
 
                 if (providerInstance != null && !providerInstance.IsConnected)
                 {
-                    Dispatch.BeginInvoke(() => StopAutoTracking());
+                    TrackerDispatch.Post(() => StopAutoTracking());
                     Error = true;
                     return;
                 }
@@ -457,7 +457,7 @@ namespace EmoTracker.Data.AutoTracking
                     }
                     finally
                     {
-                        Dispatch.BeginInvoke(() =>
+                        TrackerDispatch.Post(() =>
                         {
                             Error = bError;
                             mActiveUpdateTask = null;
