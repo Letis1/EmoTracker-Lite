@@ -290,18 +290,10 @@ namespace EmoTracker.UI
 
         void Invoke(ITrackableItem item, bool left)
         {
-            var ownerState = (item as EmoTracker.Data.ModelTypeBase)?.OwnerState
-                             as EmoTracker.Data.Sessions.TrackerState;
-            using (new LocationDatabase.SuspendRefreshScope(ownerState?.Locations))
-            {
-                var handler = TrackableItemControl.GetClickHandler(this);
-                if (handler != null && (left ? handler.OnLeftClick(item) : handler.OnRightClick(item)))
-                    return;
+            TrackableItemControl.IClickHandler handler = TrackableItemControl.GetClickHandler(this);
+            if (handler != null && (left ? handler.OnLeftClick(item) : handler.OnRightClick(item))) { return; }
 
-                if (TrackerCopies.ItemFor(item)?.IgnoreUserInput == true) return;
-
-                if (left) item.OnLeftClick(); else item.OnRightClick();
-            }
+            TrackableItemControl.SubmitClick(item, left);
         }
     }
 }

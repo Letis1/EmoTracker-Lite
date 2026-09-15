@@ -131,22 +131,12 @@ namespace EmoTracker.UI
 
             public void Execute(object? parameter)
             {
-                ITrackableItem? item = (mOwner as StyledElement)?.DataContext as ITrackableItem;
-                var ownerState = (item as EmoTracker.Data.ModelTypeBase)?.OwnerState;
-                using (new LocationDatabase.SuspendRefreshScope(ownerState?.Locations))
-                {
-                    if (item != null)
-                    {
-                        IClickHandler? interrupt = GetClickHandler(mOwner);
-                        if (interrupt != null && interrupt.OnLeftClick(item))
-                            return;
+                if ((mOwner as StyledElement)?.DataContext is not ITrackableItem item) { return; }
 
-                        if (!item.IgnoreUserInput)
-                        {
-                            item.OnLeftClick();
-                        }
-                    }
-                }
+                IClickHandler? interrupt = GetClickHandler(mOwner);
+                if (interrupt != null && interrupt.OnLeftClick(item)) { return; }
+
+                SubmitClick(item, left: true);
             }
         }
 
@@ -170,23 +160,36 @@ namespace EmoTracker.UI
 
             public void Execute(object? parameter)
             {
-                ITrackableItem? item = (mOwner as StyledElement)?.DataContext as ITrackableItem;
-                var ownerState = (item as EmoTracker.Data.ModelTypeBase)?.OwnerState;
-                using (new LocationDatabase.SuspendRefreshScope(ownerState?.Locations))
-                {
-                    if (item != null)
-                    {
-                        IClickHandler? interrupt = GetClickHandler(mOwner);
-                        if (interrupt != null && interrupt.OnRightClick(item))
-                            return;
+                if ((mOwner as StyledElement)?.DataContext is not ITrackableItem item) { return; }
 
-                        if (!item.IgnoreUserInput)
-                        {
-                            item.OnRightClick();
-                        }
+                IClickHandler? interrupt = GetClickHandler(mOwner);
+                if (interrupt != null && interrupt.OnRightClick(item)) { return; }
+
+                SubmitClick(item, left: false);
+            }
+        }
+
+        // The pack's click handling runs on the tracker, and the item stays pending until its new state arrives.
+        internal static void SubmitClick(ITrackableItem item, bool left)
+        {
+            string description = $"Updating {TrackerCopies.ItemFor(item)?.Name ?? "an item"}";
+            TrackerRequests.Submit(description, item, () =>
+            {
+                if (item.IgnoreUserInput) { return; }
+
+                Data.Sessions.TrackerState? state = (item as ModelTypeBase)?.OwnerState;
+                using (new LocationDatabase.SuspendRefreshScope(state?.Locations))
+                {
+                    if (left)
+                    {
+                        item.OnLeftClick();
+                    }
+                    else
+                    {
+                        item.OnRightClick();
                     }
                 }
-            }
+            });
         }
 
         public ICommand OnLeftClickCommand => mProgressCmd;

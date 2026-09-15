@@ -39,6 +39,18 @@ namespace EmoTracker.UI
 
         public ICommand SelectItemCommand => mProgressCmd;
 
+        static void CaptureInto(Section section, ITrackableItem? item)
+        {
+            using (new LocationDatabase.SuspendRefreshScope(section.OwnerState?.Locations))
+            {
+                section.CapturedItem = item;
+                if (item != null && section.OwnerState?.Settings.PinLocationsOnItemCapture == true)
+                {
+                    section.Owner.Pinned = true;
+                }
+            }
+        }
+
         public ICommand ClearItemCommand => mClearCmd;
 
         private class LeftClickCommand : ICommand
@@ -67,11 +79,8 @@ namespace EmoTracker.UI
                 if (section != null)
                 {
                     ITrackableItem? item = parameter as ITrackableItem;
-                    section.CapturedItem = item;
-
-                    if (item != null && TrackerCopies.SettingsFor(section.OwnerState)?.PinLocationsOnItemCapture == true)
-                        section.Owner.Pinned = true;
-
+                    string description = item == null ? "Clearing a captured item" : "Capturing an item";
+                    TrackerRequests.Submit(description, section, () => CaptureInto(section, item));
                     mHost.PopupInstance.IsOpen = false;
                 }
                 else if (note != null)
@@ -114,7 +123,7 @@ namespace EmoTracker.UI
                 Section? section = mHost.HostSection;
                 if (section != null)
                 {
-                    section.CapturedItem = null;
+                    TrackerRequests.Submit("Clearing a captured item", section, () => section.CapturedItem = null);
                 }
             }
         }
