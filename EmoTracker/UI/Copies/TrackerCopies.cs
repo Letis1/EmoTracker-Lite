@@ -1,6 +1,7 @@
 ﻿#nullable enable
 using Avalonia.Data.Converters;
 using Avalonia.Threading;
+using EmoTracker.Core.Services;
 using EmoTracker.Data;
 using EmoTracker.Data.AutoTracking;
 using EmoTracker.Data.Items;
@@ -12,6 +13,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 using LayoutItemGrid = EmoTracker.Data.Layout.ItemGrid;
 using LayoutModel = EmoTracker.Data.Layout.Layout;
 using LayoutSlot = EmoTracker.Data.Layout.Item;
@@ -45,6 +47,7 @@ public sealed class TrackerCopies
     readonly ScriptLogCopy _scriptLog;
     readonly ConditionalWeakTable<Section, SectionCopy> _sections =
         new ConditionalWeakTable<Section, SectionCopy>();
+    readonly TaskCompletionSource _seeded = new TaskCompletionSource();
     readonly ConditionalWeakTable<SessionSettings, SettingsCopy> _settings =
         new ConditionalWeakTable<SessionSettings, SettingsCopy>();
     readonly ConditionalWeakTable<TabPanel.Tab, TabCopy> _tabs =
@@ -57,18 +60,15 @@ public sealed class TrackerCopies
 
     public static IValueConverter MapCopyConverter { get; } = new FuncValueConverter<Map, MapCopy?>(MapFor);
 
-    // Runs on the tracker thread, once the state is published.
-    public static void Attach(TrackerState? state)
+    // Completes on the UI once the copies hold the published state's values.
+    public static Task AttachAsync(TrackerState state)
     {
-        if (state == null || _copies.TryGetValue(state, out _)) { return; }
+        if (_copies.TryGetValue(state, out TrackerCopies? attached)) { return attached._seeded.Task; }
 
         var copies = new TrackerCopies(state.Scripts);
         _copies.Add(state, copies);
-        state.Changed += copies.OnChanged;
-        state.Scripts.LineLogged += copies.OnLineLogged;
-        state.Scripts.LogCleared += copies.OnLogCleared;
-        copies.OnLinesLogged(state.Scripts.LogOutput);
-        copies.OnChanged(state.SnapshotAll());
+        TrackerDispatch.Post(() => copies.Seed(state));
+        return copies._seeded.Task;
     }
 
     public static ScriptLogCopy? ScriptLogFor(TrackerState? state)
@@ -217,6 +217,20 @@ public sealed class TrackerCopies
     }
 
     void OnChanged(ChangeBatch batch) => OnUiThread(() => Apply(batch));
+
+    void Seed(TrackerState state)
+    {
+        state.Changed += OnChanged;
+        state.Scripts.LineLogged += OnLineLogged;
+        state.Scripts.LogCleared += OnLogCleared;
+        OnLinesLogged(state.Scripts.LogOutput);
+        ChangeBatch all = state.SnapshotAll();
+        OnUiThread(() =>
+        {
+            Apply(all);
+            _seeded.TrySetResult();
+        });
+    }
 
     void OnLineLogged(ScriptManager.LogLine line) => OnLinesLogged([line]);
 

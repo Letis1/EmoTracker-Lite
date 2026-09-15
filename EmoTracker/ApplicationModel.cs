@@ -292,7 +292,8 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         if (pi == null) return;
         if (ReferenceEquals(pi, mActivePackageInstance))
             ActivePackageInstance = null;
-        pi.Dispose();
+        // Disposing closes the state's Lua, which belongs to the tracker thread.
+        TrackerDispatch.Post(pi.Dispose);
     }
 
     public void CloseState(TrackerState state)
@@ -301,7 +302,7 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         var pi = state.PackageInstance;
         if (pi == null)
         {
-            state.Dispose();
+            TrackerDispatch.Post(state.Dispose);
             return;
         }
         ClosePackageInstance(pi);
@@ -911,7 +912,7 @@ Successfully saved progress to ```{0}```",
 
         var pi = GetOrCreatePackageInstance(package, variant);
 
-        ActivateLoadedPackage(package, variant, pi);
+        _ = ActivateLoadedPackageAsync(package, variant, pi);
     }
 
     async Task ActivatePackageFromUiAsync(GamePack package, PackVariant variant)
@@ -924,7 +925,7 @@ Successfully saved progress to ```{0}```",
             && ReferenceEquals(current.GamePackage, package)
             && ReferenceEquals(current.ActiveVariant, variant))
         {
-            ActivateLoadedPackage(package, variant, current);
+            await ActivateLoadedPackageAsync(package, variant, current);
             return;
         }
 
@@ -974,14 +975,11 @@ Successfully saved progress to ```{0}```",
             PackageLoadStatus = "Building interface…";
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
 
-            await Dispatcher.UIThread.InvokeAsync(() =>
+            await LoadPhaseTiming.TimeAsync("UI activation (total)", async () =>
             {
-                LoadPhaseTiming.Time("UI activation (total)", () =>
-                {
-                    ActivateLoadedPackage(package, variant, candidate, firePackageLoadedFanout: false);
-                    LoadPhaseTiming.Time("afterActivation", () => afterActivation?.Invoke(candidate.State));
-                    PackageLoader.RaiseCandidateLoadComplete(candidate.State, package, variant);
-                });
+                await ActivateLoadedPackageAsync(package, variant, candidate, firePackageLoadedFanout: false);
+                LoadPhaseTiming.Time("afterActivation", () => afterActivation?.Invoke(candidate.State));
+                PackageLoader.RaiseCandidateLoadComplete(candidate.State, package, variant);
             });
 
             // Assigning PrimaryState only invalidates measure. Avalonia runs the
@@ -1021,7 +1019,7 @@ Successfully saved progress to ```{0}```",
         return variant;
     }
 
-    void ActivateLoadedPackage(
+    async Task ActivateLoadedPackageAsync(
         GamePack package,
         PackVariant variant,
         PackageInstance pi,
@@ -1034,7 +1032,8 @@ Successfully saved progress to ```{0}```",
 
         TrackerState primary = null;
         LoadPhaseTiming.Time("PackageInstance.Publish", () => primary = pi.Publish(package.UniqueId));
-        TrackerCopies.Attach(primary);
+        // Views bind as soon as PrimaryState changes, so the copies are filled first.
+        await LoadPhaseTiming.TimeAsync("seeding UI copies", () => TrackerCopies.AttachAsync(primary));
 
         ActivePackageInstance = pi;
 
