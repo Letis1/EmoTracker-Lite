@@ -1,14 +1,50 @@
 ﻿#nullable enable
-using Avalonia.Threading;
+using EmoTracker.Core.Services;
 using EmoTracker.Core.Services.Backends;
 using System;
+using System.Collections.Concurrent;
+using System.Threading;
 
 namespace EmoTracker.Services;
 
-// The tracker thread is still the UI thread.
+// Lua and the tracker model run on this thread, so slow pack work never blocks the UI.
 public sealed class TrackerDispatchService : ITrackerDispatchBackend
 {
-    public bool CheckAccess() => Dispatcher.UIThread.CheckAccess();
+    readonly BlockingCollection<Action> _queue = new BlockingCollection<Action>();
+    readonly Thread _thread;
 
-    public void Post(Action action) => Dispatcher.UIThread.Post(action);
+    public TrackerDispatchService()
+    {
+        _thread = new Thread(Run) { IsBackground = true, Name = "Tracker" };
+        _thread.Start();
+    }
+
+    public bool CheckAccess() => Thread.CurrentThread == _thread;
+
+    public void Post(Action action) => _queue.Add(action);
+
+    void Run()
+    {
+        SynchronizationContext.SetSynchronizationContext(new TrackerSynchronizationContext(this));
+        foreach (Action action in _queue.GetConsumingEnumerable())
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception e)
+            {
+                // One failed request must not stop the thread every later request waits on.
+                Log.Error(e, "[TrackerThread] Posted work failed");
+            }
+        }
+    }
+
+    // Awaits inside tracker work resume on the tracker thread.
+    sealed class TrackerSynchronizationContext(TrackerDispatchService owner) : SynchronizationContext
+    {
+        public override SynchronizationContext CreateCopy() => this;
+
+        public override void Post(SendOrPostCallback callback, object? state) => owner.Post(() => callback(state));
+    }
 }

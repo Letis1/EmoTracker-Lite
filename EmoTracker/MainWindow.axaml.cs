@@ -591,7 +591,10 @@ namespace EmoTracker
         private void OnActiveStateAllowResizeChanged(object sender, PropertyChangedEventArgs e)
         {
             if (e.PropertyName == nameof(EmoTracker.Data.Sessions.TrackerState.AllowResize))
-                UpdateResizeMode();
+            {
+                // The tracker state raises this on the tracker thread.
+                Avalonia.Threading.Dispatcher.UIThread.Post(UpdateResizeMode);
+            }
         }
 
         private void OnAnyPackageLoadComplete(object sender, EmoTracker.Data.Sessions.PackageLoader.PackageLoadEventArgs e)
