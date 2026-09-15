@@ -1,15 +1,10 @@
 using EmoTracker.Data.Items;
 using EmoTracker.Data.Media;
-using System.Collections.Generic;
-using System.ComponentModel;
 
 namespace EmoTracker.UI
 {
-    // The UI thread's copy of a tracker item. TrackerView keeps it current.
-    public sealed class ItemView : INotifyPropertyChanged
+    public sealed class ItemCopy : CopyBase
     {
-        public event PropertyChangedEventHandler PropertyChanged;
-
         string mName;
         public string Name => mName;
 
@@ -44,15 +39,6 @@ namespace EmoTracker.UI
             Set(ref mMaskInput, snapshot.MaskInput, nameof(MaskInput));
             Set(ref mIgnoreUserInput, snapshot.IgnoreUserInput, nameof(IgnoreUserInput));
             Set(ref mCapturable, snapshot.Capturable, nameof(Capturable));
-        }
-
-        void Set<T>(ref T field, T value, string propertyName)
-        {
-            if (EqualityComparer<T>.Default.Equals(field, value))
-                return;
-
-            field = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
     }
 }

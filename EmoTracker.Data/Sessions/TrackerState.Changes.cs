@@ -1,5 +1,6 @@
 using EmoTracker.Core.Services;
 using EmoTracker.Data.Items;
+using EmoTracker.Data.Locations;
 using System;
 using System.Collections.Generic;
 
@@ -7,32 +8,42 @@ namespace EmoTracker.Data.Sessions
 {
     public sealed partial class TrackerState
     {
-        readonly HashSet<ITrackableItem> mChangedItems = new HashSet<ITrackableItem>();
+        readonly HashSet<object> mChanged = new HashSet<object>();
         bool mChangeFlushPosted;
 
-        // Raised on the tracker thread with the current values of every item changed since the last batch.
-        public event Action<IReadOnlyList<ItemSnapshot>> ItemsChanged;
+        // Raised on the tracker thread with the current values of every copied object changed since the last batch.
+        public event Action<ChangeBatch> Changed;
 
-        public IReadOnlyList<ItemSnapshot> SnapshotItems()
+        public ChangeBatch SnapshotAll()
         {
             VerifyAccess();
 
-            var snapshots = new List<ItemSnapshot>();
+            var models = new List<object>();
             foreach (ITrackableItem item in Items.Items)
             {
                 if (item != null)
-                    snapshots.Add(ItemSnapshot.Of(item));
+                    models.Add(item);
             }
-            return snapshots;
+            foreach (Location location in Locations.AllLocations)
+            {
+                models.Add(location);
+                models.AddRange(location.Sections);
+            }
+            foreach (Map map in Maps.Maps)
+            {
+                models.Add(map);
+                models.AddRange(map.Locations);
+            }
+            return ChangeBatch.Of(models);
         }
 
         internal void RecordChange(object source)
         {
-            // Changes made while loading reach the UI through SnapshotItems once the state is published.
-            if (mPackageInstance?.IsPublished != true || source is not ITrackableItem item)
+            // Changes made while loading reach the UI through SnapshotAll once the state is published.
+            if (mPackageInstance?.IsPublished != true || !ChangeBatch.IsCopied(source))
                 return;
 
-            mChangedItems.Add(item);
+            mChanged.Add(source);
             if (mChangeFlushPosted)
                 return;
 
@@ -43,15 +54,13 @@ namespace EmoTracker.Data.Sessions
         void FlushChanges()
         {
             mChangeFlushPosted = false;
-            if (mChangedItems.Count == 0)
+            if (mChanged.Count == 0)
                 return;
 
-            var batch = new List<ItemSnapshot>(mChangedItems.Count);
-            foreach (ITrackableItem item in mChangedItems)
-                batch.Add(ItemSnapshot.Of(item));
-            mChangedItems.Clear();
+            ChangeBatch batch = ChangeBatch.Of(mChanged);
+            mChanged.Clear();
 
-            ItemsChanged?.Invoke(batch);
+            Changed?.Invoke(batch);
         }
     }
 }

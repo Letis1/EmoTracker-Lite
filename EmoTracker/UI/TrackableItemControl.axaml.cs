@@ -42,7 +42,7 @@ namespace EmoTracker.UI
         {
             base.OnDataContextChanged(e);
             // The template shows the UI copy. Clicks still go to the model item.
-            Root.DataContext = TrackerView.ItemFor(DataContext as ITrackableItem);
+            Root.DataContext = TrackerCopies.ItemFor(DataContext as ITrackableItem);
         }
 
         private void OnPreviewPointerPressed(object? sender, Avalonia.Input.PointerPressedEventArgs e)

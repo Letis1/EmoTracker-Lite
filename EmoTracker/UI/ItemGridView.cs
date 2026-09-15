@@ -19,8 +19,8 @@ namespace EmoTracker.UI
     {
         ItemGrid mGrid;
 
-        readonly Dictionary<ItemView, ImageReference> mItemIcons =
-            new Dictionary<ItemView, ImageReference>();
+        readonly Dictionary<ItemCopy, ImageReference> mItemIcons =
+            new Dictionary<ItemCopy, ImageReference>();
 
         readonly List<Row> mRows = new List<Row>();
         double mContentWidth;
@@ -36,7 +36,7 @@ namespace EmoTracker.UI
         struct Cell
         {
             public ITrackableItem Item;
-            public ItemView View;
+            public ItemCopy View;
             public double RelX;
             public double Top;
             public double W, H;
@@ -79,7 +79,7 @@ namespace EmoTracker.UI
             foreach (ItemList row in mGrid.Rows)
                 foreach (ITrackableItem item in row)
                 {
-                    ItemView view = TrackerView.ItemFor(item);
+                    ItemCopy view = TrackerCopies.ItemFor(item);
                     if (view == null || mItemIcons.ContainsKey(view)) continue;
                     view.PropertyChanged += OnItemPropertyChanged;
                     ImageReference icon = view.Icon;
@@ -101,7 +101,7 @@ namespace EmoTracker.UI
 
         void OnItemPropertyChanged(object sender, PropertyChangedEventArgs e)
         {
-            if (sender is ItemView view && mItemIcons.TryGetValue(view, out ImageReference prev))
+            if (sender is ItemCopy view && mItemIcons.TryGetValue(view, out ImageReference prev))
             {
                 ImageReference now = view.Icon;
                 if (!ReferenceEquals(now, prev))
@@ -146,7 +146,7 @@ namespace EmoTracker.UI
                         r.Cells.Add(new Cell
                         {
                             Item = item,
-                            View = TrackerView.ItemFor(item),
+                            View = TrackerCopies.ItemFor(item),
                             RelX = relX + cell.Left,
                             Top = y + cell.Top,
                             W = iconW,
@@ -298,7 +298,7 @@ namespace EmoTracker.UI
                 if (handler != null && (left ? handler.OnLeftClick(item) : handler.OnRightClick(item)))
                     return;
 
-                if (TrackerView.ItemFor(item)?.IgnoreUserInput == true) return;
+                if (TrackerCopies.ItemFor(item)?.IgnoreUserInput == true) return;
 
                 if (left) item.OnLeftClick(); else item.OnRightClick();
             }

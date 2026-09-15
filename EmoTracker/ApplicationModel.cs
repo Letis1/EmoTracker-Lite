@@ -990,7 +990,7 @@ Failed to save progress to ```{0}```.
 
         TrackerState primary = null;
         LoadPhaseTiming.Time("PackageInstance.Publish", () => primary = pi.Publish(package.UniqueId));
-        TrackerView.Attach(primary);
+        TrackerCopies.Attach(primary);
 
         ActivePackageInstance = pi;
 

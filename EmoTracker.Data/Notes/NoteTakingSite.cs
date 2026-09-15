@@ -3,6 +3,7 @@ using EmoTracker.Data.JSON;
 using Newtonsoft.Json.Linq;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Runtime.CompilerServices;
 
 namespace EmoTracker.Data.Notes
 {
@@ -163,6 +164,14 @@ namespace EmoTracker.Data.Notes
 
         private void Note_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
+        }
+
+        protected override void NotifyPropertyChanged([CallerMemberName] string propertyName = null)
+        {
+            // A location's copy shows whether it has notes.
+            if (Owner != null)
+                Owner.OwnerState?.RecordChange(Owner);
+            base.NotifyPropertyChanged(propertyName);
         }
 
         public override void Dispose()
