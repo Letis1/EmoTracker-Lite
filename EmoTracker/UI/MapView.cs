@@ -27,6 +27,7 @@ namespace EmoTracker.UI
 
         MapCopy mMap;
         ImageReference _hookedMapImage;
+        SettingsCopy _settings;
 
         readonly List<MapLocationCopy> mLocations = new List<MapLocationCopy>();
         readonly Dictionary<MapLocationCopy, LocationCopy> mHookedLocations =
@@ -59,14 +60,12 @@ namespace EmoTracker.UI
         protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
         {
             base.OnAttachedToVisualTree(e);
-            ApplicationSettings.Instance.PropertyChanged += OnSettingsChanged;
             LayoutUpdated += OnLayoutUpdated;
         }
 
         protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
         {
             base.OnDetachedFromVisualTree(e);
-            ApplicationSettings.Instance.PropertyChanged -= OnSettingsChanged;
             LayoutUpdated -= OnLayoutUpdated;
             _hasRenderedGrid = false;
             Detach();
@@ -93,6 +92,11 @@ namespace EmoTracker.UI
             if (mMap != null)
             {
                 mMap.PropertyChanged += OnMapChanged;
+                _settings = TrackerCopies.SettingsFor(mMap.Model.OwnerState);
+                if (_settings != null)
+                {
+                    _settings.PropertyChanged += OnSettingsChanged;
+                }
                 HookMapImage();
                 HookLocations();
             }
@@ -106,6 +110,11 @@ namespace EmoTracker.UI
             {
                 mMap.PropertyChanged -= OnMapChanged;
             }
+            if (_settings != null)
+            {
+                _settings.PropertyChanged -= OnSettingsChanged;
+            }
+            _settings = null;
             if (_hookedMapImage != null)
             {
                 _hookedMapImage.PropertyChanged -= OnImageChanged;
@@ -253,7 +262,7 @@ namespace EmoTracker.UI
                 loc?.HasAvailableItems ?? false,
                 loc?.BadgeItems.Count ?? 0,
                 loc?.NotesEmpty ?? true,
-                ApplicationSettings.Instance.DisplayAllLocations,
+                _settings?.DisplayAllLocations ?? false,
                 Owner?.IsShiftPressed ?? false,
             };
             return MapLocationVisibilityConverter.Instance.Convert(

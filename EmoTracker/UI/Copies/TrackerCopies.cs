@@ -36,6 +36,8 @@ public sealed class TrackerCopies
         new ConditionalWeakTable<Map, MapCopy>();
     readonly ConditionalWeakTable<Section, SectionCopy> _sections =
         new ConditionalWeakTable<Section, SectionCopy>();
+    readonly ConditionalWeakTable<SessionSettings, SettingsCopy> _settings =
+        new ConditionalWeakTable<SessionSettings, SettingsCopy>();
     readonly ConditionalWeakTable<TabPanel.Tab, TabCopy> _tabs =
         new ConditionalWeakTable<TabPanel.Tab, TabCopy>();
 
@@ -82,7 +84,16 @@ public sealed class TrackerCopies
         return layout == null ? null : For(layout)?.Layout(layout);
     }
 
+    public static SettingsCopy? SettingsFor(TrackerState? state)
+    {
+        if (state == null || !_copies.TryGetValue(state, out TrackerCopies? copies)) { return null; }
+
+        return copies.Settings(state.Settings);
+    }
+
     internal ItemCopy Item(ITrackableItem item) => _items.GetValue(item, _ => new ItemCopy());
+
+    internal SettingsCopy Settings(SessionSettings settings) => _settings.GetValue(settings, m => new SettingsCopy(m));
 
     internal LocationCopy Location(Location location) => _locations.GetValue(location, m => new LocationCopy(m));
 
@@ -188,6 +199,10 @@ public sealed class TrackerCopies
         foreach (LayoutSnapshot snapshot in batch.Layouts)
         {
             Layout(snapshot.Model).Apply(snapshot, this);
+        }
+        foreach (SessionSettingsSnapshot snapshot in batch.Settings)
+        {
+            Settings(snapshot.Model).Apply(snapshot);
         }
     }
 }

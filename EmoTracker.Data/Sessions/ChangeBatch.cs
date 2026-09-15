@@ -18,7 +18,8 @@ public sealed class ChangeBatch
         IReadOnlyList<MapSnapshot> maps,
         IReadOnlyList<LayoutSnapshot> layouts,
         IReadOnlyList<LayoutItemSnapshot> layoutItems,
-        IReadOnlyList<TabSnapshot> tabs)
+        IReadOnlyList<TabSnapshot> tabs,
+        IReadOnlyList<SessionSettingsSnapshot> settings)
     {
         Items = items;
         Locations = locations;
@@ -28,6 +29,7 @@ public sealed class ChangeBatch
         Layouts = layouts;
         LayoutItems = layoutItems;
         Tabs = tabs;
+        Settings = settings;
     }
 
     public IReadOnlyList<ItemSnapshot> Items { get; }
@@ -46,10 +48,12 @@ public sealed class ChangeBatch
 
     public IReadOnlyList<TabSnapshot> Tabs { get; }
 
+    public IReadOnlyList<SessionSettingsSnapshot> Settings { get; }
+
     internal static bool IsCopied(object model)
     {
         return model is ITrackableItem or Location or Section or MapLocation or Map
-            or LayoutModel or LayoutItem or TabPanel.Tab;
+            or LayoutModel or LayoutItem or TabPanel.Tab or SessionSettings;
     }
 
     internal static ChangeBatch Of(IEnumerable<object> models)
@@ -62,6 +66,7 @@ public sealed class ChangeBatch
         List<LayoutSnapshot> layouts = [];
         List<LayoutItemSnapshot> layoutItems = [];
         List<TabSnapshot> tabs = [];
+        List<SessionSettingsSnapshot> settings = [];
 
         foreach (object model in models)
         {
@@ -91,9 +96,12 @@ public sealed class ChangeBatch
                 case TabPanel.Tab tab:
                     tabs.Add(TabSnapshot.Of(tab));
                     break;
+                case SessionSettings sessionSettings:
+                    settings.Add(SessionSettingsSnapshot.Of(sessionSettings));
+                    break;
             }
         }
 
-        return new ChangeBatch(items, locations, sections, mapLocations, maps, layouts, layoutItems, tabs);
+        return new ChangeBatch(items, locations, sections, mapLocations, maps, layouts, layoutItems, tabs, settings);
     }
 }

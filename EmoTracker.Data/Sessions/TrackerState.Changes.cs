@@ -20,7 +20,7 @@ public sealed partial class TrackerState
     {
         VerifyAccess();
 
-        List<object> models = [];
+        List<object> models = [Settings];
         foreach (ITrackableItem item in Items.Items)
         {
             if (item == null) { continue; }

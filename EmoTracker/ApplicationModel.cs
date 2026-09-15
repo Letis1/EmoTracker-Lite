@@ -102,6 +102,7 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         {
             if (!SetProperty(ref mActivePackageInstance, value)) return;
             NotifyPropertyChanged(nameof(PrimaryState));
+            NotifyPropertyChanged(nameof(PrimarySettings));
         }
     }
 
@@ -121,6 +122,7 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         {
             if (!SetProperty(ref mPrimaryState, value)) return;
 
+            NotifyPropertyChanged(nameof(PrimarySettings));
             NotifyPropertyChanged(nameof(MainWindowTitle));
             NotifyPropertyChanged(nameof(HasActiveState));
             NotifyPropertyChanged(nameof(BroadcastLayout));
@@ -131,6 +133,8 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
     }
 
     public bool HasActiveState => PrimaryState != null;
+
+    public SettingsCopy PrimarySettings => TrackerCopies.SettingsFor(PrimaryState);
 
     public string MainWindowTitle
     {

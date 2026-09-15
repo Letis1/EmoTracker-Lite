@@ -97,6 +97,18 @@ public sealed class ChangeFeedTests
     }
 
     [Fact]
+    public void Session_setting_changes_on_a_published_state_reach_listeners()
+    {
+        TrackerState state = PublishedState();
+        List<ChangeBatch> batches = Listen(state);
+
+        state.Settings.DisplayAllLocations = true;
+
+        SessionSettingsSnapshot latest = batches.SelectMany(b => b.Settings).Last();
+        Assert.True(latest.DisplayAllLocations);
+    }
+
+    [Fact]
     public void A_state_that_is_still_loading_reports_objects_only_through_snapshots()
     {
         TrackerState state = new PackageInstance(null, null).State;

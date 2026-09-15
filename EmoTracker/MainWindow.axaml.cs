@@ -306,7 +306,15 @@ namespace EmoTracker
             }
             else if (e.Key == Key.F11)
             {
-                ApplicationSettings.Instance.DisplayAllLocations = !ApplicationSettings.Instance.DisplayAllLocations;
+                UI.SettingsCopy settings = ApplicationModel.Instance.PrimarySettings;
+                if (settings != null)
+                {
+                    settings.DisplayAllLocations = !settings.DisplayAllLocations;
+                }
+                else
+                {
+                    ApplicationSettings.Instance.DisplayAllLocations = !ApplicationSettings.Instance.DisplayAllLocations;
+                }
                 e.Handled = true;
                 return;
             }

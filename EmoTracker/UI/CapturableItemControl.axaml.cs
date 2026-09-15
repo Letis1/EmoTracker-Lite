@@ -69,7 +69,7 @@ namespace EmoTracker.UI
                     ITrackableItem? item = parameter as ITrackableItem;
                     section.CapturedItem = item;
 
-                    if (item != null && ApplicationSettings.Instance.PinLocationsOnItemCapture)
+                    if (item != null && TrackerCopies.SettingsFor(section.OwnerState)?.PinLocationsOnItemCapture == true)
                         section.Owner.Pinned = true;
 
                     mHost.PopupInstance.IsOpen = false;

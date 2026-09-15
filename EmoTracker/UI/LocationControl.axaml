@@ -172,14 +172,14 @@
                                                     <MultiBinding Converter="{x:Static converters:ChestAccessibleConverter.Instance}">
                                                         <Binding Path="AccessibilityLevel" />
                                                         <Binding Path="AlwaysAllowChestManipulation" />
-                                                        <Binding Path="AlwaysAllowClearing" Source="{x:Static data:ApplicationSettings.Instance}" />
+                                                        <Binding Path="PrimarySettings.AlwaysAllowClearing" Source="{x:Static app:ApplicationModel.Instance}" />
                                                     </MultiBinding>
                                                 </local:ChestListControl.Accessible>
                                                 <local:ChestListControl.IsEnabled>
                                                     <MultiBinding Converter="{x:Static converters:ChestAccessibleConverter.Instance}">
                                                         <Binding Path="AccessibilityLevel" />
                                                         <Binding Path="AlwaysAllowChestManipulation" />
-                                                        <Binding Path="AlwaysAllowClearing" Source="{x:Static data:ApplicationSettings.Instance}" />
+                                                        <Binding Path="PrimarySettings.AlwaysAllowClearing" Source="{x:Static app:ApplicationModel.Instance}" />
                                                     </MultiBinding>
                                                 </local:ChestListControl.IsEnabled>
                                             </local:ChestListControl>

@@ -141,21 +141,21 @@
                                           Command="{Binding OpenCommand, Source={x:Static local:ApplicationModel.Instance}}"/>
                                 <Separator/>
                                 <MenuItem Header="Ignore All Logic" ToggleType="CheckBox"
-                                          IsChecked="{Binding PrimaryState.Settings.IgnoreAllLogic, Mode=TwoWay}"/>
+                                          IsChecked="{Binding PrimarySettings.IgnoreAllLogic, Mode=TwoWay}"/>
                                 <MenuItem Header="Always Allow Chest Manipulation" ToggleType="CheckBox"
-                                          IsChecked="{Binding PrimaryState.Settings.AlwaysAllowClearing, Mode=TwoWay}"/>
+                                          IsChecked="{Binding PrimarySettings.AlwaysAllowClearing, Mode=TwoWay}"/>
                                 <MenuItem Header="Show All Locations" InputGesture="F11" ToggleType="CheckBox"
-                                          IsChecked="{Binding PrimaryState.Settings.DisplayAllLocations, Mode=TwoWay}"/>
+                                          IsChecked="{Binding PrimarySettings.DisplayAllLocations, Mode=TwoWay}"/>
                                 <MenuItem Header="Pin Locations on Item Capture" ToggleType="CheckBox"
-                                          IsChecked="{Binding PrimaryState.Settings.PinLocationsOnItemCapture, Mode=TwoWay}"/>
+                                          IsChecked="{Binding PrimarySettings.PinLocationsOnItemCapture, Mode=TwoWay}"/>
                                 <MenuItem Header="Unpin Locations when Cleared" ToggleType="CheckBox"
-                                          IsChecked="{Binding PrimaryState.Settings.AutoUnpinLocationsOnClear, Mode=TwoWay}"/>
+                                          IsChecked="{Binding PrimarySettings.AutoUnpinLocationsOnClear, Mode=TwoWay}"/>
                             </MenuItem>
                             <MenuItem Header="Layout">
                                 <MenuItem Header="Enable Map" ToggleType="CheckBox"
-                                          IsChecked="{Binding PrimaryState.Settings.MapEnabled, Mode=TwoWay}"/>
+                                          IsChecked="{Binding PrimarySettings.MapEnabled, Mode=TwoWay}"/>
                                 <MenuItem Header="Swap Left/Right" ToggleType="CheckBox"
-                                          IsChecked="{Binding PrimaryState.Settings.SwapLeftRight, Mode=TwoWay}"/>
+                                          IsChecked="{Binding PrimarySettings.SwapLeftRight, Mode=TwoWay}"/>
                                 <MenuItem Header="Switch Orientation" InputGesture="F9" Click="SwitchOrientationMenuItem_Click"/>
                                 <MenuItem Header="Always On Top" ToggleType="CheckBox"
                                           IsChecked="{Binding AlwaysOnTop, Mode=TwoWay, Source={x:Static data:ApplicationSettings.Instance}}"/>

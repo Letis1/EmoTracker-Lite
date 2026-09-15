@@ -64,93 +64,61 @@ namespace EmoTracker.Data
 
         public bool IgnoreAllLogic
         {
-            get
-            {
-                var s = ActiveSessionSettings;
-                return s != null ? s.IgnoreAllLogic : mbSeedIgnoreAllLogic;
-            }
+            get { return mbSeedIgnoreAllLogic; }
             set
             {
-                bool changed = false;
-                if (SetProperty(ref mbSeedIgnoreAllLogic, value))
-                    changed = true;
-                var s = ActiveSessionSettings;
-                if (s != null && s.IgnoreAllLogic != value)
-                {
-                    s.IgnoreAllLogic = value;
-                    changed = true;
-                }
-                if (changed)
-                    NotifyPropertyChanged(nameof(IgnoreAllLogic));
+                SetProperty(ref mbSeedIgnoreAllLogic, value);
+                PostToActiveSession(settings => settings.IgnoreAllLogic = value);
             }
         }
 
         public bool AutoUnpinLocationsOnClear
         {
-            get
-            {
-                var s = ActiveSessionSettings;
-                return s != null ? s.AutoUnpinLocationsOnClear : mbSeedAutoUnpinLocationsOnClear;
-            }
+            get { return mbSeedAutoUnpinLocationsOnClear; }
             set
             {
                 SetProperty(ref mbSeedAutoUnpinLocationsOnClear, value);
-                var s = ActiveSessionSettings;
-                if (s != null && s.AutoUnpinLocationsOnClear != value)
-                    s.AutoUnpinLocationsOnClear = value;
-                NotifyPropertyChanged(nameof(AutoUnpinLocationsOnClear));
+                PostToActiveSession(settings => settings.AutoUnpinLocationsOnClear = value);
             }
         }
 
         public bool AlwaysAllowClearing
         {
-            get
-            {
-                var s = ActiveSessionSettings;
-                return s != null ? s.AlwaysAllowClearing : mbSeedAlwaysAllowClearing;
-            }
+            get { return mbSeedAlwaysAllowClearing; }
             set
             {
                 SetProperty(ref mbSeedAlwaysAllowClearing, value);
-                var s = ActiveSessionSettings;
-                if (s != null && s.AlwaysAllowClearing != value)
-                    s.AlwaysAllowClearing = value;
-                NotifyPropertyChanged(nameof(AlwaysAllowClearing));
+                PostToActiveSession(settings => settings.AlwaysAllowClearing = value);
             }
         }
 
         public bool PinLocationsOnItemCapture
         {
-            get
-            {
-                var s = ActiveSessionSettings;
-                return s != null ? s.PinLocationsOnItemCapture : mbSeedPinLocationsOnItemCapture;
-            }
+            get { return mbSeedPinLocationsOnItemCapture; }
             set
             {
                 SetProperty(ref mbSeedPinLocationsOnItemCapture, value);
-                var s = ActiveSessionSettings;
-                if (s != null && s.PinLocationsOnItemCapture != value)
-                    s.PinLocationsOnItemCapture = value;
-                NotifyPropertyChanged(nameof(PinLocationsOnItemCapture));
+                PostToActiveSession(settings => settings.PinLocationsOnItemCapture = value);
             }
         }
 
         public bool DisplayAllLocations
         {
-            get
-            {
-                var s = ActiveSessionSettings;
-                return s != null ? s.DisplayAllLocations : mbSeedDisplayAllLocations;
-            }
+            get { return mbSeedDisplayAllLocations; }
             set
             {
                 SetProperty(ref mbSeedDisplayAllLocations, value);
-                var s = ActiveSessionSettings;
-                if (s != null && s.DisplayAllLocations != value)
-                    s.DisplayAllLocations = value;
-                NotifyPropertyChanged(nameof(DisplayAllLocations));
+                PostToActiveSession(settings => settings.DisplayAllLocations = value);
             }
+        }
+
+        // The session belongs to the tracker thread. These properties hold the defaults a new session starts with.
+        void PostToActiveSession(Action<Sessions.SessionSettings> apply)
+        {
+            Sessions.SessionSettings settings = ActiveSessionSettings;
+            if (settings == null) { return; }
+
+            TrackerDispatch.Post(() => apply(settings));
         }
 
         bool mbFastTooltips = false;
