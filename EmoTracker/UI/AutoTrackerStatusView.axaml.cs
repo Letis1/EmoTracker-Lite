@@ -3,6 +3,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using EmoTracker.Data.AutoTracking;
 using EmoTracker.Data.Settings;
+using Serilog;
 using System;
 using System.ComponentModel;
 
@@ -275,8 +276,17 @@ namespace EmoTracker.UI
                     var capturedOp = operation;
                     opItem.Click += async (s, e) =>
                     {
-                        if (capturedOp.CanExecute)
+                        if (!capturedOp.CanExecute)
+                            return;
+
+                        try
+                        {
                             await capturedOp.ExecuteAsync();
+                        }
+                        catch (Exception ex)
+                        {
+                            Log.Warning("[AutoTracker] {Operation} failed: {Message}", capturedOp.DisplayName, ex.Message);
+                        }
                     };
                     menu.Items.Add(opItem);
                 }

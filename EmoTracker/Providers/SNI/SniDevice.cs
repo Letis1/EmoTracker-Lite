@@ -22,25 +22,27 @@ namespace EmoTracker.Providers.SNI
         DeviceMemory.DeviceMemoryClient mMemoryClient;
         DeviceControl.DeviceControlClient mControlClient;
 
-        public SniDevice(string uri, string displayName, SniProvider parentProvider)
+        public SniDevice(string uri, string displayName, IEnumerable<DeviceCapability> capabilities, SniProvider parentProvider)
         {
             mUri = uri;
             mDisplayName = displayName;
             mParentProvider = parentProvider;
 
-            mOperations = new List<IProviderOperation>
-            {
-                new SniProviderOperation("reset_system", "Reset System", () => mConnected, async () =>
+            mOperations = new List<IProviderOperation>();
+
+            if (capabilities.Contains(DeviceCapability.ResetSystem))
+                mOperations.Add(new SniProviderOperation("reset_system", "Reset System", () => mConnected, async () =>
                 {
                     if (mControlClient != null)
                         await mControlClient.ResetSystemAsync(new ResetSystemRequest { Uri = mUri }, SniProvider.Deadline()).ConfigureAwait(false);
-                }),
-                new SniProviderOperation("reset_to_menu", "Reset to Menu", () => mConnected, async () =>
+                }));
+
+            if (capabilities.Contains(DeviceCapability.ResetToMenu))
+                mOperations.Add(new SniProviderOperation("reset_to_menu", "Reset to Menu", () => mConnected, async () =>
                 {
                     if (mControlClient != null)
                         await mControlClient.ResetToMenuAsync(new ResetToMenuRequest { Uri = mUri }, SniProvider.Deadline()).ConfigureAwait(false);
-                })
-            };
+                }));
         }
 
         public override string Id => mUri;

@@ -219,7 +219,7 @@ namespace EmoTracker.Providers.SNI
                     if (!existingUris.Contains(device.Uri))
                     {
                         Log.Debug("[SNI] Device: {DisplayName} ({Uri})", device.DisplayName, device.Uri);
-                        mAvailableDevices.Add(new SniDevice(device.Uri, device.DisplayName, this));
+                        mAvailableDevices.Add(new SniDevice(device.Uri, device.DisplayName, device.Capabilities, this));
                     }
                 }
             }
