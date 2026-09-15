@@ -264,7 +264,7 @@ namespace EmoTracker.UI
         {
             get
             {
-                if (DataContext is MapPanel mapPanel)
+                if (DataContext is MapPanelCopy mapPanel)
                 {
                     return mapPanel.Orientation switch
                     {

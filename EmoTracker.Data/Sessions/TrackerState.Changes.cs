@@ -1,8 +1,10 @@
 ﻿#nullable enable
 using EmoTracker.Core.Services;
+using EmoTracker.Data.Layout;
 using EmoTracker.Data.Locations;
 using System;
 using System.Collections.Generic;
+using LayoutModel = EmoTracker.Data.Layout.Layout;
 
 namespace EmoTracker.Data.Sessions;
 
@@ -35,6 +37,10 @@ public sealed partial class TrackerState
             models.Add(map);
             models.AddRange(map.Locations);
         }
+        foreach (LayoutModel layout in Layouts.AllLayouts)
+        {
+            AddLayout(models, layout);
+        }
         return ChangeBatch.Of(models);
     }
 
@@ -48,6 +54,43 @@ public sealed partial class TrackerState
 
         _changeFlushPosted = true;
         TrackerDispatch.Post(FlushChanges);
+    }
+
+    // Layout elements are filled in without change notifications, so a layout loaded after publishing records its whole tree.
+    internal void RecordLayout(LayoutModel layout)
+    {
+        List<object> models = [];
+        AddLayout(models, layout);
+        foreach (object model in models)
+        {
+            RecordChange(model);
+        }
+    }
+
+    static void AddLayout(List<object> models, LayoutModel layout)
+    {
+        models.Add(layout);
+        if (layout.Root != null)
+        {
+            AddLayoutItem(models, layout.Root);
+        }
+    }
+
+    static void AddLayoutItem(List<object> models, LayoutItem item)
+    {
+        models.Add(item);
+        if (item is TabPanel tabs)
+        {
+            models.AddRange(tabs.Tabs);
+        }
+        if (item is GroupBox { HeaderContent: not null } group)
+        {
+            AddLayoutItem(models, group.HeaderContent);
+        }
+        foreach (LayoutItem child in item.EnumerateChildren())
+        {
+            AddLayoutItem(models, child);
+        }
     }
 
     void FlushChanges()

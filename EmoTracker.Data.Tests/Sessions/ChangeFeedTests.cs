@@ -1,5 +1,7 @@
 ﻿#nullable enable
 using EmoTracker.Data.Items;
+using EmoTracker.Data.Layout;
+using EmoTracker.Data.Layout.Definitions;
 using EmoTracker.Data.Locations;
 using EmoTracker.Data.Notes;
 using EmoTracker.Data.Scripting;
@@ -7,6 +9,7 @@ using EmoTracker.Data.Sessions;
 using System.Collections.Generic;
 using System.Linq;
 using Xunit;
+using LayoutModel = EmoTracker.Data.Layout.Layout;
 
 namespace EmoTracker.Data.Tests.Sessions;
 
@@ -55,6 +58,42 @@ public sealed class ChangeFeedTests
 
         LocationSnapshot latest = batches.SelectMany(b => b.Locations).Last(s => ReferenceEquals(s.Model, location));
         Assert.False(latest.NotesEmpty);
+    }
+
+    [Fact]
+    public void Selecting_a_tab_on_a_published_state_reaches_listeners()
+    {
+        TrackerState state = PublishedState();
+        var first = new TabPanel.Tab { OwnerState = state };
+        var second = new TabPanel.Tab { OwnerState = state };
+        var panel = new TabPanel { OwnerState = state };
+        panel.InitializePack(HorizontalAlignment.Center, [first, second]);
+        List<ChangeBatch> batches = Listen(state);
+
+        panel.CurrentTab = second;
+
+        LayoutItemSnapshot latest = batches.SelectMany(b => b.LayoutItems).Last(s => ReferenceEquals(s.Model, panel));
+        TabPanelDetails details = Assert.IsType<TabPanelDetails>(latest.Details);
+        Assert.Same(second, details.CurrentTab);
+    }
+
+    [Fact]
+    public void A_layout_recorded_after_publishing_reports_every_element()
+    {
+        TrackerState state = PublishedState();
+        var layout = new LayoutModel { OwnerState = state };
+        layout.Load(
+            LayoutDefinitionReader.ReadLayouts("""{ "t": { "type": "dock", "content": [{ "type": "text", "text": "x" }] } }""")["t"],
+            null
+        );
+        List<ChangeBatch> batches = Listen(state);
+
+        state.RecordLayout(layout);
+
+        LayoutItemSnapshot[] elements = batches.SelectMany(b => b.LayoutItems).ToArray();
+        Assert.Contains(elements, s => s.Model is DockPanel);
+        TextDetails text = Assert.IsType<TextDetails>(Assert.Single(elements, s => s.Model is TextBlock).Details);
+        Assert.Equal("x", text.Text);
     }
 
     [Fact]

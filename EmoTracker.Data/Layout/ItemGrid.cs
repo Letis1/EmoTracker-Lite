@@ -12,13 +12,29 @@ namespace EmoTracker.Data.Layout
         public Data.Items.ItemGrid Data
         {
             get { return mItemGrid; }
-            set { SetProperty(ref mItemGrid, value); }
+            set
+            {
+                if (ReferenceEquals(mItemGrid, value)) { return; }
+
+                if (mItemGrid != null)
+                {
+                    mItemGrid.PropertyChanged -= OnGridChanged;
+                }
+                SetProperty(ref mItemGrid, value);
+                if (mItemGrid != null)
+                {
+                    mItemGrid.PropertyChanged += OnGridChanged;
+                }
+            }
         }
 
         internal void InitializePack(Data.Items.ItemGrid grid, string legacyMargin)
         {
             mItemGrid = grid;
             mItemGrid.LegacyMargin = legacyMargin;
+            mItemGrid.PropertyChanged += OnGridChanged;
         }
+
+        void OnGridChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e) => OwnerState?.RecordChange(this);
     }
 }

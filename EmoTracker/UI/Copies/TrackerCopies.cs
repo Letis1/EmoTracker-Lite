@@ -3,9 +3,16 @@ using Avalonia.Data.Converters;
 using Avalonia.Threading;
 using EmoTracker.Data;
 using EmoTracker.Data.Items;
+using EmoTracker.Data.Layout;
 using EmoTracker.Data.Locations;
 using EmoTracker.Data.Sessions;
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
+using LayoutItemGrid = EmoTracker.Data.Layout.ItemGrid;
+using LayoutModel = EmoTracker.Data.Layout.Layout;
+using LayoutSlot = EmoTracker.Data.Layout.Item;
 
 namespace EmoTracker.UI;
 
@@ -17,6 +24,10 @@ public sealed class TrackerCopies
 
     readonly ConditionalWeakTable<ITrackableItem, ItemCopy> _items =
         new ConditionalWeakTable<ITrackableItem, ItemCopy>();
+    readonly ConditionalWeakTable<LayoutItem, LayoutItemCopy> _layoutItems =
+        new ConditionalWeakTable<LayoutItem, LayoutItemCopy>();
+    readonly ConditionalWeakTable<LayoutModel, LayoutCopy> _layouts =
+        new ConditionalWeakTable<LayoutModel, LayoutCopy>();
     readonly ConditionalWeakTable<Location, LocationCopy> _locations =
         new ConditionalWeakTable<Location, LocationCopy>();
     readonly ConditionalWeakTable<MapLocation, MapLocationCopy> _mapLocations =
@@ -25,6 +36,8 @@ public sealed class TrackerCopies
         new ConditionalWeakTable<Map, MapCopy>();
     readonly ConditionalWeakTable<Section, SectionCopy> _sections =
         new ConditionalWeakTable<Section, SectionCopy>();
+    readonly ConditionalWeakTable<TabPanel.Tab, TabCopy> _tabs =
+        new ConditionalWeakTable<TabPanel.Tab, TabCopy>();
 
     public static IValueConverter MapCopyConverter { get; } = new FuncValueConverter<Map, MapCopy?>(MapFor);
 
@@ -64,6 +77,11 @@ public sealed class TrackerCopies
         return map == null ? null : For(map)?.Map(map);
     }
 
+    public static LayoutCopy? LayoutFor(LayoutModel? layout)
+    {
+        return layout == null ? null : For(layout)?.Layout(layout);
+    }
+
     internal ItemCopy Item(ITrackableItem item) => _items.GetValue(item, _ => new ItemCopy());
 
     internal LocationCopy Location(Location location) => _locations.GetValue(location, m => new LocationCopy(m));
@@ -77,12 +95,52 @@ public sealed class TrackerCopies
 
     internal MapCopy Map(Map map) => _maps.GetValue(map, m => new MapCopy(m));
 
+    internal LayoutCopy Layout(LayoutModel layout) => _layouts.GetValue(layout, m => new LayoutCopy(m));
+
+    internal LayoutCopy? LayoutOrNull(LayoutModel? layout) => layout == null ? null : Layout(layout);
+
+    internal LayoutItemCopy LayoutItem(LayoutItem item) => _layoutItems.GetValue(item, CreateLayoutItemCopy);
+
+    internal LayoutItemCopy? LayoutItemOrNull(LayoutItem? item) => item == null ? null : LayoutItem(item);
+
+    internal IReadOnlyList<LayoutItemCopy> LayoutItems(IEnumerable<LayoutItem> items) => items.Select(LayoutItem).ToArray();
+
+    internal TabCopy Tab(TabPanel.Tab tab) => _tabs.GetValue(tab, m => new TabCopy(m));
+
+    internal IReadOnlyList<TabCopy> Tabs(IEnumerable<TabPanel.Tab> tabs) => tabs.Select(Tab).ToArray();
+
     static TrackerCopies? For(ModelTypeBase? model)
     {
         TrackerState? state = model?.OwnerState;
         if (state == null) { return null; }
 
         return _copies.TryGetValue(state, out TrackerCopies? copies) ? copies : null;
+    }
+
+    // Each layout type has its own data template, so the copy mirrors the model's type.
+    static LayoutItemCopy CreateLayoutItemCopy(LayoutItem item)
+    {
+        return item switch
+        {
+            RecentPinnedLocations => new PinnedLocationsCopy(item),
+            ArrayPanel => new ArrayPanelCopy(item),
+            DockPanel => new DockPanelCopy(item),
+            CanvasPanel => new CanvasPanelCopy(item),
+            GroupBox => new GroupBoxCopy(item),
+            ScrollPanel => new ScrollPanelCopy(item),
+            ViewBox => new ViewBoxCopy(item),
+            Container => new ContainerCopy(item),
+            TabPanel => new TabPanelCopy(item),
+            MapPanel => new MapPanelCopy(item),
+            LayoutSlot => new ItemLayoutCopy(item),
+            LayoutItemGrid => new ItemGridCopy(item),
+            Image => new ImageLayoutCopy(item),
+            TextBlock => new TextBlockCopy(item),
+            LayoutReference => new LayoutReferenceCopy(item),
+            ButtonPopup => new ButtonPopupCopy(item),
+            LastClearedLocation => new LastClearedLocationCopy(item),
+            _ => throw new ArgumentOutOfRangeException(nameof(item), item.GetType().Name, "Unknown layout item.")
+        };
     }
 
     void OnChanged(ChangeBatch batch)
@@ -118,6 +176,18 @@ public sealed class TrackerCopies
         foreach (MapSnapshot snapshot in batch.Maps)
         {
             Map(snapshot.Model).Apply(snapshot, this);
+        }
+        foreach (LayoutItemSnapshot snapshot in batch.LayoutItems)
+        {
+            LayoutItem(snapshot.Model).Apply(snapshot, this);
+        }
+        foreach (TabSnapshot snapshot in batch.Tabs)
+        {
+            Tab(snapshot.Model).Apply(snapshot, this);
+        }
+        foreach (LayoutSnapshot snapshot in batch.Layouts)
+        {
+            Layout(snapshot.Model).Apply(snapshot, this);
         }
     }
 }

@@ -14,6 +14,8 @@ namespace EmoTracker.Data.Layout
         Dictionary<string, LayoutItem> mUidToLayoutItem = new Dictionary<string, LayoutItem>();
         Dictionary<string, Layout> mKeyToLayout = new Dictionary<string, Layout>();
 
+        public IEnumerable<Layout> AllLayouts => mKeyToLayout.Values;
+
         public Layout FindLayout(string key)
         {
             Layout result = null;
@@ -97,7 +99,10 @@ namespace EmoTracker.Data.Layout
                     layout.Load(entry.Value, package);
 
                     if (layout.Root != null)
+                    {
                         mKeyToLayout[entry.Key] = layout;
+                        State?.RecordLayout(layout);
+                    }
                 }
 
                 return true;

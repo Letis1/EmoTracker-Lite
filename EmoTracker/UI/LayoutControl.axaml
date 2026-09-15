@@ -26,7 +26,7 @@
              node. Margin / HorizontalAlignment / VerticalAlignment go on the decorator
              (outside the transform); Width / Height / Min* / Max* / Effect stay on the inner Grid. -->
 
-        <DataTemplate DataType="layout:LayoutReference">
+        <DataTemplate DataType="local:LayoutReferenceCopy">
             <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
@@ -45,7 +45,7 @@
 
         <!-- RecentPinnedLocations MUST be declared before ArrayPanel because it extends
              ArrayPanel — Avalonia picks the first DataType match, so the derived type wins. -->
-        <DataTemplate DataType="layout:RecentPinnedLocations">
+        <DataTemplate DataType="local:PinnedLocationsCopy">
             <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
@@ -79,7 +79,7 @@
             </controls:ScaleDecorator>
         </DataTemplate>
 
-        <DataTemplate DataType="layout:ArrayPanel">
+        <DataTemplate DataType="local:ArrayPanelCopy">
             <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
@@ -111,7 +111,7 @@
             </controls:ScaleDecorator>
         </DataTemplate>
 
-        <DataTemplate DataType="layout:DockPanel">
+        <DataTemplate DataType="local:DockPanelCopy">
             <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
@@ -143,7 +143,7 @@
             </controls:ScaleDecorator>
         </DataTemplate>
 
-        <DataTemplate DataType="layout:CanvasPanel">
+        <DataTemplate DataType="local:CanvasPanelCopy">
             <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
@@ -179,7 +179,7 @@
             </controls:ScaleDecorator>
         </DataTemplate>
 
-        <DataTemplate DataType="layout:ViewBox">
+        <DataTemplate DataType="local:ViewBoxCopy">
             <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
@@ -210,7 +210,7 @@
             </controls:ScaleDecorator>
         </DataTemplate>
 
-        <DataTemplate DataType="layout:TabPanel">
+        <DataTemplate DataType="local:TabPanelCopy">
             <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
@@ -312,7 +312,7 @@
             </controls:ScaleDecorator>
         </DataTemplate>
 
-        <DataTemplate DataType="layout:MapPanel">
+        <DataTemplate DataType="local:MapPanelCopy">
             <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
@@ -332,7 +332,7 @@
         <!-- GroupBox MUST be declared before Container because GroupBox inherits Container —
              Avalonia picks the first DataType match (inheritance-based), so the more-derived
              type's template must come first. -->
-        <DataTemplate DataType="layout:GroupBox">
+        <DataTemplate DataType="local:GroupBoxCopy">
             <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
@@ -392,7 +392,7 @@
              first template whose DataType is assignable from the item. Placing
              Container first would shadow ScrollPanel (and any other Container
              subclass defined after it). -->
-        <DataTemplate DataType="layout:ScrollPanel">
+        <DataTemplate DataType="local:ScrollPanelCopy">
             <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
@@ -426,7 +426,7 @@
             </controls:ScaleDecorator>
         </DataTemplate>
 
-        <DataTemplate DataType="layout:Container">
+        <DataTemplate DataType="local:ContainerCopy">
             <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
@@ -455,7 +455,7 @@
             </controls:ScaleDecorator>
         </DataTemplate>
 
-        <DataTemplate DataType="layout:ItemGrid">
+        <DataTemplate DataType="local:ItemGridCopy">
             <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
@@ -468,12 +468,12 @@
                       MaxHeight="{Binding MaxHeight, Converter={x:Static converters:NegativeToInfinityDoubleConverter.Instance}}"
                       Effect="{Binding DropShadow, Converter={x:Static converters:BoolToDropShadowEffectConverter.Instance}}"
                       ClipToBounds="False">
-                    <local:ItemGridView DataContext="{Binding Data}" ClipToBounds="False" />
+                    <local:ItemGridView ClipToBounds="False" />
                 </Grid>
             </controls:ScaleDecorator>
         </DataTemplate>
 
-        <DataTemplate DataType="layout:Item">
+        <DataTemplate DataType="local:ItemLayoutCopy">
             <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
@@ -492,7 +492,7 @@
             </controls:ScaleDecorator>
         </DataTemplate>
 
-        <DataTemplate DataType="layout:Image">
+        <DataTemplate DataType="local:ImageLayoutCopy">
             <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
@@ -509,7 +509,7 @@
             </controls:ScaleDecorator>
         </DataTemplate>
 
-        <DataTemplate DataType="layout:TextBlock">
+        <DataTemplate DataType="local:TextBlockCopy">
             <controls:ScaleDecorator Scale="{Binding EffectiveScale}" Margin="{Binding Margin, Converter={x:Static converters:StringToThicknessConverter.Instance}}"
                                     HorizontalAlignment="{Binding HorizontalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}"
                                     VerticalAlignment="{Binding VerticalAlignment, Converter={x:Static converters:TrivialEnumConverter.Instance}}">
@@ -527,18 +527,18 @@
             </controls:ScaleDecorator>
         </DataTemplate>
 
-        <DataTemplate DataType="layout:LastClearedLocation">
+        <DataTemplate DataType="local:LastClearedLocationCopy">
             <ContentControl Content="{Binding Location}">
                 <ContentControl.ContentTemplate>
                     <DataTemplate>
-                        <local:LocationControl DataContext="{Binding PrimaryState.Locations.LastClearedLocation, Source={x:Static app:ApplicationModel.Instance}}"
+                        <local:LocationControl DataContext="{Binding}"
                                                Compact="{Binding DataContext.CompactDisplay, RelativeSource={RelativeSource Self}}" />
                     </DataTemplate>
                 </ContentControl.ContentTemplate>
             </ContentControl>
         </DataTemplate>
 
-        <DataTemplate DataType="layout:ButtonPopup">
+        <DataTemplate DataType="local:ButtonPopupCopy">
             <!-- Popup is a sibling of the ScaleDecorator so its content is NOT
                  affected by the ButtonPopup's EffectiveScale. -->
             <Grid>
@@ -599,7 +599,7 @@
 
     </UserControl.DataTemplates>
 
-    <Grid>
+    <Grid x:Name="LayoutHost">
         <Grid DataContext="{Binding Root}">
             <ContentControl Content="{Binding}"
                             HorizontalContentAlignment="Stretch"

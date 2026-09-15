@@ -73,6 +73,7 @@ namespace EmoTracker.Data.Layout
         protected void RefreshDisplayItems()
         {
             mDisplayLocations.Clear();
+            OwnerState?.RecordChange(this);
 
             var pinned = this.OwnerState?.Locations.PinnedLocations;
             if (pinned == null)

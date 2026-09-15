@@ -17,7 +17,7 @@ namespace EmoTracker.UI
 {
     public class ItemGridView : Control, ICustomHitTest
     {
-        ItemGrid mGrid;
+        ItemGridCopy mGrid;
 
         readonly Dictionary<ItemCopy, ImageReference> mItemIcons =
             new Dictionary<ItemCopy, ImageReference>();
@@ -50,10 +50,10 @@ namespace EmoTracker.UI
         protected override void OnDataContextChanged(EventArgs e)
         {
             base.OnDataContextChanged(e);
-            Attach(DataContext as ItemGrid);
+            Attach(DataContext as ItemGridCopy);
         }
 
-        void Attach(ItemGrid grid)
+        void Attach(ItemGridCopy grid)
         {
             if (ReferenceEquals(grid, mGrid)) return;
             if (mGrid != null) mGrid.PropertyChanged -= OnGridChanged;
@@ -76,7 +76,7 @@ namespace EmoTracker.UI
         {
             UnhookItems();
             if (mGrid == null) return;
-            foreach (ItemList row in mGrid.Rows)
+            foreach (IReadOnlyList<ITrackableItem> row in mGrid.Rows)
                 foreach (ITrackableItem item in row)
                 {
                     ItemCopy view = TrackerCopies.ItemFor(item);
@@ -136,7 +136,7 @@ namespace EmoTracker.UI
             double cellH = Math.Max(iconH + cell.Top + cell.Bottom, 10);
 
             double y = mOuter.Top;
-            foreach (ItemList row in mGrid.Rows)
+            foreach (IReadOnlyList<ITrackableItem> row in mGrid.Rows)
             {
                 var r = new Row { Top = y, Width = row.Count * cellW };
                 double relX = 0;

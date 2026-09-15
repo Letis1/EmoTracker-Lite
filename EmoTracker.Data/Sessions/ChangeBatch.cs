@@ -1,7 +1,9 @@
 ﻿#nullable enable
 using EmoTracker.Data.Items;
+using EmoTracker.Data.Layout;
 using EmoTracker.Data.Locations;
 using System.Collections.Generic;
+using LayoutModel = EmoTracker.Data.Layout.Layout;
 
 namespace EmoTracker.Data.Sessions;
 
@@ -13,13 +15,19 @@ public sealed class ChangeBatch
         IReadOnlyList<LocationSnapshot> locations,
         IReadOnlyList<SectionSnapshot> sections,
         IReadOnlyList<MapLocationSnapshot> mapLocations,
-        IReadOnlyList<MapSnapshot> maps)
+        IReadOnlyList<MapSnapshot> maps,
+        IReadOnlyList<LayoutSnapshot> layouts,
+        IReadOnlyList<LayoutItemSnapshot> layoutItems,
+        IReadOnlyList<TabSnapshot> tabs)
     {
         Items = items;
         Locations = locations;
         Sections = sections;
         MapLocations = mapLocations;
         Maps = maps;
+        Layouts = layouts;
+        LayoutItems = layoutItems;
+        Tabs = tabs;
     }
 
     public IReadOnlyList<ItemSnapshot> Items { get; }
@@ -32,7 +40,17 @@ public sealed class ChangeBatch
 
     public IReadOnlyList<MapSnapshot> Maps { get; }
 
-    internal static bool IsCopied(object model) => model is ITrackableItem or Location or Section or MapLocation or Map;
+    public IReadOnlyList<LayoutSnapshot> Layouts { get; }
+
+    public IReadOnlyList<LayoutItemSnapshot> LayoutItems { get; }
+
+    public IReadOnlyList<TabSnapshot> Tabs { get; }
+
+    internal static bool IsCopied(object model)
+    {
+        return model is ITrackableItem or Location or Section or MapLocation or Map
+            or LayoutModel or LayoutItem or TabPanel.Tab;
+    }
 
     internal static ChangeBatch Of(IEnumerable<object> models)
     {
@@ -41,6 +59,9 @@ public sealed class ChangeBatch
         List<SectionSnapshot> sections = [];
         List<MapLocationSnapshot> mapLocations = [];
         List<MapSnapshot> maps = [];
+        List<LayoutSnapshot> layouts = [];
+        List<LayoutItemSnapshot> layoutItems = [];
+        List<TabSnapshot> tabs = [];
 
         foreach (object model in models)
         {
@@ -61,9 +82,18 @@ public sealed class ChangeBatch
                 case Map map:
                     maps.Add(MapSnapshot.Of(map));
                     break;
+                case LayoutModel layout:
+                    layouts.Add(LayoutSnapshot.Of(layout));
+                    break;
+                case LayoutItem layoutItem:
+                    layoutItems.Add(LayoutItemSnapshot.Of(layoutItem));
+                    break;
+                case TabPanel.Tab tab:
+                    tabs.Add(TabSnapshot.Of(tab));
+                    break;
             }
         }
 
-        return new ChangeBatch(items, locations, sections, mapLocations, maps);
+        return new ChangeBatch(items, locations, sections, mapLocations, maps, layouts, layoutItems, tabs);
     }
 }
