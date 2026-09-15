@@ -1,5 +1,4 @@
 ﻿#nullable enable
-using EmoTracker.Core.Services;
 using EmoTracker.Data.Locations;
 using System.Collections.Generic;
 using System.Linq;
@@ -34,7 +33,11 @@ public sealed class LocationCopy(Location model) : CopyBase
     {
         get => _pinned;
         // The copy changes when the next batch confirms the model's value.
-        set => TrackerDispatch.Post(() => Model.Pinned = value);
+        set
+        {
+            string description = value ? $"Pinning {Name}" : $"Unpinning {Name}";
+            TrackerRequests.Submit(description, Model, () => Model.Pinned = value);
+        }
     }
 
     public AccessibilityLevel AccessibilityLevel => _accessibilityLevel;

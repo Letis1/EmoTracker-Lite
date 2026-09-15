@@ -217,7 +217,6 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         InitializePackageManagerViews();
 
         ActiveSession.PrimaryStateResolver = () => PrimaryState;
-        ApplicationSettings.ActiveSessionSettingsResolver = () => PrimaryState?.Settings;
         LayoutReferenceConverter.ActiveLayoutsResolver = () => PrimaryState?.Layouts;
 
         PrimaryState?.Scripts?.SetNotificationService(this);

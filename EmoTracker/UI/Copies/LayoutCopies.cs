@@ -1,5 +1,4 @@
 ﻿#nullable enable
-using EmoTracker.Core.Services;
 using EmoTracker.Data;
 using EmoTracker.Data.Layout;
 using EmoTracker.Data.Locations;
@@ -255,7 +254,7 @@ public sealed class TabPanelCopy(LayoutItem model) : LayoutItemCopy(model)
     {
         get => _currentTab;
         // The copy changes when the next batch confirms the model's value.
-        set => TrackerDispatch.Post(() => ((TabPanel)Model).CurrentTab = value?.Model);
+        set => TrackerRequests.Submit("Switching tabs", Model, () => ((TabPanel)Model).CurrentTab = value?.Model);
     }
 
     public HorizontalAlignment TabStripHorizontalAlignment => _tabStripHorizontalAlignment;

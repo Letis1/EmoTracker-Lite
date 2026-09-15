@@ -47,11 +47,6 @@ namespace EmoTracker.Data
         bool mbSeedAlwaysAllowClearing = Sessions.SessionSettings.DefaultAlwaysAllowClearing;
         bool mbSeedPinLocationsOnItemCapture = Sessions.SessionSettings.DefaultPinLocationsOnItemCapture;
 
-        public static Func<Sessions.SessionSettings> ActiveSessionSettingsResolver { get; set; }
-
-        Sessions.SessionSettings ActiveSessionSettings
-            => ActiveSessionSettingsResolver?.Invoke();
-
         internal void SeedIntoSession(Sessions.SessionSettings target)
         {
             if (target == null) return;
@@ -62,13 +57,13 @@ namespace EmoTracker.Data
             target.PinLocationsOnItemCapture = mbSeedPinLocationsOnItemCapture;
         }
 
+        // Defaults for new sessions. The UI asks the tracker to change the active session.
         public bool IgnoreAllLogic
         {
             get { return mbSeedIgnoreAllLogic; }
             set
             {
                 SetProperty(ref mbSeedIgnoreAllLogic, value);
-                PostToActiveSession(settings => settings.IgnoreAllLogic = value);
             }
         }
 
@@ -78,7 +73,6 @@ namespace EmoTracker.Data
             set
             {
                 SetProperty(ref mbSeedAutoUnpinLocationsOnClear, value);
-                PostToActiveSession(settings => settings.AutoUnpinLocationsOnClear = value);
             }
         }
 
@@ -88,7 +82,6 @@ namespace EmoTracker.Data
             set
             {
                 SetProperty(ref mbSeedAlwaysAllowClearing, value);
-                PostToActiveSession(settings => settings.AlwaysAllowClearing = value);
             }
         }
 
@@ -98,7 +91,6 @@ namespace EmoTracker.Data
             set
             {
                 SetProperty(ref mbSeedPinLocationsOnItemCapture, value);
-                PostToActiveSession(settings => settings.PinLocationsOnItemCapture = value);
             }
         }
 
@@ -108,17 +100,7 @@ namespace EmoTracker.Data
             set
             {
                 SetProperty(ref mbSeedDisplayAllLocations, value);
-                PostToActiveSession(settings => settings.DisplayAllLocations = value);
             }
-        }
-
-        // The session belongs to the tracker thread. These properties hold the defaults a new session starts with.
-        void PostToActiveSession(Action<Sessions.SessionSettings> apply)
-        {
-            Sessions.SessionSettings settings = ActiveSessionSettings;
-            if (settings == null) { return; }
-
-            TrackerDispatch.Post(() => apply(settings));
         }
 
         bool mbFastTooltips = false;

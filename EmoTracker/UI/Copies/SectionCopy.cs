@@ -1,5 +1,4 @@
 ﻿#nullable enable
-using EmoTracker.Core.Services;
 using EmoTracker.Data;
 using EmoTracker.Data.Locations;
 using EmoTracker.Data.Media;
@@ -52,7 +51,7 @@ public sealed class SectionCopy(Section model) : CopyBase
     {
         get => _availableChestCount;
         // The copy changes when the next batch confirms the model's value.
-        set => TrackerDispatch.Post(() => Model.AvailableChestCount = value);
+        set => TrackerRequests.Submit($"Updating {Name}", Model, () => Model.AvailableChestCount = value);
     }
 
     public bool ClearAsGroup => _clearAsGroup;

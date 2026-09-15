@@ -1,5 +1,4 @@
 ﻿#nullable enable
-using EmoTracker.Core.Services;
 using EmoTracker.Data;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -24,7 +23,7 @@ public sealed class ScriptLogCopy
 
     public void RequestClear()
     {
-        TrackerDispatch.Post(() => Model.ClearLogCommand.Execute(null));
+        TrackerRequests.Submit("Clearing the log", Model, () => Model.ClearLogCommand.Execute(null));
     }
 
     internal void Add(IEnumerable<ScriptLogLine> lines)

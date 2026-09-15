@@ -1,5 +1,4 @@
 ﻿#nullable enable
-using EmoTracker.Core.Services;
 using EmoTracker.Data;
 using EmoTracker.Data.Notes;
 using System.Collections.Generic;
@@ -20,12 +19,12 @@ public sealed class NoteTakingSiteCopy(NoteTakingSite model) : CopyBase
 
     public void AddNote()
     {
-        TrackerDispatch.Post(() => Model.AddNote(new MarkdownTextWithItemsNote()));
+        TrackerRequests.Submit("Adding a note", Model, () => Model.AddNote(new MarkdownTextWithItemsNote()));
     }
 
     public void RemoveNote(NoteCopy note)
     {
-        TrackerDispatch.Post(() => Model.RemoveNote(note.Model));
+        TrackerRequests.Submit("Removing a note", note.Model, () => Model.RemoveNote(note.Model));
     }
 
     internal void Apply(NoteTakingSiteSnapshot snapshot, TrackerCopies copies)
@@ -56,7 +55,7 @@ public sealed class NoteCopy(Note model) : CopyBase
             _markdownSourcePending = true;
             _sentMarkdownSource = value;
             SetMarkdownSource(value);
-            TrackerDispatch.Post(() => note.MarkdownSource = value);
+            TrackerRequests.Submit("Editing a note", Model, () => note.MarkdownSource = value);
         }
     }
 
@@ -68,12 +67,12 @@ public sealed class NoteCopy(Note model) : CopyBase
 
     public void AddItem(ITrackableItem item)
     {
-        TrackerDispatch.Post(() => (Model as IItemCollection)?.AddItem(item));
+        TrackerRequests.Submit("Adding a note item", Model, () => (Model as IItemCollection)?.AddItem(item));
     }
 
     public void RemoveItem(ITrackableItem item)
     {
-        TrackerDispatch.Post(() => (Model as IItemCollection)?.RemoveItem(item));
+        TrackerRequests.Submit("Removing a note item", Model, () => (Model as IItemCollection)?.RemoveItem(item));
     }
 
     internal void Apply(NoteSnapshot snapshot)
