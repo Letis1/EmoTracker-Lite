@@ -22,6 +22,7 @@ namespace EmoTracker.UI
         readonly Dictionary<ItemCopy, ImageReference> mItemIcons =
             new Dictionary<ItemCopy, ImageReference>();
 
+        readonly Dictionary<ITrackableItem, int> _pendingCounts = new Dictionary<ITrackableItem, int>();
         readonly List<Row> mRows = new List<Row>();
         double mContentWidth;
         Thickness mOuter;
@@ -116,6 +117,47 @@ namespace EmoTracker.UI
 
         void OnIconChanged(object sender, PropertyChangedEventArgs e) => InvalidateVisual();
 
+        protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+        {
+            base.OnAttachedToVisualTree(e);
+            PendingMarker.Refresh += UpdatePending;
+            UpdatePending();
+        }
+
+        protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+        {
+            PendingMarker.Refresh -= UpdatePending;
+            base.OnDetachedFromVisualTree(e);
+        }
+
+        void UpdatePending()
+        {
+            bool changed = false;
+            foreach (Row row in mRows)
+            {
+                foreach (Cell cell in row.Cells)
+                {
+                    if (cell.Item == null) { continue; }
+
+                    int count = PendingMarker.CountFor(cell.Item);
+                    _pendingCounts.TryGetValue(cell.Item, out int drawn);
+                    if (count == drawn) { continue; }
+
+                    changed = true;
+                    if (count == 0)
+                    {
+                        _pendingCounts.Remove(cell.Item);
+                    }
+                    else
+                    {
+                        _pendingCounts[cell.Item] = count;
+                    }
+                }
+            }
+
+            if (changed) { InvalidateVisual(); }
+        }
+
         static Thickness ParseThickness(string s, Thickness fallback)
         {
             if (string.IsNullOrWhiteSpace(s)) return fallback;
@@ -204,6 +246,17 @@ namespace EmoTracker.UI
                         DrawBadge(context, new Rect(off + c.RelX, c.Top, c.W, c.H), badge, badgeFont,
                             c.View.BadgeTextColor);
                     }
+                }
+            }
+
+            foreach (Row row in mRows)
+            {
+                double offset = RowOffset(row);
+                foreach (Cell cell in row.Cells)
+                {
+                    if (cell.Item == null || !_pendingCounts.TryGetValue(cell.Item, out int count)) { continue; }
+
+                    PendingMarker.Draw(context, new Rect(offset + cell.RelX, cell.Top, cell.W, cell.H), count);
                 }
             }
         }

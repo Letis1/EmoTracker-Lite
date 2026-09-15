@@ -80,5 +80,6 @@
                 </ControlTemplate>
             </Button.Template>
         </Button>
+        <local:PendingMarker Target="{Binding DataContext, RelativeSource={RelativeSource AncestorType=local:TrackableItemControl}}"/>
     </Grid>
 </UserControl>

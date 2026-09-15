@@ -57,6 +57,23 @@ public static class TrackerRequests
         return false;
     }
 
+    public static int PendingCount(object target, out TimeSpan oldestAge)
+    {
+        int count = 0;
+        oldestAge = TimeSpan.Zero;
+        foreach (TrackerRequest request in _pending)
+        {
+            if (!ReferenceEquals(request.Target, target)) { continue; }
+
+            if (count == 0)
+            {
+                oldestAge = request.Age;
+            }
+            count++;
+        }
+        return count;
+    }
+
     static void Complete(TrackerRequest request)
     {
         _pending.Remove(request);

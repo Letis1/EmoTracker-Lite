@@ -52,5 +52,6 @@
         -->
         <ContentPresenter Content="{Binding}"
                           ContentTemplate="{Binding CurrentTemplate, RelativeSource={RelativeSource AncestorType=local:ChestListControl}}" />
+        <local:PendingMarker Target="{Binding Model}"/>
     </Grid>
 </UserControl>
