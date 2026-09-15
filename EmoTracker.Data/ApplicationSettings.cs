@@ -160,7 +160,7 @@ namespace EmoTracker.Data
             set { SetProperty(ref mbFastTooltips, value); }
         }
 
-        bool mbSupportLua53VersionChecks = false;
+        bool mbSupportLua53VersionChecks = true;
         public bool SupportLua53VersionChecks
         {
             get { return mbSupportLua53VersionChecks; }
@@ -317,7 +317,7 @@ namespace EmoTracker.Data
                         PinLocationsOnItemCapture = root.GetValue<bool>("tracking_pin_locations_on_item_capture", true);
 
                         FastToolTips = root.GetValue<bool>("assistance_fast_tool_tips", false);
-                        SupportLua53VersionChecks = root.GetValue<bool>("lua_support_53_version_checks", false);
+                        SupportLua53VersionChecks = root.GetValue<bool>("lua_support_53_version_checks", true);
 
                         JArray repositories = root.GetValue<JArray>("package_repositories");
                         if (repositories != null)
