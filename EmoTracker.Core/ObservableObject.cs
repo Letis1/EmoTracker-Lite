@@ -11,31 +11,28 @@ namespace EmoTracker.Core
         public event PropertyChangedEventHandler PropertyChanged;
         public event PropertyChangingEventHandler PropertyChanging;
 
-        static int _suspendDepth = 0;
-        static readonly object _suspendLock = new object();
-        static Dictionary<ObservableObject, HashSet<string>> _pendingNotifications = null;
+        // Suspending holds back notifications raised on the suspending thread only.
+        [ThreadStatic]
+        static Dictionary<ObservableObject, HashSet<string>> _pendingNotifications;
+        [ThreadStatic]
+        static int _suspendDepth;
 
         public static IDisposable SuspendNotifications()
         {
-            lock (_suspendLock)
+            if (_suspendDepth == 0)
             {
-                if (_suspendDepth == 0)
-                    _pendingNotifications = new Dictionary<ObservableObject, HashSet<string>>();
-                _suspendDepth++;
+                _pendingNotifications = new Dictionary<ObservableObject, HashSet<string>>();
             }
+            _suspendDepth++;
             return new NotificationSuspension();
         }
 
         static void ResumeNotifications()
         {
-            Dictionary<ObservableObject, HashSet<string>> pending;
-            lock (_suspendLock)
-            {
-                if (--_suspendDepth > 0)
-                    return;
-                pending = _pendingNotifications;
-                _pendingNotifications = null;
-            }
+            if (--_suspendDepth > 0) { return; }
+
+            Dictionary<ObservableObject, HashSet<string>> pending = _pendingNotifications;
+            _pendingNotifications = null;
             if (pending != null)
                 foreach (var kvp in pending)
                     foreach (var name in kvp.Value)
@@ -86,26 +83,22 @@ namespace EmoTracker.Core
 
         protected virtual void NotifyPropertyChanged([CallerMemberName] string propertyName = null)
         {
-            lock (_suspendLock)
+            if (_suspendDepth > 0 && _pendingNotifications != null)
             {
-                if (_suspendDepth > 0)
+                if (!_pendingNotifications.TryGetValue(this, out HashSet<string> names))
                 {
-                    if (!_pendingNotifications.TryGetValue(this, out var names))
-                        _pendingNotifications[this] = names = new HashSet<string>();
-                    names.Add(propertyName);
-                    return;
+                    names = new HashSet<string>();
+                    _pendingNotifications[this] = names;
                 }
+                names.Add(propertyName);
+                return;
             }
             FirePropertyChanged(propertyName);
         }
 
         protected virtual void NotifyPropertyChanging([CallerMemberName] string propertyName = null)
         {
-            lock (_suspendLock)
-            {
-                if (_suspendDepth > 0)
-                    return;
-            }
+            if (_suspendDepth > 0) { return; }
 
             var pc = PropertyChanging;
             if (pc != null)
