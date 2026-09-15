@@ -70,7 +70,7 @@ namespace EmoTracker.UI
             foreach (ItemSnapshot snapshot in batch.Items)
                 Item(snapshot.Item).Apply(snapshot);
             foreach (SectionSnapshot snapshot in batch.Sections)
-                Section(snapshot.Model).Apply(snapshot);
+                Section(snapshot.Model).Apply(snapshot, this);
             foreach (LocationSnapshot snapshot in batch.Locations)
                 Location(snapshot.Model).Apply(snapshot, this);
             foreach (MapLocationSnapshot snapshot in batch.MapLocations)

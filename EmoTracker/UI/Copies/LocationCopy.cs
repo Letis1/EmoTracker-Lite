@@ -1,3 +1,4 @@
+using EmoTracker.Core.Services;
 using EmoTracker.Data;
 using EmoTracker.Data.Locations;
 using EmoTracker.Data.Notes;
@@ -28,7 +29,12 @@ namespace EmoTracker.UI
         public string Color => mColor;
 
         bool mPinned;
-        public bool Pinned => mPinned;
+        public bool Pinned
+        {
+            get => mPinned;
+            // The copy changes when the next batch confirms the model's value.
+            set => TrackerDispatch.Post(() => Model.Pinned = value);
+        }
 
         AccessibilityLevel mAccessibilityLevel;
         public AccessibilityLevel AccessibilityLevel => mAccessibilityLevel;

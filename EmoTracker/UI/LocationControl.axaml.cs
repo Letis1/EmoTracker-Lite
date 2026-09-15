@@ -1,4 +1,5 @@
 #nullable enable annotations
+using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
@@ -20,6 +21,12 @@ namespace EmoTracker.UI
         public LocationControl()
         {
             InitializeComponent();
+        }
+
+        protected override void OnDataContextChanged(EventArgs e)
+        {
+            base.OnDataContextChanged(e);
+            Root.DataContext = TrackerCopies.LocationFor(DataContext as Data.Locations.Location);
         }
 
         public static readonly StyledProperty<bool> CompactProperty =

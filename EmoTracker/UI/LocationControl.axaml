@@ -39,7 +39,8 @@
         </ControlTheme>
     </UserControl.Resources>
 
-    <Grid VerticalAlignment="Top"
+    <Grid x:Name="Root"
+          VerticalAlignment="Top"
           MinWidth="100"
           MaxWidth="{Binding ComputedMaxWidth, RelativeSource={RelativeSource AncestorType=local:LocationControl}}"
           MaxHeight="{Binding ComputedMaxHeight, RelativeSource={RelativeSource AncestorType=local:LocationControl}}">

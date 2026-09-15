@@ -1,3 +1,4 @@
+using EmoTracker.Core.Services;
 using EmoTracker.Data;
 using EmoTracker.Data.Locations;
 using EmoTracker.Data.Media;
@@ -31,8 +32,8 @@ namespace EmoTracker.UI
         ITrackableItem mHostedItem;
         public ITrackableItem HostedItem => mHostedItem;
 
-        ITrackableItem mCapturedItem;
-        public ITrackableItem CapturedItem => mCapturedItem;
+        ItemCopy mCapturedItem;
+        public ItemCopy CapturedItem => mCapturedItem;
 
         bool mCaptureItem;
         public bool CaptureItem => mCaptureItem;
@@ -44,7 +45,12 @@ namespace EmoTracker.UI
         public uint ChestCount => mChestCount;
 
         uint mAvailableChestCount;
-        public uint AvailableChestCount => mAvailableChestCount;
+        public uint AvailableChestCount
+        {
+            get => mAvailableChestCount;
+            // The copy changes when the next batch confirms the model's value.
+            set => TrackerDispatch.Post(() => Model.AvailableChestCount = value);
+        }
 
         bool mClearAsGroup;
         public bool ClearAsGroup => mClearAsGroup;
@@ -64,7 +70,7 @@ namespace EmoTracker.UI
         ImageReference mUnavailableClosedChestImage;
         public ImageReference UnavailableClosedChestImage => mUnavailableClosedChestImage;
 
-        internal void Apply(SectionSnapshot snapshot)
+        internal void Apply(SectionSnapshot snapshot, TrackerCopies copies)
         {
             Set(ref mName, snapshot.Name, nameof(Name));
             Set(ref mThumbnail, snapshot.Thumbnail, nameof(Thumbnail));
@@ -72,7 +78,7 @@ namespace EmoTracker.UI
             Set(ref mAccessibilityLevel, snapshot.AccessibilityLevel, nameof(AccessibilityLevel));
             Set(ref mGateItem, snapshot.GateItem, nameof(GateItem));
             Set(ref mHostedItem, snapshot.HostedItem, nameof(HostedItem));
-            Set(ref mCapturedItem, snapshot.CapturedItem, nameof(CapturedItem));
+            Set(ref mCapturedItem, snapshot.CapturedItem != null ? copies.Item(snapshot.CapturedItem) : null, nameof(CapturedItem));
             Set(ref mCaptureItem, snapshot.CaptureItem, nameof(CaptureItem));
             Set(ref mItemCaptureLayout, snapshot.ItemCaptureLayout, nameof(ItemCaptureLayout));
             Set(ref mChestCount, snapshot.ChestCount, nameof(ChestCount));

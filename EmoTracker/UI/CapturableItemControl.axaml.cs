@@ -35,6 +35,8 @@ namespace EmoTracker.UI
 
         #region --- Commands ---
 
+        Section? HostSection => (DataContext as SectionCopy)?.Model ?? DataContext as Section;
+
         public ICommand SelectItemCommand => mProgressCmd;
 
         public ICommand ClearItemCommand => mClearCmd;
@@ -59,7 +61,7 @@ namespace EmoTracker.UI
 
             public void Execute(object? parameter)
             {
-                Section? section = mHost.DataContext as Section;
+                Section? section = mHost.HostSection;
                 IItemCollection? itemCollection = mHost.DataContext as IItemCollection;
 
                 if (section != null)
@@ -105,11 +107,11 @@ namespace EmoTracker.UI
             }
 
             public bool CanExecute(object? parameter) =>
-                mHost.DataContext as Section != null;
+                mHost.HostSection != null;
 
             public void Execute(object? parameter)
             {
-                Section? section = mHost.DataContext as Section;
+                Section? section = mHost.HostSection;
                 if (section != null)
                 {
                     section.CapturedItem = null;
