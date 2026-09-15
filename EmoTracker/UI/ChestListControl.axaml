@@ -43,7 +43,7 @@
             </ItemsControl>
         </DataTemplate>
     </UserControl.Resources>
-    <Grid>
+    <Grid local:PressFeedback.IsEnabled="True">
         <!--
             WPF used a ContentPresenter with a DataTrigger to switch between CompactTemplate
             and FullTemplate based on the Compact property. Avalonia does not support

@@ -23,6 +23,7 @@ namespace EmoTracker.UI
             new Dictionary<ItemCopy, ImageReference>();
 
         readonly Dictionary<ITrackableItem, int> _pendingCounts = new Dictionary<ITrackableItem, int>();
+        ITrackableItem _pressedItem;
         readonly List<Row> mRows = new List<Row>();
         double mContentWidth;
         Thickness mOuter;
@@ -229,7 +230,12 @@ namespace EmoTracker.UI
                     {
                         if (c.View?.Icon?.ResolvedImage is IImage img)
                         {
-                            context.DrawImage(img, FitUniform(img, new Rect(off + c.RelX, c.Top, c.W, c.H)));
+                            var box = new Rect(off + c.RelX, c.Top, c.W, c.H);
+                            if (c.Item != null && ReferenceEquals(c.Item, _pressedItem))
+                            {
+                                box = PressFeedback.Shrink(box);
+                            }
+                            context.DrawImage(img, FitUniform(img, box));
                         }
                     }
                 }
@@ -330,9 +336,36 @@ namespace EmoTracker.UI
 
         public bool HitTest(Point point) => HitItem(point) != null;
 
+        protected override void OnPointerPressed(PointerPressedEventArgs e)
+        {
+            base.OnPointerPressed(e);
+            SetPressed(HitItem(e.GetPosition(this)));
+        }
+
+        protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+        {
+            base.OnPointerCaptureLost(e);
+            SetPressed(null);
+        }
+
+        protected override void OnPointerExited(PointerEventArgs e)
+        {
+            base.OnPointerExited(e);
+            SetPressed(null);
+        }
+
+        void SetPressed(ITrackableItem item)
+        {
+            if (ReferenceEquals(item, _pressedItem)) { return; }
+
+            _pressedItem = item;
+            InvalidateVisual();
+        }
+
         protected override void OnPointerReleased(PointerReleasedEventArgs e)
         {
             base.OnPointerReleased(e);
+            SetPressed(null);
             if (mGrid == null) return;
             ITrackableItem hit = HitItem(e.GetPosition(this));
             if (hit == null) return;

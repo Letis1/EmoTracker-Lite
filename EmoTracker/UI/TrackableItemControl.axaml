@@ -6,6 +6,7 @@
              xmlns:data="clr-namespace:EmoTracker.Data;assembly=EmoTracker.Data"
              xmlns:converters="clr-namespace:EmoTracker.UI.Converters;assembly=EmoTracker.UI">
     <Grid x:Name="Root"
+          local:PressFeedback.IsEnabled="True"
           ToolTip.Tip="{Binding Name, Converter={x:Static local:TrackableItemControl.EmptyStringToNullConverter}}"
           ToolTip.ShowDelay="{Binding FastToolTips, Source={x:Static data:ApplicationSettings.Instance}, Converter={x:Static local:TrackableItemControl.FastToolTipsToDelayConverter}}"
           Opacity="{Binding Converter={x:Static local:TrackableItemControl.NullToZeroOpacityConverter}}"
