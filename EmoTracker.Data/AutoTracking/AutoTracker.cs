@@ -219,6 +219,15 @@ namespace EmoTracker.Data.AutoTracking
 
         public IAutoTrackingProvider ActiveConnector => ActiveProvider;
 
+        public ConnectorTypeDesc SelectedConnectorType
+        {
+            get
+            {
+                IAutoTrackingProvider provider = ActiveProvider ?? SelectedProvider;
+                return provider == null ? null : new ConnectorTypeDesc(provider.ConnectorName);
+            }
+        }
+
         private void ActiveProvider_ConnectionStatusChanged(object sender, bool connected)
         {
             Dispatch.BeginInvoke(() =>

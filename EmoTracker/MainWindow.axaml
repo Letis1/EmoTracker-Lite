@@ -135,6 +135,9 @@
                                 <MenuItem Header="Report Lua 5.3 to Pack Scripts" ToggleType="CheckBox"
                                           ToolTip.Tip="Some packs only load auto tracking when they see Lua 5.3. Takes effect the next time a pack loads."
                                           IsChecked="{Binding SupportLua53VersionChecks, Mode=TwoWay, Source={x:Static data:ApplicationSettings.Instance}}"/>
+                                <MenuItem Header="Report FxPakPro as SD2SNES to Pack Scripts" ToggleType="CheckBox"
+                                          ToolTip.Tip="Some SNES packs only read SNI's FxPakPro address space correctly when the connector is named SD2SNES."
+                                          IsChecked="{Binding ReportFxPakProAsSd2Snes, Mode=TwoWay, Source={x:Static data:ApplicationSettings.Instance}}"/>
                             </MenuItem>
                             <MenuItem Header="Tracker">
                                 <MenuItem Header="Save" InputGesture="{ui:PlatformGesture S}"

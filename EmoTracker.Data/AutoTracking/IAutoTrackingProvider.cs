@@ -9,6 +9,9 @@ namespace EmoTracker.Data.AutoTracking
     {
         string UID { get; }
         string DisplayName { get; }
+
+        // What pack scripts read as AutoTracker.SelectedConnectorType.Name.
+        string ConnectorName { get; }
         IReadOnlyList<GamePlatform> SupportedPlatforms { get; }
 
         Task RefreshDevicesAsync();

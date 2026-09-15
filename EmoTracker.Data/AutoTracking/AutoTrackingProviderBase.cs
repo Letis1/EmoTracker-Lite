@@ -9,6 +9,7 @@ namespace EmoTracker.Data.AutoTracking
     {
         public abstract string UID { get; }
         public abstract string DisplayName { get; }
+        public virtual string ConnectorName => DisplayName;
         public abstract IReadOnlyList<GamePlatform> SupportedPlatforms { get; }
 
         public abstract Task RefreshDevicesAsync();

@@ -46,6 +46,14 @@ namespace EmoTracker.Providers.SNI
 
         public override string UID => "sni";
         public override string DisplayName => "SNI";
+
+        // Packs written for the SD2SNES connector read the FxPakPro address space when they see its name.
+        public override string ConnectorName =>
+            ApplicationSettings.Instance.ReportFxPakProAsSd2Snes
+                && Options.FirstOrDefault(o => o.Key == "address_space")?.Value is not ("SnesABus" or "Raw")
+                ? "SD2SNES"
+                : DisplayName;
+
         public override IReadOnlyList<GamePlatform> SupportedPlatforms => sSupportedPlatforms;
         public override IReadOnlyList<IAutoTrackingDevice> AvailableDevices => mAvailableDevices;
 
