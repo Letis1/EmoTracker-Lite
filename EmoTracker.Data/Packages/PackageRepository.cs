@@ -1,14 +1,14 @@
-﻿#pragma warning disable SYSLIB0014 // WebClient is obsolete
-using EmoTracker.Core;
+﻿using EmoTracker.Core;
+using EmoTracker.Core.Services;
 using EmoTracker.Data.JSON;
-using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
-using System.Net;
+using System.Net.Http;
+using System.Threading.Tasks;
 
 namespace EmoTracker.Data.Packages
 {
@@ -86,33 +86,20 @@ namespace EmoTracker.Data.Packages
         GamePack mExistingPackage;
         PackageStatus mStatus = PackageStatus.Available;
         PackageFlags mFlags = PackageFlags.None;
-        WebClient mWebClient;
         DownloadStatus mDownloadStatus;
         int mDownloadProgress = 0;
         ObservableCollection<VariantEntry> mVariants = new ObservableCollection<VariantEntry>();
 
-        public PackageRepositoryEntry(PackageRepository owner)
-            : this(owner, true)
-        {
-        }
+        static readonly HttpClient _downloadClient = CreateDownloadClient();
 
-        PackageRepositoryEntry(PackageRepository owner, bool createDownloader)
+        public PackageRepositoryEntry(PackageRepository owner)
         {
             mOwner = owner;
-
-            if (!createDownloader)
-                return;
-
-            mWebClient = new WebClient();
-            mWebClient.Headers.Add("User-Agent", string.Format("EmoTrackerLite/{0}", ApplicationVersion.Current.ToString(1)));
-            mWebClient.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.BypassCache);
-            mWebClient.DownloadFileCompleted += MWebClient_DownloadFileCompleted;
-            mWebClient.DownloadProgressChanged += MWebClient_DownloadProgressChanged;
         }
 
         internal static PackageRepositoryEntry FromInstalledPackage(GamePack package)
         {
-            var entry = new PackageRepositoryEntry(null, false)
+            var entry = new PackageRepositoryEntry(null)
             {
                 Name = package.DisplayName,
                 Game = package.Game,
@@ -191,7 +178,13 @@ namespace EmoTracker.Data.Packages
         public Version Version
         {
             get { return mVersion; }
-            set { SetProperty(ref mVersion, value); }
+            set
+            {
+                if (SetProperty(ref mVersion, value) && mExistingPackage != null)
+                {
+                    UpdatePackageStatus();
+                }
+            }
         }
 
         public int DownloadProgress
@@ -207,21 +200,25 @@ namespace EmoTracker.Data.Packages
             {
                 if (SetProperty(ref mExistingPackage, value))
                 {
-                    if (mExistingPackage == null)
-                    {
-                        Status = PackageStatus.Available;
-                    }
-                    else if (Version > mExistingPackage.Version)
-                    {
-                        Status = PackageStatus.UpdateAvailable;
-                    }
-                    else
-                    {
-                        Status = PackageStatus.Installed;
-                    }
-
+                    UpdatePackageStatus();
                     NotifyPropertyChanged(nameof(ShowsSeparateUninstall));
                 }
+            }
+        }
+
+        void UpdatePackageStatus()
+        {
+            if (mExistingPackage == null)
+            {
+                Status = PackageStatus.Available;
+            }
+            else if (Version > mExistingPackage.Version)
+            {
+                Status = PackageStatus.UpdateAvailable;
+            }
+            else
+            {
+                Status = PackageStatus.Installed;
             }
         }
 
@@ -236,23 +233,110 @@ namespace EmoTracker.Data.Packages
         }
 
         #region -- Download Support --
-        public void Install()
+        public async Task InstallAsync()
         {
             PackageManager.Instance.DownloadNotInProgress = false;
             DownloadStatus = DownloadStatus.InProgress;
-            string temp = Path.GetTempFileName();
+            string uniqueId = mUID;
+            string existingPackagePath = ExistingPackage?.RootPath;
+            bool isFirstInstalledPackage = !PackageManager.Instance.InstalledPackages.Any();
+            bool existingPackageWasActive = ExistingPackage
+                == Sessions.ActiveSession.Primary?.PackageInstance?.GamePackage;
+            string temporaryPath = Path.GetTempFileName();
 
             try
             {
-                mWebClient.DownloadFileAsync(new Uri(mURL), temp, temp);
+                var progress = new Progress<int>(percent => DownloadProgress = percent);
+                await DownloadAsync(new Uri(mURL), temporaryPath, progress);
+                if (new FileInfo(temporaryPath).Length == 0)
+                {
+                    throw new InvalidDataException("The downloaded package is empty.");
+                }
+
+                PackageArchiveInstaller.Install(
+                    temporaryPath,
+                    uniqueId,
+                    PackageManager.PackInstallPath,
+                    existingPackagePath);
+
+                PackageManager.Instance.Rescan();
+
+                ExistingPackage = PackageManager.Instance.FindInstalledPackage(uniqueId);
+
+                var primary = Sessions.ActiveSession.Primary;
+                if (isFirstInstalledPackage && primary != null)
+                {
+                    PackVariant variant = ExistingPackage.AvailableVariants.FirstOrDefault();
+                    primary.ActivatePackage(ExistingPackage, variant);
+                }
+                else if (existingPackageWasActive && ExistingPackage != null && primary != null)
+                {
+                    PackVariant variant =
+                        ExistingPackage.FindVariant(ApplicationSettings.Instance.LastActivePackageVariant)
+                        ?? ExistingPackage.AvailableVariants.FirstOrDefault();
+                    primary.ActivatePackage(ExistingPackage, variant);
+                }
+
+                DownloadStatus = DownloadStatus.Complete;
             }
-            catch
+            catch (Exception e)
             {
-                try { File.Delete(temp); }
-                catch { }
+                Log.Warn(e, "Could not install package {0} from {1}", uniqueId, mURL);
                 Status = PackageStatus.DownloadError;
                 DownloadStatus = DownloadStatus.Error;
+            }
+            finally
+            {
+                try
+                {
+                    File.Delete(temporaryPath);
+                }
+                catch { }
+
                 PackageManager.Instance.DownloadNotInProgress = true;
+            }
+        }
+
+        static HttpClient CreateDownloadClient()
+        {
+            var client = new HttpClient();
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(
+                string.Format("EmoTrackerLite/{0}", ApplicationVersion.Current.ToString(1)));
+            return client;
+        }
+
+        static async Task DownloadAsync(Uri uri, string path, IProgress<int> progress)
+        {
+            using HttpResponseMessage response = await _downloadClient
+                .GetAsync(uri, HttpCompletionOption.ResponseHeadersRead)
+                .ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            long? length = response.Content.Headers.ContentLength;
+
+            await using Stream source = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+            await using var target = new FileStream(
+                path,
+                FileMode.Create,
+                FileAccess.Write,
+                FileShare.None,
+                bufferSize: 81920,
+                useAsync: true);
+            byte[] buffer = new byte[81920];
+            long received = 0;
+            int reported = -1;
+            int read;
+            while ((read = await source.ReadAsync(buffer).ConfigureAwait(false)) > 0)
+            {
+                await target.WriteAsync(buffer.AsMemory(0, read)).ConfigureAwait(false);
+                received += read;
+                if (length is not > 0) { continue; }
+
+                int percent = (int)(received * 100 / length.Value);
+                if (percent != reported)
+                {
+                    reported = percent;
+                    progress.Report(percent);
+                }
             }
         }
 
@@ -293,7 +377,6 @@ namespace EmoTracker.Data.Packages
                 }
 
                 PackageManager.Instance.Rescan();
-                mOwner?.Reload();
             }
             return UninstallResult.Success;
         }
@@ -316,82 +399,40 @@ namespace EmoTracker.Data.Packages
             return BackupOverrideResult.Success;
         }
 
-        private void MWebClient_DownloadProgressChanged(object sender, DownloadProgressChangedEventArgs e)
-        {
-            if (System.Environment.OSVersion.Version.Major >= 10)
-                DownloadProgress = e.ProgressPercentage;
-        }
-        private void MWebClient_DownloadFileCompleted(object sender, System.ComponentModel.AsyncCompletedEventArgs e)
-        {
-            try
-            {
-                if (e.Error == null)
-                {
-                    string path = e.UserState as string;
-                    if (!string.IsNullOrWhiteSpace(path) && File.Exists(path) && new FileInfo(path).Length > 0)
-                    {
-                        bool bIsFirstInstalledPackage = PackageManager.Instance.InstalledPackages.Count() == 0;
-                        bool bExistingIsActive = ExistingPackage == Sessions.ActiveSession.Primary?.PackageInstance?.GamePackage;
-
-                        PackageArchiveInstaller.Install(
-                            path,
-                            UID,
-                            PackageManager.PackInstallPath,
-                            ExistingPackage?.RootPath);
-
-                        PackageManager.Instance.Rescan();
-                        mOwner?.Reload();
-
-                        ExistingPackage = PackageManager.Instance.FindInstalledPackage(UID);
-
-                        var primary = Sessions.ActiveSession.Primary;
-                        if (bIsFirstInstalledPackage && primary != null)
-                        {
-                            var variant = ExistingPackage.AvailableVariants.Count() > 0
-                                ? ExistingPackage.AvailableVariants.First()
-                                : null;
-                            primary.ActivatePackage(ExistingPackage, variant);
-                        }
-                        else if (bExistingIsActive && ExistingPackage != null && primary != null)
-                        {
-                            PackVariant variant = ExistingPackage.FindVariant(ApplicationSettings.Instance.LastActivePackageVariant) ?? ExistingPackage.AvailableVariants.FirstOrDefault();
-                            primary.ActivatePackage(ExistingPackage, variant);
-                        }
-
-                        DownloadStatus = DownloadStatus.Complete;
-                        return;
-                    }
-                }
-
-                Status = PackageStatus.DownloadError;
-                DownloadStatus = DownloadStatus.Error;
-            }
-            catch (Exception outerException)
-            {
-                System.Diagnostics.Debug.WriteLine(outerException);
-                Status = PackageStatus.DownloadError;
-                DownloadStatus = DownloadStatus.Error;
-            }
-            finally
-            {
-                string path = e.UserState as string;
-                if (!string.IsNullOrWhiteSpace(path))
-                {
-                    try { File.Delete(path); }
-                    catch { }
-                }
-
-                PackageManager.Instance.DownloadNotInProgress = true;
-            }
-        }
-
         #endregion
     }
 
     public class PackageRepository : ObservableObject
     {
+        internal sealed class RepositorySnapshot
+        {
+            public string Name { get; init; }
+
+            public List<EntrySnapshot> Packages { get; } = [];
+        }
+
+        internal sealed class EntrySnapshot
+        {
+            public string Name { get; init; }
+
+            public string Game { get; init; }
+
+            public string Author { get; init; }
+
+            public string UniqueId { get; init; }
+
+            public string Url { get; init; }
+
+            public string DocumentationUrl { get; init; }
+
+            public Version Version { get; init; }
+
+            public PackageFlags Flags { get; init; }
+
+            public List<(string Name, PackageFlags Flags)> Variants { get; } = [];
+        }
+
         DownloadStatus mStatus = DownloadStatus.Ready;
-        WebClient mWebClient;
         string mURL;
         string mName;
 
@@ -424,162 +465,184 @@ namespace EmoTracker.Data.Packages
         {
             Name = defaultName;
             URL = url;
-
-            mWebClient = new WebClient();
-            mWebClient.Headers.Add(HttpRequestHeader.UserAgent, string.Format("EmoTrackerLite/{0}", ApplicationVersion.Current.ToString(1)));
-            mWebClient.Headers.Add(HttpRequestHeader.CacheControl, "no-cache");
-            mWebClient.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
-            mWebClient.DownloadDataCompleted += MWebClient_DownloadDataCompleted;
-            mWebClient.DownloadProgressChanged += MWebClient_DownloadProgressChanged;
-
-            Reload();
         }
 
-        public void Reload()
+        internal void SetDownloadError() => DownloadStatus = DownloadStatus.Error;
+
+        internal static bool TryParseSnapshot(
+            string json,
+            string defaultName,
+            bool allowPrivilegedFlags,
+            out RepositorySnapshot snapshot)
         {
-            if (DownloadStatus != DownloadStatus.InProgress)
-            {
-                DownloadStatus = DownloadStatus.InProgress;
-                try
-                {
-                    mWebClient.DownloadDataAsync(new Uri(URL));
-                }
-                catch
-                {
-                    DownloadStatus = DownloadStatus.Error;
-                }
-            }
-        }
-
-        private void MWebClient_DownloadProgressChanged(object sender, DownloadProgressChangedEventArgs e)
-        {
-        }
-
-        PackageFlags ParsePackageFlagsArray(JArray attributes, bool bAllowPrivilegedFlags)
-        {
-            if (attributes == null)
-                return PackageFlags.None;
-
-            PackageFlags flags = PackageFlags.None;
-            foreach (string flag in attributes)
-            {
-                PackageFlags flagVal;
-                if (Enum.TryParse<PackageFlags>(flag, true, out flagVal))
-                {
-                    if (!bAllowPrivilegedFlags && flags.HasFlag(PackageFlags.Official | PackageFlags.Featured))
-                        flags = PackageFlags.None;
-
-                    flags |= flagVal;
-                }
-            }
-
-            return flags;
-        }
-
-        private void MWebClient_DownloadDataCompleted(object sender, DownloadDataCompletedEventArgs e)
-        {
-            if (e.Error != null || e.Result == null || e.Result.Length <= 0)
-            {
-                EmoTracker.Core.Services.Dispatch.BeginInvoke(() => DownloadStatus = DownloadStatus.Error);
-                return;
-            }
-
-            List<PackageRepositoryEntry> parsed = null;
-            string parsedName = null;
-            bool parseSucceeded = false;
-
+            snapshot = null;
             try
             {
-                parsed = new List<PackageRepositoryEntry>();
-
-                using (Stream s = new MemoryStream(e.Result))
+                JObject root = JObject.Parse(json);
+                var parsed = new RepositorySnapshot
                 {
-                    using (StreamReader reader = new StreamReader(s))
+                    Name = root.GetValue<string>("name", defaultName)
+                };
+
+                JArray packages = root.GetValue<JArray>("packages");
+                if (packages != null)
+                {
+                    foreach (JObject source in packages)
                     {
-                        JsonTextReader jsonReader = new JsonTextReader(reader);
-                        JObject root = (JObject)JToken.ReadFrom(jsonReader);
-                        if (root != null)
+                        string versionValue = source.GetValue<string>("version");
+                        if (!Version.TryParse(versionValue, out Version version)) { continue; }
+
+                        string uniqueId = source.GetValue<string>("uid");
+                        string url = source.GetValue<string>("link");
+                        string name = source.GetValue<string>("name");
+                        if (string.IsNullOrWhiteSpace(name)
+                            || !PackagePath.IsValidPathSegment(uniqueId)
+                            || string.IsNullOrWhiteSpace(url))
                         {
-                            parsedName = root.GetValue<string>("name", Name);
+                            continue;
+                        }
 
-                            JArray packages = root.GetValue<JArray>("packages");
-                            if (packages != null)
+                        var entry = new EntrySnapshot
+                        {
+                            Name = name,
+                            Game = source.GetValue<string>("game_name"),
+                            Author = source.GetValue<string>("author", "Unknown"),
+                            UniqueId = uniqueId,
+                            Url = url,
+                            DocumentationUrl = source.GetValue<string>("documentation_url"),
+                            Version = version,
+                            Flags = ParsePackageFlagsArray(source.GetValue<JArray>("flags"), allowPrivilegedFlags)
+                        };
+
+                        JArray variants = source.GetValue<JArray>("variants");
+                        if (variants != null)
+                        {
+                            foreach (JObject variant in variants)
                             {
-                                foreach (JObject entry in packages)
-                                {
-                                    PackageRepositoryEntry instance = new PackageRepositoryEntry(this);
-
-                                    string versionValue = entry.GetValue<string>("version");
-                                    Version version;
-
-                                    if (!string.IsNullOrWhiteSpace(versionValue) && Version.TryParse(versionValue, out version))
-                                    {
-                                        instance.Version = version;
-
-                                        instance.Name = entry.GetValue<string>("name");
-                                        instance.Game = entry.GetValue<string>("game_name");
-                                        instance.Author = entry.GetValue<string>("author", "Unknown");
-                                        instance.UID = entry.GetValue<string>("uid");
-                                        instance.URL = entry.GetValue<string>("link");
-                                        instance.DocumentationURL = entry.GetValue<string>("documentation_url");
-                                        instance.ExistingPackage = PackageManager.Instance.FindInstalledPackage(instance.UID);
-                                        instance.Flags = ParsePackageFlagsArray(entry.GetValue<JArray>("flags"), instance.URL.ToLower().Contains(ApplicationSettings.Instance.ServiceBaseURL));
-
-                                        JArray variants = entry.GetValue<JArray>("variants");
-                                        if (variants != null)
-                                        {
-                                            foreach (JObject variantDef in variants)
-                                            {
-                                                instance.Variants.Add(new VariantEntry()
-                                                {
-                                                    Name = variantDef.GetValue<string>("name"),
-                                                    Flags = ParsePackageFlagsArray(variantDef.GetValue<JArray>("flags"), instance.URL.ToLower().Contains(ApplicationSettings.Instance.ServiceBaseURL))
-                                                });
-                                            }
-                                        }
-
-                                        if (!string.IsNullOrWhiteSpace(instance.Name) &&
-                                            PackagePath.IsValidPathSegment(instance.UID) &&
-                                            !string.IsNullOrWhiteSpace(instance.URL))
-                                        {
-                                            parsed.Add(instance);
-                                        }
-                                    }
-                                }
+                                entry.Variants.Add((
+                                    variant.GetValue<string>("name"),
+                                    ParsePackageFlagsArray(variant.GetValue<JArray>("flags"), allowPrivilegedFlags)));
                             }
                         }
+                        parsed.Packages.Add(entry);
                     }
                 }
 
-                parseSucceeded = true;
+                snapshot = parsed;
+                return true;
             }
             catch
             {
+                return false;
+            }
+        }
+
+        internal void ApplySnapshot(RepositorySnapshot snapshot)
+        {
+            if (snapshot == null) { return; }
+            if (!string.IsNullOrWhiteSpace(snapshot.Name))
+            {
+                Name = snapshot.Name;
             }
 
-            var capturedParsed = parsed;
-            var capturedName = parsedName;
-            EmoTracker.Core.Services.Dispatch.BeginInvoke(() =>
+            Dictionary<string, PackageRepositoryEntry> existing = mPackages
+                .Where(e => !string.IsNullOrWhiteSpace(e.UID))
+                .GroupBy(e => e.UID, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+            var desired = new List<PackageRepositoryEntry>();
+
+            foreach (EntrySnapshot source in snapshot.Packages)
             {
-                if (!parseSucceeded)
+                if (!existing.TryGetValue(source.UniqueId, out PackageRepositoryEntry entry))
                 {
-                    DownloadStatus = DownloadStatus.Error;
-                    PackageManager.Instance.NotifyRepositoryUpdated(this);
-                    return;
+                    entry = new PackageRepositoryEntry(this);
                 }
 
-                if (capturedName != null)
-                    Name = capturedName;
+                entry.Name = source.Name;
+                entry.Game = source.Game;
+                entry.Author = source.Author;
+                entry.UID = source.UniqueId;
+                entry.URL = source.Url;
+                entry.DocumentationURL = source.DocumentationUrl;
+                entry.Version = source.Version;
+                entry.Flags = source.Flags;
+                entry.ExistingPackage = PackageManager.Instance.FindInstalledPackage(source.UniqueId);
 
-                mPackages.Clear();
-                foreach (var entry in capturedParsed)
-                    mPackages.Add(entry);
+                var variants = new List<VariantEntry>();
+                foreach ((string Name, PackageFlags Flags) variant in source.Variants)
+                {
+                    VariantEntry existingVariant = entry.Variants.FirstOrDefault(
+                        v => string.Equals(v.Name, variant.Name, StringComparison.OrdinalIgnoreCase));
+                    existingVariant ??= new VariantEntry { Name = variant.Name };
+                    existingVariant.Flags = variant.Flags;
+                    variants.Add(existingVariant);
+                }
+                for (int i = entry.Variants.Count - 1; i >= 0; --i)
+                {
+                    if (!variants.Contains(entry.Variants[i]))
+                    {
+                        entry.Variants.RemoveAt(i);
+                    }
+                }
+                for (int i = 0; i < variants.Count; ++i)
+                {
+                    int current = entry.Variants.IndexOf(variants[i]);
+                    if (current < 0)
+                    {
+                        entry.Variants.Insert(i, variants[i]);
+                    }
+                    else if (current != i)
+                    {
+                        entry.Variants.Move(current, i);
+                    }
+                }
 
-                DownloadStatus = DownloadStatus.Complete;
-                PackageManager.Instance.ForceRefreshProperty("UpdatesAvailable");
-                PackageManager.Instance.ForceRefreshProperty("CurrentPackageHasUpdateAvailable");
-                PackageManager.Instance.NotifyRepositoryUpdated(this);
-            });
+                desired.Add(entry);
+            }
+
+            for (int i = mPackages.Count - 1; i >= 0; --i)
+            {
+                if (!desired.Contains(mPackages[i]))
+                {
+                    mPackages.RemoveAt(i);
+                }
+            }
+            for (int i = 0; i < desired.Count; ++i)
+            {
+                PackageRepositoryEntry entry = desired[i];
+                int current = mPackages.IndexOf(entry);
+                if (current < 0)
+                {
+                    mPackages.Insert(i, entry);
+                }
+                else if (current != i)
+                {
+                    mPackages.Move(current, i);
+                }
+            }
+
+            DownloadStatus = DownloadStatus.Complete;
         }
+
+        static PackageFlags ParsePackageFlagsArray(JArray attributes, bool allowPrivilegedFlags)
+        {
+            if (attributes == null) { return PackageFlags.None; }
+
+            PackageFlags flags = PackageFlags.None;
+            foreach (JToken attribute in attributes)
+            {
+                if (attribute.Type == JTokenType.String
+                    && Enum.TryParse(attribute.Value<string>(), ignoreCase: true, out PackageFlags flag))
+                {
+                    flags |= flag;
+                }
+            }
+            if (!allowPrivilegedFlags)
+            {
+                flags &= ~(PackageFlags.Official | PackageFlags.Featured);
+            }
+            return flags;
+        }
+
     }
 }

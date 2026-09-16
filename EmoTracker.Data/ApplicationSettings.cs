@@ -1,5 +1,4 @@
 ﻿using EmoTracker.Core;
-using EmoTracker.Core.Services;
 using EmoTracker.Data.JSON;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -115,6 +114,14 @@ namespace EmoTracker.Data
         {
             get { return mbSupportLua53VersionChecks; }
             set { SetProperty(ref mbSupportLua53VersionChecks, value); }
+        }
+
+        bool _refreshPackageCatalogOnStartup;
+
+        public bool RefreshPackageCatalogOnStartup
+        {
+            get => _refreshPackageCatalogOnStartup;
+            set => SetProperty(ref _refreshPackageCatalogOnStartup, value);
         }
 
         string mServiceBaseURL = "https://emotracker-community.github.io/EmoTracker-Service/service/";
@@ -268,6 +275,9 @@ namespace EmoTracker.Data
 
                         FastToolTips = root.GetValue<bool>("assistance_fast_tool_tips", false);
                         SupportLua53VersionChecks = root.GetValue<bool>("lua_support_53_version_checks", true);
+                        RefreshPackageCatalogOnStartup = root.GetValue<bool>(
+                            "refresh_package_catalog_on_startup",
+                            defaultValue: false);
 
                         JArray repositories = root.GetValue<JArray>("package_repositories");
                         if (repositories != null)
@@ -376,6 +386,9 @@ namespace EmoTracker.Data
 
                         root.Add("assistance_fast_tool_tips", JToken.FromObject(FastToolTips));
                         root.Add("lua_support_53_version_checks", JToken.FromObject(SupportLua53VersionChecks));
+                        root.Add(
+                            "refresh_package_catalog_on_startup",
+                            JToken.FromObject(RefreshPackageCatalogOnStartup));
 
                         JArray reposVal = JArray.FromObject(AdditionalRepositories);
                         if (reposVal != null)

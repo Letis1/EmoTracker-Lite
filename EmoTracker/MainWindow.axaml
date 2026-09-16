@@ -163,6 +163,8 @@
                                           Command="{Binding ResetLayoutScaleCommand, Source={x:Static local:ApplicationModel.Instance}}"/>
                             </MenuItem>
                             <MenuItem Header="Application">
+                                <MenuItem Header="Refresh Packages on Startup" ToggleType="CheckBox"
+                                          IsChecked="{Binding RefreshPackageCatalogOnStartup, Mode=TwoWay, Source={x:Static data:ApplicationSettings.Instance}}"/>
                                 <MenuItem Header="Prompt When Resetting or Closing" ToggleType="CheckBox"
                                           IsChecked="{Binding PromptOnRefreshClose, Mode=TwoWay, Source={x:Static data:ApplicationSettings.Instance}}"/>
                                 <MenuItem Header="Fast Tool Tips" ToggleType="CheckBox"

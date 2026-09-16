@@ -1,15 +1,15 @@
-﻿#pragma warning disable SYSLIB0014 // WebClient is obsolete
-using EmoTracker.Core;
+﻿using EmoTracker.Core;
+using EmoTracker.Core.Services;
 using EmoTracker.Data.JSON;
 using EmoTracker.Data.Media;
-using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
-using System.Net;
+using System.Net.Http;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace EmoTracker.Data.Packages
@@ -25,10 +25,82 @@ namespace EmoTracker.Data.Packages
             return new Uri(string.Format("{0}{1}", ApplicationSettings.Instance.ServiceBaseURL, path.TrimStart('/')));
         }
 
-        WebClient mGameListWebClient;
-        WebClient mRepositoryListWebClient;
+        const string CatalogDirectoryName = "package_catalog";
+        const string OfficialRepositoryUrl =
+            "https://raw.githubusercontent.com/EmoTracker-Community/EmoTracker-Service/main/service/packages/repository.json";
 
-        public event EventHandler OnGameListDownloaded;
+        bool _catalogHasWarning;
+        int _catalogProgress;
+        bool _catalogProgressIsIndeterminate;
+        int _catalogProgressMaximum = 1;
+        CancellationTokenSource _catalogRefreshCancellation;
+        string _catalogStatus;
+        string _catalogWarning;
+        JObject _cachedGames;
+        readonly Dictionary<string, CachedRepository> _cachedRepositories =
+            new Dictionary<string, CachedRepository>(StringComparer.OrdinalIgnoreCase);
+        bool _isCatalogRefreshing;
+        DateTime? _lastCatalogRefreshUtc;
+
+        sealed class CachedRepository
+        {
+            public string Name { get; init; }
+
+            public string Url { get; init; }
+
+            public PackageRepository.RepositorySnapshot Snapshot { get; init; }
+
+            public bool Failed { get; init; }
+        }
+
+        public bool IsCatalogRefreshing
+        {
+            get => _isCatalogRefreshing;
+            private set => SetProperty(ref _isCatalogRefreshing, value);
+        }
+
+        public string CatalogStatus
+        {
+            get => _catalogStatus;
+            private set => SetProperty(ref _catalogStatus, value);
+        }
+
+        public DateTime? LastCatalogRefreshUtc
+        {
+            get => _lastCatalogRefreshUtc;
+            private set => SetProperty(ref _lastCatalogRefreshUtc, value);
+        }
+
+        public bool CatalogHasWarning
+        {
+            get => _catalogHasWarning;
+            private set => SetProperty(ref _catalogHasWarning, value);
+        }
+
+        public string CatalogWarning
+        {
+            get => _catalogWarning;
+            private set => SetProperty(ref _catalogWarning, value);
+        }
+
+        public bool CatalogProgressIsIndeterminate
+        {
+            get => _catalogProgressIsIndeterminate;
+            private set => SetProperty(ref _catalogProgressIsIndeterminate, value);
+        }
+
+        public int CatalogProgress
+        {
+            get => _catalogProgress;
+            private set => SetProperty(ref _catalogProgress, value);
+        }
+
+        public int CatalogProgressMaximum
+        {
+            get => _catalogProgressMaximum;
+            private set => SetProperty(ref _catalogProgressMaximum, Math.Max(1, value));
+        }
+
         public event EventHandler OnInstalledPackagesChanged;
 
         #region -- Game Organization --
@@ -312,32 +384,6 @@ namespace EmoTracker.Data.Packages
             }
         }
 
-        public PackageRepository AddRepository(string url, string defaultName = null)
-        {
-            foreach (PackageRepository existing in Repositories)
-            {
-                if (existing.URL.Equals(url, StringComparison.OrdinalIgnoreCase))
-                {
-                    existing.Reload();
-                    return existing;
-                }
-            }
-
-            // Constructing a repository starts its download.
-            PackageRepository repository = new PackageRepository(url, defaultName);
-            mRepositories.Add(repository);
-            mAvailablePackagesSync.AddSource(repository.Packages);
-            return repository;
-        }
-
-        public void RemoveRepository(PackageRepository repository)
-        {
-            mRepositories.Remove(repository);
-
-            if (repository != null && repository.Packages != null)
-                mAvailablePackagesSync.RemoveSource(repository.Packages);
-        }
-
         public event EventHandler<PackageRepository> OnRepositoryUpdated;
 
         #endregion
@@ -356,14 +402,6 @@ namespace EmoTracker.Data.Packages
             mAvailablePackagesSync = new TrivialObservableCollectionAggregatorSynchronizer<PackageRepositoryEntry>(mAvailablePackages);
         }
 
-        public void Initialize()
-        {
-            Directory.CreateDirectory(PackInstallPath);
-            ScanForInstalledPackages();
-
-            InitializeRepositories();
-        }
-
         public async Task InitializeAsync()
         {
             var packages = await Task.Run(() =>
@@ -378,46 +416,557 @@ namespace EmoTracker.Data.Packages
 
         void InitializeRepositories()
         {
+            LoadCatalogCache();
+            if (ApplicationSettings.Instance.RefreshPackageCatalogOnStartup)
+            {
+                _ = RefreshRemoteRepositoriesAsync();
+            }
+        }
 
+        public async Task RefreshRemoteRepositoriesAsync()
+        {
+            if (IsCatalogRefreshing) { return; }
+
+            var cancellation = new CancellationTokenSource();
+            _catalogRefreshCancellation = cancellation;
+            CancellationToken cancellationToken = cancellation.Token;
+            IsCatalogRefreshing = true;
+            SetCatalogProgress("Downloading repository list", indeterminate: true);
+            CatalogHasWarning = false;
+            CatalogWarning = null;
+            try
+            {
+                // Unreachable hosts fail at connect; the overall timeout still allows slow downloads.
+                using var handler = new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(3) };
+                using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
+                client.DefaultRequestHeaders.UserAgent.ParseAdd(
+                    string.Format("EmoTrackerLite/{0}", ApplicationVersion.Current.ToString(1)));
+
+                string directoryJson;
+                try
+                {
+                    directoryJson = await client.GetStringAsync(
+                        BuildServiceUri("package_repositories.json"),
+                        cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (Exception e)
+                {
+                    Log.Warn(e, "Could not download package repository list");
+                    await PostToUiAsync(() =>
+                    {
+                        CommunityRepositoryListError = true;
+                        SetIdleCatalogStatus(_lastCatalogRefreshUtc, "The repository list could not be downloaded.");
+                    }).ConfigureAwait(false);
+                    return;
+                }
+
+                JObject directory;
+                try
+                {
+                    directory = JObject.Parse(directoryJson);
+                }
+                catch (Exception e)
+                {
+                    Log.Warn(e, "Could not parse package repository list");
+                    await PostToUiAsync(() =>
+                    {
+                        CommunityRepositoryListError = true;
+                        SetIdleCatalogStatus(_lastCatalogRefreshUtc, "The downloaded repository list is invalid.");
+                    }).ConfigureAwait(false);
+                    return;
+                }
+
+                JObject games = _cachedGames;
+                string gamesJson = null;
+                await PostToUiAsync(() => SetCatalogProgress("Downloading game list", indeterminate: true))
+                    .ConfigureAwait(false);
+                bool gamesFailed = false;
+                try
+                {
+                    string downloaded = await client.GetStringAsync(
+                        BuildServiceUri("supported_games.json"),
+                        cancellationToken).ConfigureAwait(false);
+                    games = JObject.Parse(downloaded);
+                    gamesJson = downloaded;
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (Exception e)
+                {
+                    Log.Warn(e, "Could not download supported game list");
+                    gamesFailed = true;
+                }
+
+                List<(string Name, string Url)> sources = BuildRepositorySources(directory);
+                PackageCatalogStore store = CatalogStore;
+                int repositorySaveFailures = 0;
+
+                Dictionary<string, CachedRepository> cached = _cachedRepositories.ToDictionary(
+                    p => p.Key,
+                    p => p.Value,
+                    StringComparer.OrdinalIgnoreCase);
+                int completed = 0;
+                await PostToUiAsync(() => SetCatalogProgress(
+                        $"Downloading repositories 0/{sources.Count}",
+                        indeterminate: false,
+                        0,
+                        sources.Count))
+                    .ConfigureAwait(false);
+                using var gate = new SemaphoreSlim(12);
+                Task<CachedRepository>[] requests = sources.Select(async source =>
+                {
+                    await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    try
+                    {
+                        string json = await client.GetStringAsync(source.Url, cancellationToken).ConfigureAwait(false);
+                        if (!PackageRepository.TryParseSnapshot(
+                                json,
+                                source.Name,
+                                IsOfficialRepository(source.Url),
+                                out PackageRepository.RepositorySnapshot snapshot))
+                        {
+                            throw new InvalidDataException("Invalid repository data.");
+                        }
+                        try
+                        {
+                            store.WriteRepository(source.Url, json);
+                        }
+                        catch (Exception e)
+                        {
+                            Log.Warn(e, "Could not save package repository {0}", source.Url);
+                            Interlocked.Increment(ref repositorySaveFailures);
+                        }
+                        return new CachedRepository
+                        {
+                            Name = source.Name,
+                            Url = source.Url,
+                            Snapshot = snapshot
+                        };
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception e)
+                    {
+                        Log.Warn(e, "Could not refresh package repository {0}", source.Url);
+                        if (cached.TryGetValue(source.Url, out CachedRepository previous))
+                        {
+                            return new CachedRepository
+                            {
+                                Name = source.Name,
+                                Url = source.Url,
+                                Snapshot = previous.Snapshot,
+                                Failed = true
+                            };
+                        }
+                        return new CachedRepository
+                        {
+                            Name = source.Name,
+                            Url = source.Url,
+                            Failed = true
+                        };
+                    }
+                    finally
+                    {
+                        gate.Release();
+                        int current = Interlocked.Increment(ref completed);
+                        Dispatch.BeginInvoke(() =>
+                        {
+                            CatalogProgress = current;
+                            CatalogStatus = $"Downloading repositories {current}/{sources.Count}";
+                        });
+                    }
+                }).ToArray();
+
+                CachedRepository[] repositories = await Task.WhenAll(requests).ConfigureAwait(false);
+                DateTime refreshedUtc = DateTime.UtcNow;
+                bool saved = SaveCatalogFiles(store, directoryJson, gamesJson, sources)
+                    && repositorySaveFailures == 0;
+
+                await PostToUiAsync(() =>
+                {
+                    ApplyGames(games);
+                    ApplyRepositories(repositories);
+                    _cachedGames = games;
+                    _cachedRepositories.Clear();
+                    foreach (CachedRepository repository in repositories)
+                    {
+                        _cachedRepositories[repository.Url] = repository;
+                    }
+                    CommunityRepositoryListError = false;
+
+                    SetIdleCatalogStatus(refreshedUtc, BuildRefreshWarning(repositories, gamesFailed, saved));
+                    NotifyCatalogUpdated();
+                }).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+            }
+            catch (Exception e)
+            {
+                Log.Warn(e, "Package catalog refresh failed");
+                await PostToUiAsync(() =>
+                {
+                    CommunityRepositoryListError = true;
+                    SetIdleCatalogStatus(_lastCatalogRefreshUtc, "The package list could not be refreshed.");
+                }).ConfigureAwait(false);
+            }
+            finally
+            {
+                // The UI thread cancels through the field, so it is cleared there before the source is disposed.
+                await PostToUiAsync(() =>
+                {
+                    if (ReferenceEquals(_catalogRefreshCancellation, cancellation))
+                    {
+                        _catalogRefreshCancellation = null;
+                        IsCatalogRefreshing = false;
+                    }
+                    cancellation.Dispose();
+                }).ConfigureAwait(false);
+            }
+        }
+
+        public void CancelCatalogRefresh()
+        {
+            _catalogRefreshCancellation?.Cancel();
+            IsCatalogRefreshing = false;
+        }
+
+        void SetCatalogProgress(
+            string status,
+            bool indeterminate,
+            int value = 0,
+            int maximum = 1)
+        {
+            CatalogStatus = status;
+            CatalogProgressIsIndeterminate = indeterminate;
+            CatalogProgress = value;
+            CatalogProgressMaximum = maximum;
+        }
+
+        static Task PostToUiAsync(Action action)
+        {
+            var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Dispatch.BeginInvoke(() =>
+            {
+                try
+                {
+                    action();
+                    completion.SetResult();
+                }
+                catch (Exception e)
+                {
+                    completion.SetException(e);
+                }
+            });
+            return completion.Task;
+        }
+
+        PackageCatalogStore CatalogStore =>
+            new PackageCatalogStore(Path.Combine(UserDirectory.Path, CatalogDirectoryName));
+
+        // Official and featured flags are trusted by who publishes the list, not by where a pack is hosted.
+        internal static bool IsOfficialRepository(string url) =>
+            string.Equals(url, OfficialRepositoryUrl, StringComparison.Ordinal);
+
+        static List<(string Name, string Url)> BuildRepositorySources(JObject directory)
+        {
+            var sources = new List<(string Name, string Url)>();
+            foreach (JProperty property in directory.Properties())
+            {
+                string url = property.Value.Value<string>();
+                if (!string.IsNullOrWhiteSpace(url))
+                {
+                    sources.Add((property.Name, url));
+                }
+            }
             foreach (string url in ApplicationSettings.Instance.AdditionalRepositories)
             {
-                AddRepository(url);
+                if (!string.IsNullOrWhiteSpace(url)
+                    && !sources.Any(s => string.Equals(s.Url, url, StringComparison.OrdinalIgnoreCase)))
+                {
+                    sources.Add((url, url));
+                }
             }
-
-            DownloadGameList();
-            DownloadRepositoryList();
+            return sources;
         }
 
-        private void DownloadGameList()
+        void LoadCatalogCache()
+        {
+            PackageCatalogStore store = CatalogStore;
+            try
+            {
+                CatalogFile? list = store.ReadRepositoryList();
+                if (list == null)
+                {
+                    SetIdleCatalogStatus(null, null);
+                    return;
+                }
+
+                JObject directory = JObject.Parse(list.Value.Text);
+                _cachedGames = ReadCachedGames(store);
+
+                var repositories = new List<CachedRepository>();
+                foreach ((string Name, string Url) source in BuildRepositorySources(directory))
+                {
+                    CachedRepository cached = ReadCachedRepository(store, source.Name, source.Url);
+                    repositories.Add(cached);
+                    _cachedRepositories[source.Url] = cached;
+                }
+
+                ApplyGames(_cachedGames);
+                ApplyRepositories(repositories);
+                SetIdleCatalogStatus(list.Value.LastWriteUtc, null);
+                NotifyCatalogUpdated();
+            }
+            catch (Exception e)
+            {
+                Log.Warn(e, "Could not load the cached package repository list");
+                SetIdleCatalogStatus(null, "The saved package list could not be read.");
+            }
+        }
+
+        static JObject ReadCachedGames(PackageCatalogStore store)
         {
             try
             {
-                mGameListWebClient = new WebClient();
-                mGameListWebClient.Headers.Add("User-Agent", string.Format("EmoTrackerLite/{0}", ApplicationVersion.Current.ToString(1)));
-                mGameListWebClient.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
-                mGameListWebClient.DownloadDataCompleted += OnGameListDownloadCompleted;
-                mGameListWebClient.DownloadDataAsync(BuildServiceUri("supported_games.json"));
+                CatalogFile? file = store.ReadGames();
+                return file == null ? null : JObject.Parse(file.Value.Text);
             }
-            catch
+            catch (Exception e)
             {
+                Log.Warn(e, "Could not load the cached supported game list");
+                return null;
             }
         }
 
-        private void DownloadRepositoryList()
+        static CachedRepository ReadCachedRepository(PackageCatalogStore store, string name, string url)
         {
-            if (mRepositoryListWebClient != null && mRepositoryListWebClient.IsBusy) { return; }
-
             try
             {
-                mRepositoryListWebClient = new WebClient();
-                mRepositoryListWebClient.Headers.Add("User-Agent", string.Format("EmoTrackerLite/{0}", ApplicationVersion.Current.ToString(1)));
-                mRepositoryListWebClient.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
-                mRepositoryListWebClient.DownloadDataCompleted += OnRepositoryListDownloadCompleted;
-                mRepositoryListWebClient.DownloadDataAsync(BuildServiceUri("package_repositories.json"));
+                CatalogFile? file = store.ReadRepository(url);
+                if (file != null
+                    && PackageRepository.TryParseSnapshot(
+                        file.Value.Text,
+                        name,
+                        IsOfficialRepository(url),
+                        out PackageRepository.RepositorySnapshot snapshot))
+                {
+                    return new CachedRepository
+                    {
+                        Name = name,
+                        Url = url,
+                        Snapshot = snapshot
+                    };
+                }
             }
-            catch
+            catch (Exception e)
             {
+                Log.Warn(e, "Could not load the cached package repository {0}", url);
             }
+            return new CachedRepository
+            {
+                Name = name,
+                Url = url,
+                Failed = true
+            };
+        }
+
+        static bool SaveCatalogFiles(
+            PackageCatalogStore store,
+            string directoryJson,
+            string gamesJson,
+            IEnumerable<(string Name, string Url)> sources)
+        {
+            try
+            {
+                if (gamesJson != null)
+                {
+                    store.WriteGames(gamesJson);
+                }
+                store.RemoveRepositoriesExcept(sources.Select(s => s.Url));
+                store.WriteRepositoryList(directoryJson);
+                return true;
+            }
+            catch (Exception e)
+            {
+                Log.Warn(e, "Could not save the package catalog");
+                return false;
+            }
+        }
+
+        void SetIdleCatalogStatus(DateTime? refreshedUtc, string warning)
+        {
+            LastCatalogRefreshUtc = refreshedUtc;
+            CatalogStatus = null;
+            CatalogHasWarning = warning != null;
+            CatalogWarning = warning;
+        }
+
+        static string BuildRefreshWarning(
+            IReadOnlyCollection<CachedRepository> repositories,
+            bool gamesFailed,
+            bool saved)
+        {
+            var lines = new List<string>();
+            AddRepositoryLines(
+                lines,
+                "These repositories could not be downloaded:",
+                repositories.Where(r => r.Failed));
+            if (gamesFailed) { lines.Add("The game list could not be downloaded."); }
+            if (!saved) { lines.Add("The package list could not be saved."); }
+            return lines.Count == 0 ? null : string.Join(Environment.NewLine, lines);
+        }
+
+        static void AddRepositoryLines(List<string> lines, string heading, IEnumerable<CachedRepository> repositories)
+        {
+            List<string> names = repositories.Select(r => r.Name).ToList();
+            if (names.Count == 0) { return; }
+            if (lines.Count > 0) { lines.Add(string.Empty); }
+            lines.Add(heading);
+            lines.AddRange(names.Select(name => "  " + name));
+        }
+
+        void ApplyGames(JObject root)
+        {
+            if (root == null) { return; }
+
+            Dictionary<string, Game> existing = mAvailableGames
+                .Where(g => !string.IsNullOrWhiteSpace(g.Key))
+                .ToDictionary(g => g.Key, StringComparer.OrdinalIgnoreCase);
+            var desired = new List<Game>();
+
+            foreach (JProperty property in root.Properties())
+            {
+                if (property.Value is not JObject source) { continue; }
+                if (!existing.TryGetValue(property.Name, out Game game))
+                {
+                    game = new Game { Key = property.Name };
+                }
+
+                game.Name = source.GetValue<string>("name", property.Name);
+                game.Series = source.GetValue<string>("series");
+                game.Priority = source.GetValue<int>("priority", 10000);
+                game.SeriesPriority = source.GetValue<int>("series_priority", 10000);
+                string image = source.GetValue<string>("image");
+                if (!string.IsNullOrWhiteSpace(image))
+                {
+                    game.ImageURL = BuildServiceUri(image).AbsoluteUri;
+                }
+
+                game.MemoryRangeBlacklist.Clear();
+                game.MemoryRangeWhitelist.Clear();
+                try
+                {
+                    JObject memory = source.GetValue<JObject>("memory_watch_config");
+                    if (memory != null)
+                    {
+                        ParseMemoryRangeList(
+                            game.MemoryRangeBlacklist,
+                            memory.GetValue<JArray>("memory_range_blacklist"));
+                        ParseMemoryRangeList(
+                            game.MemoryRangeWhitelist,
+                            memory.GetValue<JArray>("memory_range_whitelist"));
+                    }
+                }
+                catch
+                {
+                    game.MemoryRangeBlacklist.Clear();
+                    game.MemoryRangeWhitelist.Clear();
+                    game.MemoryRangeBlacklist.Add(new Game.MemoryRange
+                    {
+                        Begin = 0,
+                        End = ulong.MaxValue
+                    });
+                }
+                desired.Add(game);
+            }
+
+            for (int i = mAvailableGames.Count - 1; i >= 0; --i)
+            {
+                if (!desired.Contains(mAvailableGames[i]))
+                {
+                    mAvailableGames.RemoveAt(i);
+                }
+            }
+            for (int i = 0; i < desired.Count; ++i)
+            {
+                Game game = desired[i];
+                int current = mAvailableGames.IndexOf(game);
+                if (current < 0)
+                {
+                    mAvailableGames.Insert(i, game);
+                }
+                else if (current != i)
+                {
+                    mAvailableGames.Move(current, i);
+                }
+            }
+        }
+
+        void ApplyRepositories(IEnumerable<CachedRepository> repositoryData)
+        {
+            Dictionary<string, PackageRepository> existing = mRepositories.ToDictionary(
+                r => r.URL,
+                r => r,
+                StringComparer.OrdinalIgnoreCase);
+            var desired = new List<PackageRepository>();
+
+            foreach (CachedRepository data in repositoryData)
+            {
+                if (!existing.TryGetValue(data.Url, out PackageRepository repository))
+                {
+                    repository = new PackageRepository(data.Url, data.Name);
+                    mAvailablePackagesSync.AddSource(repository.Packages);
+                }
+
+                if (data.Snapshot != null)
+                {
+                    repository.ApplySnapshot(data.Snapshot);
+                }
+                if (data.Failed)
+                {
+                    repository.SetDownloadError();
+                }
+                desired.Add(repository);
+            }
+
+            for (int i = mRepositories.Count - 1; i >= 0; --i)
+            {
+                PackageRepository repository = mRepositories[i];
+                if (!desired.Contains(repository))
+                {
+                    mAvailablePackagesSync.RemoveSource(repository.Packages);
+                    mRepositories.RemoveAt(i);
+                }
+            }
+            for (int i = 0; i < desired.Count; ++i)
+            {
+                PackageRepository repository = desired[i];
+                int current = mRepositories.IndexOf(repository);
+                if (current < 0)
+                {
+                    mRepositories.Insert(i, repository);
+                }
+                else if (current != i)
+                {
+                    mRepositories.Move(current, i);
+                }
+            }
+        }
+
+        void NotifyCatalogUpdated()
+        {
+            NotifyPropertyChanged(nameof(CurrentPackageHasUpdateAvailable));
+            NotifyPropertyChanged(nameof(UpdatesAvailable));
+            OnRepositoryUpdated?.Invoke(this, null);
         }
 
         private void ParseMemoryRangeList(IList<Game.MemoryRange> ranges, JArray src)
@@ -433,163 +982,6 @@ namespace EmoTracker.Data.Packages
                     else
                         throw new InvalidDataException("Invalid data was passed to MemoryRange.TryParse(...)");
                 }
-            }
-        }
-
-        private void OnGameListDownloadCompleted(object sender, DownloadDataCompletedEventArgs e)
-        {
-            if (e.Error != null || e.Result == null || e.Result.Length <= 0)
-                return;
-
-            try
-            {
-                using (Stream s = new MemoryStream(e.Result))
-                {
-                    using (StreamReader reader = new StreamReader(s))
-                    {
-                        JsonTextReader jsonReader = new JsonTextReader(reader);
-                        JObject root = (JObject)JToken.ReadFrom(jsonReader);
-                        if (root != null)
-                        {
-                            foreach (var property in root.Properties())
-                            {
-                                try
-                                {
-                                    JObject obj = root.GetValue<JObject>(property.Name);
-                                    if (obj != null)
-                                    {
-                                        Game game = new Game()
-                                        {
-                                            Key = property.Name,
-                                            Name = obj.GetValue<string>("name", property.Name),
-                                            Series = obj.GetValue<string>("series"),
-                                            ImageURL = BuildServiceUri(obj.GetValue<string>("image")).AbsoluteUri,
-                                            Priority = obj.GetValue<int>("priority", 10000),
-                                            SeriesPriority = obj.GetValue<int>("series_priority", 10000)
-                                        };
-
-                                        bool bShouldRestrictAllMemoryAccess = false;
-                                        try
-                                        {
-                                            JObject memoryConfig = obj.GetValue<JObject>("memory_watch_config");
-                                            if (memoryConfig != null)
-                                            {
-                                                List<Game.MemoryRange> blacklist = new List<Game.MemoryRange>();
-                                                ParseMemoryRangeList(blacklist, memoryConfig.GetValue<JArray>("memory_range_blacklist"));
-
-                                                List<Game.MemoryRange> whitelist = new List<Game.MemoryRange>();
-                                                ParseMemoryRangeList(whitelist, memoryConfig.GetValue<JArray>("memory_range_whitelist"));
-
-                                                foreach (var entry in whitelist)
-                                                {
-                                                    game.MemoryRangeWhitelist.Add(entry);
-                                                }
-
-                                                foreach (var entry in blacklist)
-                                                {
-                                                    game.MemoryRangeBlacklist.Add(entry);
-                                                }
-                                            }
-                                        }
-                                        catch
-                                        {
-                                            bShouldRestrictAllMemoryAccess = true;
-                                        }
-
-                                        if (bShouldRestrictAllMemoryAccess)
-                                        {
-                                            game.MemoryRangeBlacklist.Add(new Game.MemoryRange()
-                                            {
-                                                Begin = 0x0000000000000000,
-                                                End = 0xFFFFFFFFFFFFFFFF
-                                            });
-                                        }
-
-                                        mAvailableGames.Add(game);
-                                    }
-                                }
-                                catch
-                                {
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            catch
-            {
-            }
-            finally
-            {
-                if (OnGameListDownloaded != null)
-                    OnGameListDownloaded(this, EventArgs.Empty);
-            }
-        }
-
-        internal void NotifyRepositoryUpdated(PackageRepository packageRepository)
-        {
-            EmoTracker.Core.Services.Dispatch.BeginInvoke(() =>
-            {
-                NotifyPropertyChanged("CurrentPackageHasUpdateAvailable");
-                NotifyPropertyChanged("UpdatesAvailable");
-
-                OnRepositoryUpdated?.Invoke(this, packageRepository);
-            });
-        }
-
-        private void OnRepositoryListDownloadCompleted(object sender, DownloadDataCompletedEventArgs e)
-        {
-            if (e.Error != null || e.Result == null || e.Result.Length <= 0)
-            {
-                CommunityRepositoryListError = true;
-                return;
-            }
-
-            try
-            {
-                HashSet<PackageRepository> repositoriesToRemove = new HashSet<PackageRepository>();
-                foreach (PackageRepository repo in Repositories)
-                {
-                    repositoriesToRemove.Add(repo);
-                }
-
-                using (Stream s = new MemoryStream(e.Result))
-                {
-                    using (StreamReader reader = new StreamReader(s))
-                    {
-                        JsonTextReader jsonReader = new JsonTextReader(reader);
-                        JObject root = (JObject)JToken.ReadFrom(jsonReader);
-                        if (root != null)
-                        {
-                            foreach (var property in root.Properties())
-                            {
-                                try
-                                {
-                                    string url = root.GetValue<string>(property.Name);
-                                    repositoriesToRemove.Remove(AddRepository(url, property.Name));
-                                }
-                                catch
-                                {
-                                }
-                            }
-                        }
-                    }
-                }
-
-                foreach (PackageRepository repository in repositoriesToRemove)
-                {
-                    RemoveRepository(repository);
-                }
-
-                foreach (string url in ApplicationSettings.Instance.AdditionalRepositories)
-                {
-                    AddRepository(url);
-                }
-
-                CommunityRepositoryListError = false;
-            }
-            catch
-            {
             }
         }
 
@@ -619,6 +1011,11 @@ namespace EmoTracker.Data.Packages
 
             foreach (var package in packages)
                 AddInstalledPackage(package);
+
+            foreach (PackageRepositoryEntry entry in mAvailablePackages)
+            {
+                entry.ExistingPackage = FindInstalledPackage(entry.UID);
+            }
 
             OnInstalledPackagesChanged?.Invoke(this, EventArgs.Empty);
         }
@@ -683,11 +1080,6 @@ namespace EmoTracker.Data.Packages
         public void Rescan()
         {
             ScanForInstalledPackages();
-        }
-
-        public void RefreshRemoteRepositories()
-        {
-            DownloadRepositoryList();
         }
     }
 }

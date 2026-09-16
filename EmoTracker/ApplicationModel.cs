@@ -1,6 +1,5 @@
 #nullable enable annotations
 using Avalonia;
-using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input;
 using Avalonia.Threading;
@@ -365,7 +364,7 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
             }
         }
 
-        package.Install();
+        await package.InstallAsync();
     }
 
     private async void UninstallPackage(object obj)
@@ -445,8 +444,6 @@ Failed to find or create the active pack's override folder at `{0}`.",
 
     private void ShowPackManagerHandler(object obj)
     {
-        PackageManager.Instance.RefreshRemoteRepositories();
-
         PackageManagerWindow window = new PackageManagerWindow();
         _ = window.ShowDialog(
             (Application.Current?.ApplicationLifetime as
@@ -647,6 +644,7 @@ Failed to create the default save directory at ```{0}```.",
 
     public void StopApplicationServices()
     {
+        PackageManager.Instance.CancelCatalogRefresh();
         try { mLuaDebugServer?.Stop(); } catch (Exception e) { Log.Warn("Lua debugger failed to stop: {0}", e); }
         mLuaDebugServer = null;
     }
@@ -1260,7 +1258,7 @@ Successfully saved progress to ```{0}```",
         {
             if (SetProperty(ref mAvailablePackagesViewFilter, value))
             {
-                NotifyPropertyChanged(nameof(AvailablePackagesGroupedView));
+                RefreshPackageCollectionView();
             }
         }
     }
@@ -1286,66 +1284,55 @@ Successfully saved progress to ```{0}```",
         }
     }
 
-    public IEnumerable<PackageGroup> AvailablePackagesGroupedView
+    readonly ObservableCollection<object> _availablePackageRows = [];
+
+    public IEnumerable<object> AvailablePackageRows => _availablePackageRows;
+
+    List<PackageGroup> BuildAvailablePackageGroups()
     {
-        get
+        List<PackageRepositoryEntry> entries =
+            (PackageManager.Instance.AvailablePackages ?? Enumerable.Empty<PackageRepositoryEntry>()).ToList();
+        var repositoryUids = new HashSet<string>(entries.Select(e => e.UID), StringComparer.OrdinalIgnoreCase);
+        entries.AddRange((PackageManager.Instance.InstalledPackages ?? Enumerable.Empty<GamePack>())
+            .Where(p => !repositoryUids.Contains(p.UniqueId))
+            .Select(PackageRepositoryEntry.FromInstalledPackage));
+        entries = entries.Where(e => PackageFilter(e)).ToList();
+
+        entries.Sort((a, b) =>
         {
-            var entries = (PackageManager.Instance.AvailablePackages ?? Enumerable.Empty<PackageRepositoryEntry>()).ToList();
-            var repositoryUids = new HashSet<string>(entries.Select(e => e.UID), StringComparer.OrdinalIgnoreCase);
-            entries.AddRange((PackageManager.Instance.InstalledPackages ?? Enumerable.Empty<GamePack>())
-                .Where(p => !repositoryUids.Contains(p.UniqueId))
-                .Select(PackageRepositoryEntry.FromInstalledPackage));
-            entries = entries.Where(e => PackageFilter(e)).ToList();
+            PackageManager.Game x = PackageManager.Instance.FindGame(a.Game);
+            PackageManager.Game y = PackageManager.Instance.FindGame(b.Game);
 
-            entries.Sort((a, b) =>
-            {
-                var x = PackageManager.Instance.FindGame(a.Game);
-                var y = PackageManager.Instance.FindGame(b.Game);
+            if (x != null && x.Key.Equals("Other", StringComparison.OrdinalIgnoreCase)) { return 1; }
+            if (y != null && y.Key.Equals("Other", StringComparison.OrdinalIgnoreCase)) { return -1; }
 
-                if (x != null && x.Key.Equals("Other", StringComparison.OrdinalIgnoreCase))
-                    return 1;
-                if (y != null && y.Key.Equals("Other", StringComparison.OrdinalIgnoreCase))
-                    return -1;
+            int result = (x?.SeriesPriority ?? 0).CompareTo(y?.SeriesPriority ?? 0);
+            if (result != 0) { return result; }
+            result = CompareStringOrdinal(x?.Series, y?.Series);
+            if (result != 0) { return result; }
+            result = (x?.Priority ?? 0).CompareTo(y?.Priority ?? 0);
+            if (result != 0) { return result; }
+            result = CompareStringOrdinal(x?.Name, y?.Name);
+            if (result != 0) { return result; }
+            result = ComparePreferBool(a.Flags.HasFlag(PackageFlags.Official), b.Flags.HasFlag(PackageFlags.Official));
+            if (result != 0) { return result; }
+            result = ComparePreferBool(a.Flags.HasFlag(PackageFlags.Featured), b.Flags.HasFlag(PackageFlags.Featured));
+            if (result != 0) { return result; }
+            return CompareStringOrdinal(a.Author, b.Author);
+        });
 
-                int result;
+        return entries
+            .GroupBy(e => PackageGroupName(e.Game))
+            .Select(g => new PackageGroup(g.Key, g, PackageManager.Instance.FindGame(g.Key)))
+            .ToList();
+    }
 
-                result = (x?.SeriesPriority ?? 0).CompareTo(y?.SeriesPriority ?? 0);
-                if (result != 0) return result;
-
-                result = CompareStringOrdinal(x?.Series, y?.Series);
-                if (result != 0) return result;
-
-                result = (x?.Priority ?? 0).CompareTo(y?.Priority ?? 0);
-                if (result != 0) return result;
-
-                result = CompareStringOrdinal(x?.Name, y?.Name);
-                if (result != 0) return result;
-
-                result = ComparePreferBool(
-                    a.Flags.HasFlag(PackageFlags.Official),
-                    b.Flags.HasFlag(PackageFlags.Official));
-                if (result != 0) return result;
-
-                result = ComparePreferBool(
-                    a.Flags.HasFlag(PackageFlags.Featured),
-                    b.Flags.HasFlag(PackageFlags.Featured));
-                if (result != 0) return result;
-
-                return CompareStringOrdinal(a.Author, b.Author);
-            });
-
-            return entries
-                .GroupBy(e =>
-                {
-                    var game = PackageManager.Instance.FindGame(e.Game);
-                    return game?.Name ?? e.Game;
-                })
-                .Select(g =>
-                {
-                    var game = PackageManager.Instance.FindGame(g.Key);
-                    return new PackageGroup(g.Key, g, game);
-                });
-        }
+    static string PackageGroupName(string gameName)
+    {
+        PackageManager.Game game = PackageManager.Instance.FindGame(gameName);
+        return game == PackageManager.Instance.DefaultGame && !string.IsNullOrWhiteSpace(gameName)
+            ? gameName
+            : game.Name;
     }
 
     private static int CompareStringOrdinal(string x, string y)
@@ -1397,11 +1384,7 @@ Successfully saved progress to ```{0}```",
             });
 
             return packages
-                .GroupBy(p =>
-                {
-                    var game = PackageManager.Instance.FindGame(p.Game);
-                    return game?.Name ?? p.Game;
-                })
+                .GroupBy(p => PackageGroupName(p.Game))
                 .Select(g => new InstalledPackageGroup(g.Key, g));
         }
     }
@@ -1434,7 +1417,6 @@ Successfully saved progress to ```{0}```",
     {
         mSetAvailablePackageViewFilterCommand = new DelegateCommand(new Action<object>(SetAvailablePackageViewFilter));
 
-        PackageManager.Instance.OnGameListDownloaded += PackageManager_OnGameListDownloaded;
         PackageManager.Instance.OnInstalledPackagesChanged += PackageManager_OnInstalledPackagesChanged;
         PackageManager.Instance.OnRepositoryUpdated += PackageManager_OnRepositoryUpdated;
     }
@@ -1443,19 +1425,14 @@ Successfully saved progress to ```{0}```",
     {
         OpenPackageDocumentationCommand.RaiseCanExecuteChanged();
         RefreshPackageCollectionView();
+        NotifyPropertyChanged(nameof(InstalledPackagesGroupedView));
     }
 
     private void PackageManager_OnInstalledPackagesChanged(object sender, EventArgs e)
     {
-        NotifyPropertyChanged(nameof(AvailablePackagesGroupedView));
+        RefreshPackageCollectionView();
         NotifyPropertyChanged(nameof(InstalledPackagesView));
         NotifyPropertyChanged(nameof(InstalledPackagesGroupedView));
-    }
-
-    private void PackageManager_OnGameListDownloaded(object sender, EventArgs e)
-    {
-        NotifyPropertyChanged(nameof(AvailablePackagesGroupedView));
-        NotifyPropertyChanged(nameof(InstalledPackagesView));
     }
 
     private string mPackFilterText;
@@ -1471,9 +1448,57 @@ Successfully saved progress to ```{0}```",
         }
     }
 
-    private void RefreshPackageCollectionView()
+    void RefreshPackageCollectionView()
     {
-        NotifyPropertyChanged(nameof(AvailablePackagesGroupedView));
+        List<PackageGroup> desired = BuildAvailablePackageGroups();
+        Dictionary<string, PackageListHeader> existingHeaders = _availablePackageRows
+            .OfType<PackageListHeader>()
+            .GroupBy(h => h.Name ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var rows = new List<object>();
+
+        foreach (PackageGroup group in desired)
+        {
+            string key = group.Name ?? string.Empty;
+            if (!existingHeaders.TryGetValue(key, out PackageListHeader? header))
+            {
+                header = new PackageListHeader(group.Name, group.Game);
+            }
+            else
+            {
+                header.Game = group.Game;
+            }
+
+            rows.Add(header);
+            rows.AddRange(group.Items);
+        }
+
+        ReconcileCollection(_availablePackageRows, rows);
+    }
+
+    static void ReconcileCollection<T>(ObservableCollection<T> target, IEnumerable<T> desiredItems)
+    {
+        List<T> desired = desiredItems.ToList();
+        for (int i = target.Count - 1; i >= 0; --i)
+        {
+            if (!desired.Contains(target[i]))
+            {
+                target.RemoveAt(i);
+            }
+        }
+        for (int i = 0; i < desired.Count; ++i)
+        {
+            T item = desired[i];
+            int current = target.IndexOf(item);
+            if (current < 0)
+            {
+                target.Insert(i, item);
+            }
+            else if (current != i)
+            {
+                target.Move(current, i);
+            }
+        }
     }
 
     private bool PackageFilter(object obj)
