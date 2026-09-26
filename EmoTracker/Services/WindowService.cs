@@ -18,18 +18,6 @@ namespace EmoTracker.Services
         private static Avalonia.Controls.Window MainWindow =>
             (Avalonia.Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
 
-        public double MainWindowWidth
-        {
-            get => MainWindow?.Width ?? 0;
-            set { if (MainWindow != null) MainWindow.Width = value; }
-        }
-
-        public double MainWindowHeight
-        {
-            get => MainWindow?.Height ?? 0;
-            set { if (MainWindow != null) MainWindow.Height = value; }
-        }
-
         public void FocusMainWindow()
         {
             MainWindow?.Focus();

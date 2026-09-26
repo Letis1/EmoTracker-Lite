@@ -4,8 +4,6 @@ namespace EmoTracker.Services
 {
     public interface IWindowService
     {
-        double MainWindowWidth { get; set; }
-        double MainWindowHeight { get; set; }
 
         void FocusMainWindow();
 

@@ -93,9 +93,9 @@ namespace EmoTracker.Data.Sessions
             NotifyPropertyChanged(nameof(ActiveVariantUID));
         }
 
-        public bool SaveProgress(string path, Action<JObject> dataAction = null)
+        public bool SaveProgress(string path)
         {
-            var root = SaveProgressToJObject(dataAction);
+            var root = SaveProgressToJObject();
             if (root == null) return false;
 
             using (TextWriter textWriter = new StreamWriter(path))
@@ -107,7 +107,7 @@ namespace EmoTracker.Data.Sessions
             return true;
         }
 
-        public JObject SaveProgressToJObject(Action<JObject> dataAction = null)
+        public JObject SaveProgressToJObject()
         {
             var pi = PackageInstance;
             var pkg = pi?.GamePackage;
@@ -129,7 +129,6 @@ namespace EmoTracker.Data.Sessions
             Locations.Save(root);
             root["tracker_notes"] = NoteTakingSite.AsJsonArray() ?? new JArray();
 
-            dataAction?.Invoke(root);
             return root;
         }
 

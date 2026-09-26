@@ -657,38 +657,21 @@ Failed to create the default save directory at ```{0}```.",
         TrackerState? target = PrimaryState;
         if (target == null) { return; }
 
-        double width = WindowService.Instance.MainWindowWidth;
-        double height = WindowService.Instance.MainWindowHeight;
         TrackerRequests.Submit("Saving progress", target, () =>
         {
-            bool saved = SaveOnTracker(
-                target,
-                path,
-                width,
-                height,
-                out string? error
-            );
+            bool saved = SaveOnTracker(target, path, out string? error);
             Dispatcher.UIThread.Post(() => ReportSave(path, saved, error));
         });
     }
 
-    static bool SaveOnTracker(
-        TrackerState target,
-        string path,
-        double width,
-        double height,
-        out string? error)
+    static bool SaveOnTracker(TrackerState target, string path, out string? error)
     {
         error = null;
         try
         {
             using (target.Activity.Begin("Saving progress"))
             {
-                bool saved = target.SaveProgress(path, root =>
-                {
-                    root["main_window_width"] = width;
-                    root["main_window_height"] = height;
-                });
+                bool saved = target.SaveProgress(path);
                 if (saved)
                 {
                     target.MarkClean();
@@ -799,12 +782,7 @@ Successfully saved progress to ```{0}```",
 
                 state.Scripts?.Output("Finished loading save game \"{0}\"", path);
             },
-            state =>
-            {
-                WindowService.Instance.MainWindowWidth = root.GetValue<double>("main_window_width", WindowService.Instance.MainWindowWidth);
-                WindowService.Instance.MainWindowHeight = root.GetValue<double>("main_window_height", WindowService.Instance.MainWindowHeight);
-                TrackerDispatch.Post(state.MarkClean);
-            });
+            state => TrackerDispatch.Post(state.MarkClean));
 
         return loaded ? null : "The saved data does not match the contents of the installed pack.";
     }
