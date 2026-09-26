@@ -63,6 +63,21 @@ namespace EmoTracker.Data.AutoTracking
             mState = null;
         }
 
+        static void DisconnectInBackground(IAutoTrackingProvider provider)
+        {
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await provider.DisconnectAsync().ConfigureAwait(false);
+                }
+                catch (Exception e)
+                {
+                    Log.Warn(e, "Disconnecting the auto tracking provider failed");
+                }
+            });
+        }
+
         void DisposeProviders()
         {
             foreach (var provider in mApplicableProviders)
@@ -203,7 +218,7 @@ namespace EmoTracker.Data.AutoTracking
             private set
             {
                 Connected = false;
-                WaitForPendingMemoryUpdate();
+                AbandonPendingMemoryUpdate();
 
                 IAutoTrackingProvider prev = mActiveProvider;
                 if (SetProperty(ref mActiveProvider, value))
@@ -211,7 +226,7 @@ namespace EmoTracker.Data.AutoTracking
                     if (prev != null)
                     {
                         prev.ConnectionStatusChanged -= ActiveProvider_ConnectionStatusChanged;
-                        prev.DisconnectAsync().GetAwaiter().GetResult();
+                        DisconnectInBackground(prev);
                     }
 
                     if (mActiveProvider != null)
@@ -335,7 +350,7 @@ namespace EmoTracker.Data.AutoTracking
 
         private void StopAutoTracking(object obj = null)
         {
-            WaitForPendingMemoryUpdate();
+            AbandonPendingMemoryUpdate();
             bool bWasActive = ActiveProvider != null;
             ActiveProvider = null;
 
@@ -375,6 +390,8 @@ namespace EmoTracker.Data.AutoTracking
 
         System.Timers.Timer mUpdateTimer;
         Task mActiveUpdateTask = null;
+        int mActiveUpdateGeneration;
+        volatile int mUpdateGeneration;
 
         void BootTimer()
         {
@@ -395,13 +412,17 @@ namespace EmoTracker.Data.AutoTracking
             }
         }
 
-        private bool HasPendingMemoryUpdate() => mActiveUpdateTask != null;
+        private bool HasPendingMemoryUpdate() =>
+            mActiveUpdateTask != null && mActiveUpdateGeneration == mUpdateGeneration;
 
-        public void WaitForPendingMemoryUpdate()
+        // A read on an unresponsive device finishes whenever the device gives up. Waiting for it would
+        // block the tracker, so the read is left running and its result is dropped.
+        void AbandonPendingMemoryUpdate()
         {
-            if (mActiveUpdateTask != null)
-                mActiveUpdateTask.Wait(1000);
-            mActiveUpdateTask = null;
+            unchecked
+            {
+                mUpdateGeneration++;
+            }
         }
 
         private void UpdateMemoryHooks(object sender, EventArgs e)
@@ -436,6 +457,7 @@ namespace EmoTracker.Data.AutoTracking
                 }
 
                 var providerInstance = ActiveProvider;
+                int generation = mUpdateGeneration;
 
                 if (providerInstance != null && !providerInstance.IsConnected)
                 {
@@ -444,6 +466,7 @@ namespace EmoTracker.Data.AutoTracking
                     return;
                 }
 
+                mActiveUpdateGeneration = generation;
                 mActiveUpdateTask = Task.Run(() =>
                 {
                     bool bError = false;
@@ -471,6 +494,7 @@ namespace EmoTracker.Data.AutoTracking
                     {
                         TrackerDispatch.Post(() =>
                         {
+                            if (generation != mUpdateGeneration) { return; }
                             Error = bError;
                             mActiveUpdateTask = null;
                         });
@@ -516,7 +540,7 @@ namespace EmoTracker.Data.AutoTracking
 
         void Clear()
         {
-            WaitForPendingMemoryUpdate();
+            AbandonPendingMemoryUpdate();
             lock (this)
             {
                 mPendingMemoryUpdateTasks.Clear();
