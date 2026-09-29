@@ -1,62 +1,32 @@
+﻿#nullable enable
 using EmoTracker.Core;
-using EmoTracker.Core.Services;
 using EmoTracker.Data.Packages;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace EmoTracker.Data.AutoTracking
+namespace EmoTracker.Data.AutoTracking;
+
+// Each provider exists once, so its selected device and option values survive pack reloads.
+public sealed class AutoTrackingProviderRegistry : ObservableSingleton<AutoTrackingProviderRegistry>
 {
-    public class AutoTrackingProviderRegistry : ObservableSingleton<AutoTrackingProviderRegistry>
+    readonly List<IAutoTrackingProvider> _providers = [];
+
+    public IReadOnlyList<IAutoTrackingProvider> Providers => _providers;
+
+    public void Register(IAutoTrackingProvider provider) => _providers.Add(provider);
+
+    public IReadOnlyList<IAutoTrackingProvider> GetProvidersForPack(GamePack? pack)
     {
-        readonly List<Func<IAutoTrackingProvider>> mFactories = new List<Func<IAutoTrackingProvider>>();
-        readonly List<IAutoTrackingProvider> mTemplates = new List<IAutoTrackingProvider>();
+        if (pack == null) { return []; }
 
-        public void Register(Func<IAutoTrackingProvider> factory)
+        IReadOnlyList<string>? manifestProviders = pack.AutoTrackerProviders;
+        if (manifestProviders != null && manifestProviders.Count > 0)
         {
-            if (factory == null) return;
-            var template = factory();
-            if (template == null) return;
-            mFactories.Add(factory);
-            mTemplates.Add(template);
+            return _providers
+                .Where(p => manifestProviders.Any(uid => string.Equals(uid, p.UID, StringComparison.OrdinalIgnoreCase)))
+                .ToList();
         }
-
-        public IEnumerable<IAutoTrackingProvider> Providers => mTemplates;
-
-        public IAutoTrackingProvider FindByUID(string uid)
-        {
-            return Providers.FirstOrDefault(p => string.Equals(p.UID, uid, StringComparison.OrdinalIgnoreCase));
-        }
-
-        public IReadOnlyList<IAutoTrackingProvider> GetProvidersForPack(GamePack pack)
-        {
-            if (pack == null)
-                return Array.Empty<IAutoTrackingProvider>();
-
-            var manifestProviders = pack.AutoTrackerProviders;
-            Func<IAutoTrackingProvider, bool> matches;
-            if (manifestProviders != null && manifestProviders.Count > 0)
-                matches = p => manifestProviders.Any(uid => string.Equals(uid, p.UID, StringComparison.OrdinalIgnoreCase));
-            else
-                matches = p => p.SupportedPlatforms.Contains(pack.Platform);
-
-            var result = new List<IAutoTrackingProvider>();
-            for (int i = 0; i < mTemplates.Count; i++)
-            {
-                if (!matches(mTemplates[i])) continue;
-                try
-                {
-                    var inst = mFactories[i]();
-                    if (inst != null)
-                        result.Add(inst);
-                }
-                catch (Exception e)
-                {
-                    Log.Warn("Auto-tracking provider {0} failed to construct: {1}",
-                        mTemplates[i].UID, e);
-                }
-            }
-            return result;
-        }
+        return _providers.Where(p => p.SupportedPlatforms.Contains(pack.Platform)).ToList();
     }
 }

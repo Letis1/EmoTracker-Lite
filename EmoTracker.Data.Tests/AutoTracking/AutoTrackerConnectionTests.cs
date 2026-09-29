@@ -1,0 +1,146 @@
+﻿#nullable enable
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using EmoTracker.Data.AutoTracking;
+using EmoTracker.Data.Packages;
+using EmoTracker.Data.Sessions;
+using Xunit;
+
+namespace EmoTracker.Data.Tests.AutoTracking;
+
+// Every tracker state observes the one connection, so these tests would feed changes into other tests' states.
+[CollectionDefinition(nameof(AutoTrackerConnectionTests), DisableParallelization = true)]
+public sealed class AutoTrackerConnectionCollection;
+
+[Collection(nameof(AutoTrackerConnectionTests))]
+public sealed class AutoTrackerConnectionTests : IDisposable
+{
+    static readonly FakeProvider Provider = RegisterProvider();
+
+    readonly string _root = Path.Combine(Path.GetTempPath(), $"emotracker-connection-{Guid.NewGuid():N}");
+
+    public void Dispose()
+    {
+        AutoTrackerConnection.Instance.Stop();
+        Assert.True(SpinWait.SpinUntil(() => !Provider.Device.IsConnected, TimeSpan.FromSeconds(5)));
+        if (Directory.Exists(_root)) { Directory.Delete(_root, recursive: true); }
+    }
+
+    // Resetting the tracker or loading a save replaces the state while the emulator stays connected.
+    [Fact]
+    public async Task A_new_state_for_the_same_pack_takes_over_the_running_connection()
+    {
+        GamePack pack = BuildPack("snes");
+        using PackageInstance next = LoadState(pack);
+        int disconnects;
+        using (PackageInstance previous = LoadState(pack))
+        {
+            AutoTrackerConnection.Instance.Use(previous.State.AutoTracker);
+            await AutoTrackerConnection.Instance.SelectProviderAsync(Provider);
+            await AutoTrackerConnection.Instance.StartAsync();
+            disconnects = Provider.Device.Disconnects;
+
+            AutoTrackerConnection.Instance.Use(next.State.AutoTracker);
+        }
+
+        Assert.Same(Provider, AutoTrackerConnection.Instance.ActiveProvider);
+        Assert.Same(next.State.AutoTracker, AutoTrackerConnection.Instance.User);
+        Assert.True(next.State.AutoTracker.Connected);
+        Assert.Equal(disconnects, Provider.Device.Disconnects);
+    }
+
+    [Fact]
+    public async Task A_state_whose_pack_cannot_use_the_provider_stops_the_connection()
+    {
+        using PackageInstance previous = LoadState(BuildPack("snes"));
+        using PackageInstance next = LoadState(BuildPack("nes"));
+        AutoTrackerConnection.Instance.Use(previous.State.AutoTracker);
+        await AutoTrackerConnection.Instance.SelectProviderAsync(Provider);
+        await AutoTrackerConnection.Instance.StartAsync();
+
+        AutoTrackerConnection.Instance.Use(next.State.AutoTracker);
+
+        Assert.Null(AutoTrackerConnection.Instance.ActiveProvider);
+        Assert.Null(AutoTrackerConnection.Instance.SelectedProvider);
+    }
+
+    static FakeProvider RegisterProvider()
+    {
+        FakeProvider provider = new FakeProvider();
+        AutoTrackingProviderRegistry.Instance.Register(provider);
+        return provider;
+    }
+
+    GamePack BuildPack(string platform)
+    {
+        string directory = Path.Combine(_root, platform);
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(
+            Path.Combine(directory, "manifest.json"),
+            $$"""{"package_uid":"test-{{platform}}","package_version":"1.0","name":"Test","platform":"{{platform}}"}""");
+
+        GamePack? pack = GamePack.TryLoad(new PackDirectory(directory));
+        Assert.NotNull(pack);
+        return pack;
+    }
+
+    static PackageInstance LoadState(GamePack pack) => PackageInstance.Adopt(new TrackerState("test"), pack, null);
+
+    sealed class FakeProvider : AutoTrackingProviderBase
+    {
+        public FakeDevice Device { get; } = new FakeDevice();
+
+        public override string UID => "test-provider";
+
+        public override string DisplayName => "Test provider";
+
+        public override IReadOnlyList<GamePlatform> SupportedPlatforms => [GamePlatform.SNES];
+
+        public override Task RefreshDevicesAsync() => Task.CompletedTask;
+
+        public override IReadOnlyList<IAutoTrackingDevice> AvailableDevices => [Device];
+
+        public override IAutoTrackingDevice? DefaultDevice { get; set; }
+
+        public override IReadOnlyList<IProviderOption> Options => [];
+
+        public override IReadOnlyList<IProviderOperation> Operations => [];
+    }
+
+    sealed class FakeDevice : AutoTrackingDeviceBase
+    {
+        bool _connected;
+
+        public int Disconnects { get; private set; }
+
+        public override string Id => "test-device";
+
+        public override string DisplayName => "Test device";
+
+        public override bool IsConnected => _connected;
+
+        public override event EventHandler<bool>? ConnectionStatusChanged;
+
+        public override IReadOnlyList<IProviderOption> Options => [];
+
+        public override IReadOnlyList<IProviderOperation> Operations => [];
+
+        public override Task ConnectAsync()
+        {
+            _connected = true;
+            ConnectionStatusChanged?.Invoke(this, true);
+            return Task.CompletedTask;
+        }
+
+        public override Task DisconnectAsync()
+        {
+            _connected = false;
+            Disconnects++;
+            ConnectionStatusChanged?.Invoke(this, false);
+            return Task.CompletedTask;
+        }
+    }
+}

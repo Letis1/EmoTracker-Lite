@@ -276,10 +276,8 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         ImageReferenceService.Instance.SyncMode = ApplicationSettings.Instance.NoAsyncImages;
         ImageReferenceService.Instance.Start();
 
-        EmoTracker.Data.AutoTracking.AutoTrackingProviderRegistry.Instance
-            .Register(() => new Providers.NWA.NwaProvider());
-        EmoTracker.Data.AutoTracking.AutoTrackingProviderRegistry.Instance
-            .Register(() => new Providers.SNI.SniProvider());
+        EmoTracker.Data.AutoTracking.AutoTrackingProviderRegistry.Instance.Register(new Providers.NWA.NwaProvider());
+        EmoTracker.Data.AutoTracking.AutoTrackingProviderRegistry.Instance.Register(new Providers.SNI.SniProvider());
 
         StartApplicationServices();
 
@@ -645,6 +643,7 @@ Failed to create the default save directory at ```{0}```.",
     public void StopApplicationServices()
     {
         PackageManager.Instance.CancelCatalogRefresh();
+        TrackerDispatch.Post(EmoTracker.Data.AutoTracking.AutoTrackerConnection.Instance.Shutdown);
         try { mLuaDebugServer?.Stop(); } catch (Exception e) { Log.Warn("Lua debugger failed to stop: {0}", e); }
         mLuaDebugServer = null;
     }
@@ -1015,6 +1014,8 @@ Successfully saved progress to ```{0}```",
 
         var oldState = mPrimaryState;
         LoadPhaseTiming.Time("PrimaryState assign (layout rebuild)", () => PrimaryState = primary);
+        // Posted before the previous state closes, so the connection moves over instead of being dropped.
+        TrackerDispatch.Post(() => EmoTracker.Data.AutoTracking.AutoTrackerConnection.Instance.Use(primary.AutoTracker));
         // Re-activating the pack that is already open hands back the same
         // state; tearing it down here would dispose the live one.
         if (oldState != null && !ReferenceEquals(oldState, primary))
