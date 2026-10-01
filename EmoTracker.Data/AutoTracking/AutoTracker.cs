@@ -15,11 +15,11 @@ namespace EmoTracker.Data.AutoTracking;
 // Runs one tracker state's memory watches through the app-wide connection while that state uses it.
 public sealed class AutoTracker : ObservableObject, IDisposable
 {
-    Task? _activeUpdateTask;
-    int _activeUpdateGeneration;
+    volatile int _activeUpdateGeneration;
     bool _error;
     readonly Queue<IUpdateWithConnector> _pendingUpdates = new Queue<IUpdateWithConnector>();
     volatile bool _reloading;
+    volatile bool _updatePending;
     TrackerState? _state;
     System.Timers.Timer? _updateTimer;
     volatile int _updateGeneration;
@@ -267,7 +267,9 @@ public sealed class AutoTracker : ObservableObject, IDisposable
         base.NotifyPropertyChanged(propertyName);
     }
 
-    bool HasPendingMemoryUpdate() => _activeUpdateTask != null && _activeUpdateGeneration == _updateGeneration;
+    // Set before the read starts and cleared on the tracker thread after the read's script callbacks,
+    // so polling waits for the scripts instead of queueing the same callbacks again.
+    bool HasPendingMemoryUpdate() => _updatePending && _activeUpdateGeneration == _updateGeneration;
 
     // A read on an unresponsive device finishes whenever the device gives up. Waiting for it would
     // block the tracker, so the read is left running and its result is dropped.
@@ -341,7 +343,8 @@ public sealed class AutoTracker : ObservableObject, IDisposable
 
         int generation = _updateGeneration;
         _activeUpdateGeneration = generation;
-        _activeUpdateTask = Task.Run(() =>
+        _updatePending = true;
+        _ = Task.Run(() =>
         {
             bool error = false;
             try
@@ -368,7 +371,7 @@ public sealed class AutoTracker : ObservableObject, IDisposable
                     if (generation != _updateGeneration) { return; }
 
                     Error = error;
-                    _activeUpdateTask = null;
+                    _updatePending = false;
                 });
             }
         });

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using EmoTracker.Core.Services.Backends;
 using EmoTracker.Data.AutoTracking;
 using EmoTracker.Data.Packages;
 using EmoTracker.Data.Sessions;
@@ -19,6 +20,17 @@ public sealed class AutoTrackerConnectionCollection;
 public sealed class AutoTrackerConnectionTests : IDisposable
 {
     static readonly FakeProvider Provider = RegisterProvider();
+    static readonly HeldDispatch Dispatch = new HeldDispatch();
+
+    // The poll looks up the pack's game, and the package manager's default game has a pack:// image the app registers.
+    static AutoTrackerConnectionTests()
+    {
+        if (!UriParser.IsKnownScheme("pack"))
+        {
+            UriParser.Register(new GenericUriParser(GenericUriParserOptions.GenericAuthority), "pack", -1);
+        }
+        TrackerDispatchService.SetServiceBackend(Dispatch);
+    }
 
     readonly string _root = Path.Combine(Path.GetTempPath(), $"emotracker-connection-{Guid.NewGuid():N}");
 
@@ -67,6 +79,28 @@ public sealed class AutoTrackerConnectionTests : IDisposable
         Assert.Null(AutoTrackerConnection.Instance.SelectedProvider);
     }
 
+    // A read's completion runs on the tracker thread after its script callbacks, so slow scripts are not flooded.
+    [Fact]
+    public async Task Polling_waits_for_the_tracker_thread_to_finish_the_previous_read()
+    {
+        using PackageInstance instance = LoadState(BuildPack("snes"));
+        instance.State.Scripts.AddMemoryWatch("watch", 0x7E0000, 1, callback: null!, period: 0);
+        AutoTrackerConnection.Instance.Use(instance.State.AutoTracker);
+        await AutoTrackerConnection.Instance.SelectProviderAsync(Provider);
+        await AutoTrackerConnection.Instance.StartAsync();
+        Assert.True(SpinWait.SpinUntil(() => Provider.Device.Reads > 0, TimeSpan.FromSeconds(5)));
+
+        Dispatch.Hold();
+        int before = Provider.Device.Reads;
+        await Task.Delay(300);
+        int held = Provider.Device.Reads;
+        Dispatch.Release();
+        await Task.Delay(300);
+
+        Assert.True(held - before <= 1, $"{held - before} reads while the tracker thread was held");
+        Assert.True(Provider.Device.Reads > held, "Polling did not resume");
+    }
+
     static FakeProvider RegisterProvider()
     {
         FakeProvider provider = new FakeProvider();
@@ -88,6 +122,56 @@ public sealed class AutoTrackerConnectionTests : IDisposable
     }
 
     static PackageInstance LoadState(GamePack pack) => PackageInstance.Adopt(new TrackerState("test"), pack, null);
+
+    // Runs work inline like having no backend, or queues it while held.
+    sealed class HeldDispatch : ITrackerDispatchBackend
+    {
+        readonly Queue<Action> _queued = new Queue<Action>();
+        volatile bool _held;
+
+        public bool CheckAccess() => true;
+
+        public void Post(Action action)
+        {
+            if (!_held)
+            {
+                action();
+                return;
+            }
+            lock (_queued)
+            {
+                if (_held)
+                {
+                    _queued.Enqueue(action);
+                    return;
+                }
+            }
+            action();
+        }
+
+        public void Hold()
+        {
+            lock (_queued)
+            {
+                _held = true;
+            }
+        }
+
+        public void Release()
+        {
+            List<Action> queued;
+            lock (_queued)
+            {
+                _held = false;
+                queued = [.. _queued];
+                _queued.Clear();
+            }
+            foreach (Action action in queued)
+            {
+                action();
+            }
+        }
+    }
 
     sealed class FakeProvider : AutoTrackingProviderBase
     {
@@ -113,8 +197,11 @@ public sealed class AutoTrackerConnectionTests : IDisposable
     sealed class FakeDevice : AutoTrackingDeviceBase
     {
         bool _connected;
+        int _reads;
 
         public int Disconnects { get; private set; }
+
+        public int Reads => Volatile.Read(ref _reads);
 
         public override string Id => "test-device";
 
@@ -141,6 +228,12 @@ public sealed class AutoTrackerConnectionTests : IDisposable
             Disconnects++;
             ConnectionStatusChanged?.Invoke(this, false);
             return Task.CompletedTask;
+        }
+
+        public override bool Read(ulong startAddress, byte[] buffer)
+        {
+            Interlocked.Increment(ref _reads);
+            return true;
         }
     }
 }
