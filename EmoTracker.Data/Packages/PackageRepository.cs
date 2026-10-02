@@ -250,11 +250,11 @@ namespace EmoTracker.Data.Packages
                     throw new InvalidDataException("The downloaded package is empty.");
                 }
 
-                PackageArchiveInstaller.Install(
+                await Task.Run(() => PackageArchiveInstaller.Install(
                     temporaryPath,
                     uniqueId,
                     PackageManager.PackInstallPath,
-                    existingPackagePath);
+                    existingPackagePath));
 
                 PackageManager.Instance.Rescan();
 
