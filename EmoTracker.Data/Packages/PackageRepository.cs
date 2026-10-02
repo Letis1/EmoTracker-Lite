@@ -1,13 +1,13 @@
 ﻿using EmoTracker.Core;
 using EmoTracker.Core.Services;
-using EmoTracker.Data.JSON;
-using Newtonsoft.Json.Linq;
+using EmoTracker.Data.Packages.Schema;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 namespace EmoTracker.Data.Packages
@@ -457,23 +457,22 @@ namespace EmoTracker.Data.Packages
             snapshot = null;
             try
             {
-                JObject root = JObject.Parse(json);
+                JsonElement root = CatalogJson.ParseObject(json);
                 var parsed = new RepositorySnapshot
                 {
-                    Name = root.GetValue<string>("name", defaultName)
+                    Name = root.StringProperty("name", defaultName)
                 };
 
-                JArray packages = root.GetValue<JArray>("packages");
-                if (packages != null)
+                if (root.ArrayProperty("packages") is JsonElement packages)
                 {
-                    foreach (JObject source in packages)
+                    foreach (JsonElement source in packages.EnumerateArray())
                     {
-                        string versionValue = source.GetValue<string>("version");
+                        string versionValue = source.StringProperty("version");
                         if (!Version.TryParse(versionValue, out Version version)) { continue; }
 
-                        string uniqueId = source.GetValue<string>("uid");
-                        string url = source.GetValue<string>("link");
-                        string name = source.GetValue<string>("name");
+                        string uniqueId = source.StringProperty("uid");
+                        string url = source.StringProperty("link");
+                        string name = source.StringProperty("name");
                         if (string.IsNullOrWhiteSpace(name)
                             || !PackagePath.IsValidPathSegment(uniqueId)
                             || string.IsNullOrWhiteSpace(url))
@@ -484,23 +483,22 @@ namespace EmoTracker.Data.Packages
                         var entry = new EntrySnapshot
                         {
                             Name = name,
-                            Game = source.GetValue<string>("game_name"),
-                            Author = source.GetValue<string>("author", "Unknown"),
+                            Game = source.StringProperty("game_name"),
+                            Author = source.StringProperty("author", "Unknown"),
                             UniqueId = uniqueId,
                             Url = url,
-                            DocumentationUrl = source.GetValue<string>("documentation_url"),
+                            DocumentationUrl = source.StringProperty("documentation_url"),
                             Version = version,
-                            Flags = ParsePackageFlagsArray(source.GetValue<JArray>("flags"), allowPrivilegedFlags)
+                            Flags = ParsePackageFlagsArray(source.ArrayProperty("flags"), allowPrivilegedFlags)
                         };
 
-                        JArray variants = source.GetValue<JArray>("variants");
-                        if (variants != null)
+                        if (source.ArrayProperty("variants") is JsonElement variants)
                         {
-                            foreach (JObject variant in variants)
+                            foreach (JsonElement variant in variants.EnumerateArray())
                             {
                                 entry.Variants.Add((
-                                    variant.GetValue<string>("name"),
-                                    ParsePackageFlagsArray(variant.GetValue<JArray>("flags"), allowPrivilegedFlags)));
+                                    variant.StringProperty("name"),
+                                    ParsePackageFlagsArray(variant.ArrayProperty("flags"), allowPrivilegedFlags)));
                             }
                         }
                         parsed.Packages.Add(entry);
@@ -603,15 +601,15 @@ namespace EmoTracker.Data.Packages
             DownloadStatus = DownloadStatus.Complete;
         }
 
-        static PackageFlags ParsePackageFlagsArray(JArray attributes, bool allowPrivilegedFlags)
+        static PackageFlags ParsePackageFlagsArray(JsonElement? attributes, bool allowPrivilegedFlags)
         {
-            if (attributes == null) { return PackageFlags.None; }
+            if (attributes is not JsonElement list) { return PackageFlags.None; }
 
             PackageFlags flags = PackageFlags.None;
-            foreach (JToken attribute in attributes)
+            foreach (JsonElement attribute in list.EnumerateArray())
             {
-                if (attribute.Type == JTokenType.String
-                    && Enum.TryParse(attribute.Value<string>(), ignoreCase: true, out PackageFlags flag))
+                if (attribute.ValueKind == JsonValueKind.String
+                    && Enum.TryParse(attribute.GetString(), ignoreCase: true, out PackageFlags flag))
                 {
                     flags |= flag;
                 }

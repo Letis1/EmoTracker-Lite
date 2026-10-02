@@ -81,6 +81,33 @@ public sealed class PackageRepositorySnapshotTests
             "https://raw.githubusercontent.com/EmoTracker-Community/EmoTracker-Service/main/service/packages/repository.json"));
     }
 
+    // Published repositories are hand-edited: comments right after a brace, trailing commas and raw tabs in strings.
+    [Fact]
+    public void Repositories_with_hand_edited_json_still_parse()
+    {
+        string json = """
+            {
+              // the community list
+              "name": "Repository",
+              "packages": [{
+                "name": "Pack<TAB>Name",
+                "uid": "pack",
+                "link": "https://example.com/pack.zip",
+                "version": "1.0.0",
+                "variants": [{ "name": "Variant" },],
+              }//,
+              // { "name": "Old pack" }
+              ]
+            }
+            """.Replace("<TAB>", "\t");
+
+        Assert.True(PackageRepository.TryParseSnapshot(json, null, allowPrivilegedFlags: false, out var snapshot));
+
+        var entry = Assert.Single(snapshot.Packages);
+        Assert.Equal("Pack\tName", entry.Name);
+        Assert.Equal("Variant", Assert.Single(entry.Variants).Name);
+    }
+
     [Fact]
     public void Invalid_repository_data_is_rejected()
     {

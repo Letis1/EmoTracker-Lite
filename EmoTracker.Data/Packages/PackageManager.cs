@@ -1,14 +1,14 @@
 ﻿using EmoTracker.Core;
 using EmoTracker.Core.Services;
-using EmoTracker.Data.JSON;
 using EmoTracker.Data.Media;
-using Newtonsoft.Json.Linq;
+using EmoTracker.Data.Packages.Schema;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -36,7 +36,7 @@ namespace EmoTracker.Data.Packages
         CancellationTokenSource _catalogRefreshCancellation;
         string _catalogStatus;
         string _catalogWarning;
-        JObject _cachedGames;
+        JsonElement? _cachedGames;
         readonly Dictionary<string, CachedRepository> _cachedRepositories =
             new Dictionary<string, CachedRepository>(StringComparer.OrdinalIgnoreCase);
         bool _isCatalogRefreshing;
@@ -464,10 +464,10 @@ namespace EmoTracker.Data.Packages
                     return;
                 }
 
-                JObject directory;
+                JsonElement directory;
                 try
                 {
-                    directory = JObject.Parse(directoryJson);
+                    directory = CatalogJson.ParseObject(directoryJson);
                 }
                 catch (Exception e)
                 {
@@ -480,7 +480,7 @@ namespace EmoTracker.Data.Packages
                     return;
                 }
 
-                JObject games = _cachedGames;
+                JsonElement? games = _cachedGames;
                 string gamesJson = null;
                 await PostToUiAsync(() => SetCatalogProgress("Downloading game list", indeterminate: true))
                     .ConfigureAwait(false);
@@ -490,7 +490,7 @@ namespace EmoTracker.Data.Packages
                     string downloaded = await client.GetStringAsync(
                         BuildServiceUri("supported_games.json"),
                         cancellationToken).ConfigureAwait(false);
-                    games = JObject.Parse(downloaded);
+                    games = CatalogJson.ParseObject(downloaded);
                     gamesJson = downloaded;
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -676,12 +676,12 @@ namespace EmoTracker.Data.Packages
         internal static bool IsOfficialRepository(string url) =>
             string.Equals(url, OfficialRepositoryUrl, StringComparison.Ordinal);
 
-        static List<(string Name, string Url)> BuildRepositorySources(JObject directory)
+        static List<(string Name, string Url)> BuildRepositorySources(JsonElement directory)
         {
             var sources = new List<(string Name, string Url)>();
-            foreach (JProperty property in directory.Properties())
+            foreach (JsonProperty property in directory.EnumerateObject())
             {
-                string url = property.Value.Value<string>();
+                string url = property.Value.ValueKind == JsonValueKind.String ? property.Value.GetString() : null;
                 if (!string.IsNullOrWhiteSpace(url))
                 {
                     sources.Add((property.Name, url));
@@ -710,7 +710,7 @@ namespace EmoTracker.Data.Packages
                     return;
                 }
 
-                JObject directory = JObject.Parse(list.Value.Text);
+                JsonElement directory = CatalogJson.ParseObject(list.Value.Text);
                 _cachedGames = ReadCachedGames(store);
 
                 var repositories = new List<CachedRepository>();
@@ -733,12 +733,12 @@ namespace EmoTracker.Data.Packages
             }
         }
 
-        static JObject ReadCachedGames(PackageCatalogStore store)
+        static JsonElement? ReadCachedGames(PackageCatalogStore store)
         {
             try
             {
                 CatalogFile? file = store.ReadGames();
-                return file == null ? null : JObject.Parse(file.Value.Text);
+                return file == null ? null : CatalogJson.ParseObject(file.Value.Text);
             }
             catch (Exception e)
             {
@@ -834,28 +834,30 @@ namespace EmoTracker.Data.Packages
             lines.AddRange(names.Select(name => "  " + name));
         }
 
-        void ApplyGames(JObject root)
+        void ApplyGames(JsonElement? root)
         {
-            if (root == null) { return; }
+            if (root is not JsonElement games) { return; }
 
             Dictionary<string, Game> existing = mAvailableGames
                 .Where(g => !string.IsNullOrWhiteSpace(g.Key))
                 .ToDictionary(g => g.Key, StringComparer.OrdinalIgnoreCase);
             var desired = new List<Game>();
 
-            foreach (JProperty property in root.Properties())
+            foreach (JsonProperty property in games.EnumerateObject())
             {
-                if (property.Value is not JObject source) { continue; }
+                if (property.Value.ValueKind != JsonValueKind.Object) { continue; }
+
+                JsonElement source = property.Value;
                 if (!existing.TryGetValue(property.Name, out Game game))
                 {
                     game = new Game { Key = property.Name };
                 }
 
-                game.Name = source.GetValue<string>("name", property.Name);
-                game.Series = source.GetValue<string>("series");
-                game.Priority = source.GetValue<int>("priority", 10000);
-                game.SeriesPriority = source.GetValue<int>("series_priority", 10000);
-                string image = source.GetValue<string>("image");
+                game.Name = source.StringProperty("name", property.Name);
+                game.Series = source.StringProperty("series");
+                game.Priority = source.IntProperty("priority", 10000);
+                game.SeriesPriority = source.IntProperty("series_priority", 10000);
+                string image = source.StringProperty("image");
                 if (!string.IsNullOrWhiteSpace(image))
                 {
                     game.ImageURL = BuildServiceUri(image).AbsoluteUri;
@@ -865,15 +867,14 @@ namespace EmoTracker.Data.Packages
                 game.MemoryRangeWhitelist.Clear();
                 try
                 {
-                    JObject memory = source.GetValue<JObject>("memory_watch_config");
-                    if (memory != null)
+                    if (source.ObjectProperty("memory_watch_config") is JsonElement memory)
                     {
                         ParseMemoryRangeList(
                             game.MemoryRangeBlacklist,
-                            memory.GetValue<JArray>("memory_range_blacklist"));
+                            memory.ArrayProperty("memory_range_blacklist"));
                         ParseMemoryRangeList(
                             game.MemoryRangeWhitelist,
-                            memory.GetValue<JArray>("memory_range_whitelist"));
+                            memory.ArrayProperty("memory_range_whitelist"));
                     }
                 }
                 catch
@@ -969,12 +970,13 @@ namespace EmoTracker.Data.Packages
             OnRepositoryUpdated?.Invoke(this, null);
         }
 
-        private void ParseMemoryRangeList(IList<Game.MemoryRange> ranges, JArray src)
+        private void ParseMemoryRangeList(IList<Game.MemoryRange> ranges, JsonElement? src)
         {
-            if (src != null)
+            if (src is JsonElement list)
             {
-                foreach (string range in src)
+                foreach (JsonElement item in list.EnumerateArray())
                 {
+                    string range = item.GetString();
                     Game.MemoryRange instance;
 
                     if (Game.MemoryRange.TryParse(range, out instance) && instance != null)
