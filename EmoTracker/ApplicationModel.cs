@@ -293,15 +293,17 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         TrackerDispatch.Post(pi.Dispose);
     }
 
-    // Leaves the tracker empty, as on a start without packs.
+    // Leaves the tracker empty, as on a start without packs. PrimaryState falls back to the active package's
+    // state, so that is cleared first, or views told about the change would still see the closing state.
     void CloseActivePackage()
     {
         TrackerState state = PrimaryState;
         if (state == null) { return; }
 
         ApplicationSettings.Instance.LastActivePackageVariant = null;
+        ActivePackageInstance = null;
         PrimaryState = null;
-        TrackerDispatch.Post(EmoTracker.Data.AutoTracking.AutoTrackerConnection.Instance.Stop);
+        AcquireLayouts();
         CloseState(state);
     }
 

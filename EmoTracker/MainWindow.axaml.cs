@@ -459,12 +459,6 @@ namespace EmoTracker
                     ? layouts.FindLayout("tracker_vertical") ?? layouts.FindLayout("tracker_default")
                     : layouts.FindLayout("tracker_horizontal") ?? layouts.FindLayout("tracker_default");
             }
-            if (layout == null)
-            {
-                layout = vertical
-                    ? ApplicationModel.Instance.TrackerVerticalLayout
-                    : ApplicationModel.Instance.TrackerHorizontalLayout;
-            }
             ShowLayout(layout, vertical ? "-> vertical" : "-> horizontal");
         }
 
