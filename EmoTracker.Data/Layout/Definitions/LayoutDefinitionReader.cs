@@ -6,33 +6,34 @@ using System.Linq;
 using System.Text.Json;
 using EmoTracker.Data.Items.Schema;
 using EmoTracker.Data.Layout.Schema;
+using EmoTracker.Data.JSON;
 
 namespace EmoTracker.Data.Layout.Definitions;
 
 internal static class LayoutDefinitionReader
 {
     public static IReadOnlyDictionary<string, LayoutElementDefinition> ReadLayouts(string json)
+        => Normalize(LayoutSchema.ParseLayouts(json));
+
+    public static IReadOnlyDictionary<string, LayoutElementDefinition> ReadNestedLayouts(string json, string rootProperty)
+    {
+        using JsonDocument document = JsonDocument.Parse(TolerantJson.ToStrict(json));
+        if (!document.RootElement.TryGetProperty(rootProperty, out JsonElement nested))
+            return new Dictionary<string, LayoutElementDefinition>();
+
+        return Normalize(LayoutSchema.ParseLayouts(nested));
+    }
+
+    static IReadOnlyDictionary<string, LayoutElementDefinition> Normalize(IReadOnlyDictionary<string, LayoutElementDto> layouts)
     {
         var result = new Dictionary<string, LayoutElementDefinition>();
-        foreach (var entry in LayoutSchema.ParseLayouts(json))
+        foreach (var entry in layouts)
         {
             LayoutElementDefinition? definition = Normalize(entry.Value);
             if (definition != null)
                 result[entry.Key] = definition;
         }
         return result;
-    }
-
-    public static IReadOnlyDictionary<string, LayoutElementDefinition> ReadNestedLayouts(string json, string rootProperty)
-    {
-        return LenientJson.Parse(json, text =>
-        {
-            using JsonDocument document = JsonDocument.Parse(text, LayoutSchema.DocumentOptions);
-            if (!document.RootElement.TryGetProperty(rootProperty, out JsonElement nested))
-                return (IReadOnlyDictionary<string, LayoutElementDefinition>)new Dictionary<string, LayoutElementDefinition>();
-
-            return ReadLayouts(nested.GetRawText());
-        });
     }
 
     internal static LayoutElementDefinition? Normalize(LayoutElementDto dto)

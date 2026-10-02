@@ -1,6 +1,5 @@
 #nullable enable
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
@@ -8,22 +7,6 @@ namespace EmoTracker.Data.Tests.Layout;
 
 public static class LayoutCorpus
 {
-    public static readonly IReadOnlyDictionary<string, string> KnownMalformedFiles =
-        new Dictionary<string, string>
-        {
-            ["/mmr_overworldmap_bladefangft_tekky/layouts/capture.json"] = "multiple root-level JSON values (invalid JSON structure)",
-            ["/mmr_overworldmap_bladefangft_tekky/layouts/shared.json"] = "multiple root-level JSON values (invalid JSON structure)",
-            ["/ootrando_raikaru/advanced/layouts/tracker.json"] = "multiple root-level JSON values (invalid JSON structure)",
-            ["/ootrando_raikaru/atz_compact/layouts/tracker.json"] = "multiple root-level JSON values (invalid JSON structure)",
-            ["/ootrando_raikaru/atz_compact_keysanity/layouts/tracker.json"] = "multiple root-level JSON values (invalid JSON structure)",
-            ["/ootrando_raikaru/keysanity/layouts/tracker.json"] = "multiple root-level JSON values (invalid JSON structure)",
-            ["/ootrando_raikaru/NoHit/layouts/tracker.json"] = "multiple root-level JSON values (invalid JSON structure)",
-            ["/ootrando_raikaru/standard/layouts/tracker.json"] = "multiple root-level JSON values (invalid JSON structure)",
-            ["/r&crando_itemtracker_myth_duke/layouts/tracker.json"] = "invalid JSON syntax (malformed property separator)",
-            ["/smrpg_star_locations_key_items_beenieweenie/layouts/tracker.json"] = "multiple root-level JSON values (invalid JSON structure)",
-            ["/z2rando_dududedude/layouts/tracker.json"] = "unquoted property name (JSON5-like syntax, not valid JSON)",
-        };
-
     public static string[] Files()
     {
         string? trackers = Root();

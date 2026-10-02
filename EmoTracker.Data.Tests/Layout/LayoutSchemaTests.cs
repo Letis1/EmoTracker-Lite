@@ -17,8 +17,7 @@ public class LayoutSchemaTests
             return;
 
         int total = 0;
-        var unexpectedFailures = new System.Collections.Generic.List<string>();
-        var malformedStillBad = new System.Collections.Generic.HashSet<string>();
+        var failures = new System.Collections.Generic.List<string>();
         foreach (string file in files)
         {
             string rel = LayoutCorpus.Relative(file);
@@ -33,20 +32,12 @@ public class LayoutSchemaTests
             }
             catch (Exception e)
             {
-                if (LayoutCorpus.KnownMalformedFiles.ContainsKey(rel))
-                    malformedStillBad.Add(rel);
-                else
-                    unexpectedFailures.Add($"{rel}: {e.Message}");
+                failures.Add($"{rel}: {e.Message}");
             }
         }
 
-        Assert.True(unexpectedFailures.Count == 0,
-            $"{unexpectedFailures.Count} unexpected parse failure(s):\n" + string.Join("\n", unexpectedFailures));
-
-        var stale = LayoutCorpus.KnownMalformedFiles.Keys.Where(k => !malformedStillBad.Contains(k)).ToArray();
-        Assert.True(stale.Length == 0,
-            "These files are listed as malformed but now parse - remove them from LayoutCorpus.KnownMalformedFiles:\n"
-            + string.Join("\n", stale));
+        Assert.True(failures.Count == 0,
+            $"{failures.Count} parse failure(s):\n" + string.Join("\n", failures));
 
         Assert.True(total > 0, "Expected to parse at least one layout.");
     }

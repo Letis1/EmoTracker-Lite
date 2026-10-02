@@ -65,7 +65,6 @@ public class LocationSchemaTests
     static readonly System.Collections.Generic.IReadOnlyDictionary<string, string> KnownMalformedFiles =
         new System.Collections.Generic.Dictionary<string, string>
         {
-            ["/mmrando_pink/locations/overworld.json"] = "multiple root-level JSON values (invalid JSON structure)",
             ["/mmrando_pink/var_accessible/locations/overworld.json"] = "access_rules is a bare string, not an array",
             ["/r&crando_itemtracker_myth_duke/locations/overworld.json"] = "access_rules is a bare string, not an array",
             ["/r&crando_itemtracker_myth_duke/maps/maps.json"] = "map_locations is an integer, not an array",

@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using EmoTracker.Data.Items.Schema;
+using EmoTracker.Data.JSON;
 using EmoTracker.Data.Layout.Schema;
 using Xunit;
 using Xunit.Abstractions;
@@ -67,9 +68,9 @@ public class LayoutSchemaCoverageTests
             JsonDocument document;
             try
             {
-                document = LenientJson.Parse(json, text => JsonDocument.Parse(text, LayoutSchema.DocumentOptions));
+                document = JsonDocument.Parse(TolerantJson.ToStrict(json));
             }
-            catch (JsonException)
+            catch (Exception)
             {
                 continue;
             }

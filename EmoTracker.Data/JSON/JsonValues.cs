@@ -1,26 +1,17 @@
 ﻿#nullable enable
 using System.Globalization;
 using System.Text.Json;
-using EmoTracker.Data.Items.Schema;
 
 namespace EmoTracker.Data.JSON;
 
-// Reads hand-edited JSON objects such as the package catalog and the settings file. They can carry comments,
-// trailing commas and raw control characters inside strings, and a value of the wrong type falls back.
+// Reads hand-edited JSON objects such as the package catalog and the settings file. A value of the wrong
+// type falls back.
 internal static class JsonValues
 {
-    static readonly JsonDocumentOptions DocumentOptions = new JsonDocumentOptions
-    {
-        CommentHandling = JsonCommentHandling.Skip,
-        AllowTrailingCommas = true,
-    };
-
     // The element is cloned out of its document, so callers can keep it without disposing anything.
-    public static JsonElement ParseObject(string json) => LenientJson.Parse(json, ParseRootObject);
-
-    static JsonElement ParseRootObject(string json)
+    public static JsonElement ParseObject(string json)
     {
-        using JsonDocument document = JsonDocument.Parse(json, DocumentOptions);
+        using JsonDocument document = JsonDocument.Parse(TolerantJson.ToStrict(json));
         if (document.RootElement.ValueKind != JsonValueKind.Object)
         {
             throw new JsonException("The root value is not an object.");

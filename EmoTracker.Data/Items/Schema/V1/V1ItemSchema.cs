@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using EmoTracker.Data.JSON;
 
 namespace EmoTracker.Data.Items.Schema.V1;
 
@@ -16,8 +17,6 @@ public static class V1ItemSchema
         {
             PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
             PropertyNameCaseInsensitive = true,
-            ReadCommentHandling = JsonCommentHandling.Skip,
-            AllowTrailingCommas = true,
             AllowOutOfOrderMetadataProperties = true,
             NumberHandling = JsonNumberHandling.AllowReadingFromString,
         };
@@ -28,12 +27,11 @@ public static class V1ItemSchema
     }
 
     public static IReadOnlyList<ItemDto> ParseItemList(string json)
-        => LenientJson.Parse(json, text =>
-            JsonSerializer.Deserialize<List<ItemDto>>(text, Options) ?? new List<ItemDto>());
+        => JsonSerializer.Deserialize<List<ItemDto>>(TolerantJson.ToStrict(json).Span, Options) ?? new List<ItemDto>();
 
     public static IReadOnlyList<ItemDto> ParseItemList(Stream stream)
         => ParseItemList(new StreamReader(stream).ReadToEnd());
 
     public static ItemDto? ParseItem(string json)
-        => LenientJson.Parse(json, text => JsonSerializer.Deserialize<ItemDto>(text, Options));
+        => JsonSerializer.Deserialize<ItemDto>(TolerantJson.ToStrict(json).Span, Options);
 }
