@@ -908,17 +908,6 @@ Successfully saved progress to ```{0}```",
             $"### Couldn't refresh tracker\n\n`{package.DisplayName}` could not be reloaded.");
     }
 
-    public void ActivatePackage(GamePack package, PackVariant variant = null)
-    {
-        if (package == null) return;
-
-        variant = SelectPackageVariant(package, variant);
-
-        var pi = GetOrCreatePackageInstance(package, variant);
-
-        _ = ActivateLoadedPackageAsync(package, variant, pi);
-    }
-
     internal async Task ActivatePackageFromUiAsync(GamePack package, PackVariant variant)
     {
         if (package == null || IsPackageLoading) return;
@@ -1052,23 +1041,6 @@ Successfully saved progress to ```{0}```",
 
         if (firePackageLoadedFanout)
             FirePackageLoadedFanout(primary);
-    }
-
-    public PackageInstance GetOrCreatePackageInstance(GamePack package, PackVariant variant)
-    {
-        if (package == null) throw new ArgumentNullException(nameof(package));
-
-        var current = mActivePackageInstance;
-        if (current != null
-            && ReferenceEquals(current.GamePackage, package)
-            && ReferenceEquals(current.ActiveVariant, variant))
-        {
-            return current;
-        }
-
-        var pi = new PackageInstance(package, variant);
-        PackageLoader.LoadInto(pi.State, package, variant);
-        return pi;
     }
 
     public bool IsActivePackage(string uniqueId) => PrimaryState?.IsActivePackage(uniqueId) ?? false;

@@ -18,23 +18,6 @@ public static class PackageLoader
 
     public static event EventHandler<PackageLoadEventArgs> OnPackageLoadComplete;
 
-    public static void LoadInto(
-        TrackerState target,
-        GamePack package,
-        PackVariant variant,
-        bool suspendPackReadyEvent = false)
-    {
-        LoadIntoCore(
-            target,
-            package,
-            variant,
-            suspendPackReadyEvent,
-            progress: null,
-            raiseLifecycleEvents: true,
-            reloadApplicationColors: true
-        );
-    }
-
     internal static void LoadCandidateInto(
         TrackerState target,
         GamePack package,
@@ -42,15 +25,7 @@ public static class PackageLoader
         IProgress<string> progress,
         bool suspendPackReadyEvent = false)
     {
-        LoadIntoCore(
-            target,
-            package,
-            variant,
-            suspendPackReadyEvent,
-            progress,
-            raiseLifecycleEvents: false,
-            reloadApplicationColors: false
-        );
+        LoadIntoCore(target, package, variant, suspendPackReadyEvent, progress);
     }
 
     internal static void RaiseCandidateLoadStarting(TrackerState target, GamePack package, PackVariant variant) =>
@@ -72,17 +47,13 @@ public static class PackageLoader
         GamePack package,
         PackVariant variant,
         bool suspendPackReadyEvent,
-        IProgress<string> progress,
-        bool raiseLifecycleEvents,
-        bool reloadApplicationColors)
+        IProgress<string> progress)
     {
         ArgumentNullException.ThrowIfNull(target);
 
         if (IsLoading) { return; }
 
         IsLoading = true;
-
-        var evtArgs = new PackageLoadEventArgs(target, package, variant);
 
         try
         {
@@ -93,11 +64,6 @@ public static class PackageLoader
 
             target.Locations.RuleCache.Clear();
 
-            if (raiseLifecycleEvents)
-            {
-                OnPackageLoadStarting?.Invoke(sender: null, evtArgs);
-            }
-
             ResetPackageSettings(target);
 
             target.Layouts.Clear();
@@ -107,11 +73,6 @@ public static class PackageLoader
             target.Scripts.Reset();
 
             FlushImageCaches(target.PackageInstance);
-
-            if (reloadApplicationColors)
-            {
-                ApplicationColors.Instance.LoadColors();
-            }
 
             if (package == null) { return; }
 
@@ -153,11 +114,6 @@ public static class PackageLoader
             target.Locations.PopSuspendRefresh();
 
             IsLoading = false;
-
-            if (raiseLifecycleEvents)
-            {
-                OnPackageLoadComplete?.Invoke(sender: null, evtArgs);
-            }
 
             if (!suspendPackReadyEvent)
             {

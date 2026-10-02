@@ -35,12 +35,6 @@ namespace EmoTracker.Data.Sessions
             set { SetProperty(ref mAllowResize, value); }
         }
 
-        public void UpdatePackageInfoWithoutReload(GamePack package, PackVariant variant)
-        {
-            PackageInstance.Adopt(this, package, variant);
-            NotifyPropertyChanged(nameof(ActiveVariantUID));
-        }
-
         public bool SaveProgress(string path)
         {
             var root = SaveProgressToJObject();
