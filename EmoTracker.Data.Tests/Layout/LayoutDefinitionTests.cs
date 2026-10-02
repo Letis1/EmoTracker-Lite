@@ -1,4 +1,5 @@
 #nullable enable
+using System.Globalization;
 using System.Linq;
 using EmoTracker.Data.Layout;
 using EmoTracker.Data.Layout.Definitions;
@@ -18,6 +19,24 @@ public class LayoutDefinitionTests
 
         Assert.Equal(HorizontalAlignment.Left, definition.Common.HorizontalAlignment);
         Assert.Equal(VerticalAlignment.Top, definition.Common.VerticalAlignment);
+    }
+
+    [Fact]
+    public void Numbers_in_text_properties_keep_their_invariant_form()
+    {
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+        try
+        {
+            var definition = Read("""{ "t": { "type": "dock", "margin": 2.5, "min_width": 1.5 } }""");
+
+            Assert.Equal("2.5", definition.Common.Margin);
+            Assert.Equal(1.5, definition.Common.MinWidth);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 
     [Fact]
