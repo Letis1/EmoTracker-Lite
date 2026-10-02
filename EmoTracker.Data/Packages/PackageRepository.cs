@@ -277,6 +277,7 @@ namespace EmoTracker.Data.Packages
                 }
                 catch { }
 
+                DownloadProgress = 0;
                 PackageManager.Instance.DownloadNotInProgress = true;
             }
         }
