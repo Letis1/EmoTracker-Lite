@@ -2,6 +2,7 @@
              xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:EmoTracker.UI"
+             xmlns:controls="clr-namespace:EmoTracker.UI.Controls;assembly=EmoTracker.UI"
              Background="Transparent">
     <UserControl.Resources>
         <!--
@@ -14,7 +15,7 @@
         <DataTemplate x:Key="CompactTemplate">
             <Grid>
                 <!-- CurrentCompactImage is pre-computed in code-behind based on Available×Accessible -->
-                <Image Width="32" Height="32"
+                <controls:PixelArtImage Width="32" Height="32"
                        Source="{Binding CurrentCompactImage, RelativeSource={RelativeSource AncestorType=local:ChestListControl}}" />
                 <Grid VerticalAlignment="Bottom" HorizontalAlignment="Right"
                       Background="Black" MaxHeight="16">
@@ -36,7 +37,7 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Image Width="32" Height="32" Margin="0,0,-4,0"
+                        <controls:PixelArtImage Width="32" Height="32" Margin="0,0,-4,0"
                                Source="{Binding}" />
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>

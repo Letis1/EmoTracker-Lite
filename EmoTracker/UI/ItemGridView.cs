@@ -9,6 +9,7 @@ using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using Avalonia.Rendering;
 using EmoTracker.Data;
+using EmoTracker.UI.Media;
 using EmoTracker.Data.Items;
 using EmoTracker.Data.Media;
 using Thickness = Avalonia.Thickness;
@@ -122,13 +123,25 @@ namespace EmoTracker.UI
         {
             base.OnAttachedToVisualTree(e);
             PendingMarker.Refresh += UpdatePending;
+            LayoutUpdated += OnLayoutUpdated;
             UpdatePending();
         }
 
         protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
         {
             PendingMarker.Refresh -= UpdatePending;
+            LayoutUpdated -= OnLayoutUpdated;
             base.OnDetachedFromVisualTree(e);
+        }
+
+        double _renderedScale;
+
+        // A zoom above the grid rescales its last drawing without asking it to draw again.
+        void OnLayoutUpdated(object sender, EventArgs e)
+        {
+            if (Math.Abs(PixelArt.DeviceScale(this) - _renderedScale) < 0.000001) { return; }
+
+            InvalidateVisual();
         }
 
         void UpdatePending()
@@ -218,6 +231,7 @@ namespace EmoTracker.UI
             if (mRows.Count == 0) return;
 
             double badgeFont = mGrid?.BadgeFontSize ?? 12;
+            _renderedScale = PixelArt.DeviceScale(this);
 
             // Cells abut. An antialiased shared edge blends each side with the background
             // instead of with its neighbour, which shows up as a seam along every cell.
@@ -235,7 +249,7 @@ namespace EmoTracker.UI
                             {
                                 box = PressFeedback.Shrink(box);
                             }
-                            context.DrawImage(img, FitUniform(img, box));
+                            PixelArt.Draw(context, img, new Rect(img.Size), FitUniform(img, box), _renderedScale);
                         }
                     }
                 }

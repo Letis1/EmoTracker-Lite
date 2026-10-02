@@ -9,6 +9,7 @@ using EmoTracker.Data.Locations;
 using EmoTracker.Data.Media;
 using EmoTracker.Data.Settings;
 using EmoTracker.UI.Converters;
+using EmoTracker.UI.Media;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -328,6 +329,7 @@ namespace EmoTracker.UI
             if (badges == null) return;
 
             var bm = ml.BadgeMargin;
+            double deviceScale = PixelArt.DeviceScale(this);
             foreach (BadgeSnapshot be in badges)
             {
                 if (be.Image?.ResolvedImage is IImage img)
@@ -336,7 +338,7 @@ namespace EmoTracker.UI
                         ml.X + bm.Left + be.OffsetX,
                         ml.Y + bm.Top + be.OffsetY,
                         badgeSize, badgeSize);
-                    context.DrawImage(img, brect);
+                    PixelArt.Draw(context, img, new Rect(img.Size), brect, deviceScale);
                 }
             }
         }

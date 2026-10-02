@@ -4,7 +4,7 @@ using EmoTracker.UI.Media.Utility;
 
 namespace EmoTracker.UI.Controls
 {
-    public class InputMaskingImage : Image, ICustomHitTest
+    public class InputMaskingImage : PixelArtImage, ICustomHitTest
     {
         public bool HitTest(Avalonia.Point point)
         {

@@ -22,26 +22,26 @@
             <Button.Template>
                 <ControlTemplate TargetType="Button">
                     <Grid Background="{x:Null}">
-                        <Image
+                        <controls:PixelArtImage
                             HorizontalAlignment="Left"
                             VerticalAlignment="Top"
                             IsVisible="{Binding MaskInput, Converter={x:Static converters:BoolInverseConverter.Instance}, FallbackValue=True}"
                             Source="{Binding Icon.ResolvedImage, FallbackValue={x:Null}}">
-                            <Image.Width>
+                            <controls:PixelArtImage.Width>
                                 <MultiBinding Converter="{x:Static converters:IconDimensionMultiConverter.Instance}" ConverterParameter="Width">
                                     <Binding Path="IconWidth" RelativeSource="{RelativeSource AncestorType=local:TrackableItemControl}" />
                                     <Binding Path="IconHeight" RelativeSource="{RelativeSource AncestorType=local:TrackableItemControl}" />
                                     <Binding Path="Source" RelativeSource="{RelativeSource Self}" />
                                 </MultiBinding>
-                            </Image.Width>
-                            <Image.Height>
+                            </controls:PixelArtImage.Width>
+                            <controls:PixelArtImage.Height>
                                 <MultiBinding Converter="{x:Static converters:IconDimensionMultiConverter.Instance}" ConverterParameter="Height">
                                     <Binding Path="IconHeight" RelativeSource="{RelativeSource AncestorType=local:TrackableItemControl}" />
                                     <Binding Path="IconWidth" RelativeSource="{RelativeSource AncestorType=local:TrackableItemControl}" />
                                     <Binding Path="Source" RelativeSource="{RelativeSource Self}" />
                                 </MultiBinding>
-                            </Image.Height>
-                        </Image>
+                            </controls:PixelArtImage.Height>
+                        </controls:PixelArtImage>
                         <controls:InputMaskingImage
                             HorizontalAlignment="Left"
                             VerticalAlignment="Top"

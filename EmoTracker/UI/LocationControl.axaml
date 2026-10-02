@@ -125,7 +125,7 @@
                                         <ColumnDefinition Width="Auto" MaxWidth="64" />
                                         <ColumnDefinition />
                                     </Grid.ColumnDefinitions>
-                                    <Image Grid.Column="0"
+                                    <controls:PixelArtImage Grid.Column="0"
                                            Source="{Binding Thumbnail.ResolvedImage, FallbackValue={x:Null}}"
                                            Width="48"
                                            Height="48"

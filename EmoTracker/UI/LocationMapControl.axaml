@@ -47,9 +47,8 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Image Source="{Binding ResolvedImage}"
-                                   Margin="2" Width="32"
-                                   RenderOptions.BitmapInterpolationMode="None" />
+                            <controls:PixelArtImage Source="{Binding ResolvedImage}"
+                                   Margin="2" Width="32" />
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
