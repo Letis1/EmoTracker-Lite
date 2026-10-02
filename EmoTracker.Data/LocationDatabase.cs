@@ -102,15 +102,7 @@ namespace EmoTracker.Data
 
         public LocationDatabase()
         {
-            mRuleCache.Enabled = Locations.AccessibilityRule.EnableCache;
-            Locations.AccessibilityRule.EnableCacheChanged += OnEnableCacheChanged;
-
             mAllLocations.CollectionChanged += (_, __) => InvalidateNameIndex();
-        }
-
-        void OnEnableCacheChanged(bool enabled)
-        {
-            mRuleCache.Enabled = enabled;
         }
 
         public void Reset()

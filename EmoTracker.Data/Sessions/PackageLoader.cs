@@ -165,6 +165,7 @@ public static class PackageLoader
     {
         target.AllowResize = true;
         target.DisabledImageFilterSpec = TrackerDefaults.DisabledImageFilterSpec;
+        target.Locations.RuleCache.Enabled = true;
     }
 
     static void LoadPackageSettings(TrackerState target, GamePack package)
@@ -186,7 +187,7 @@ public static class PackageLoader
                         if (settings != null)
                         {
                             Apply(target, settings);
-                            AccessibilityRule.EnableCache = settings.EnableAccessibilityRuleCaching ?? true;
+                            target.Locations.RuleCache.Enabled = settings.EnableAccessibilityRuleCaching ?? true;
                         }
 
                         bLoadedSettings = true;

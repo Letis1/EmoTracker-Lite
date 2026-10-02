@@ -5,26 +5,11 @@ namespace EmoTracker.Data.Locations
 {
     public class AccessibilityRule
     {
-        static bool sbEnableCache = true;
-
-        public static bool EnableCache
-        {
-            get { return sbEnableCache; }
-            set
-            {
-                if (sbEnableCache == value) return;
-                sbEnableCache = value;
-                EnableCacheChanged?.Invoke(value);
-            }
-        }
-
-        internal static event Action<bool> EnableCacheChanged;
-
         static uint GetProviderCountForCode(string code, Sessions.TrackerState state, out AccessibilityLevel maxAccessibility)
         {
             var cache = state?.Locations?.RuleCache;
 
-            if (sbEnableCache && cache != null && cache.TryGet(code, out var cachedLevel, out var cachedCount))
+            if (cache != null && cache.TryGet(code, out var cachedLevel, out var cachedCount))
             {
                 maxAccessibility = cachedLevel;
                 return cachedCount;
@@ -38,8 +23,7 @@ namespace EmoTracker.Data.Locations
 
             uint count = state.ProviderCountForCode(code, out maxAccessibility);
 
-            if (sbEnableCache && cache != null)
-                cache.Put(code, maxAccessibility, count);
+            cache?.Put(code, maxAccessibility, count);
 
             return count;
         }
