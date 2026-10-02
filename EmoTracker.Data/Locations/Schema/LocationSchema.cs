@@ -20,6 +20,7 @@ public static class LocationSchema
             NumberHandling = JsonNumberHandling.AllowReadingFromString,
         };
         o.Converters.Add(new FlexibleBoolConverter());
+        o.Converters.Add(new FlexibleArrayConverter());
         return o;
     }
 

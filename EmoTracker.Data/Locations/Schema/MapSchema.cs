@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using EmoTracker.Data.Items.Schema;
 using EmoTracker.Data.JSON;
 
 namespace EmoTracker.Data.Locations.Schema;
@@ -16,6 +17,7 @@ public static class MapSchema
             PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
             PropertyNameCaseInsensitive = true,
             NumberHandling = JsonNumberHandling.AllowReadingFromString,
+            Converters = { new FlexibleArrayConverter() },
         };
 
     public static IReadOnlyList<MapDto> ParseMapList(string json)

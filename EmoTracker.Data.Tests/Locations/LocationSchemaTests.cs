@@ -28,8 +28,7 @@ public class LocationSchemaTests
             return;
 
         int total = 0;
-        var unexpectedFailures = new System.Collections.Generic.List<string>();
-        var malformedStillBad = new System.Collections.Generic.HashSet<string>();
+        var failures = new System.Collections.Generic.List<string>();
         foreach (string file in files)
         {
             string json = File.ReadAllText(file);
@@ -44,31 +43,31 @@ public class LocationSchemaTests
             }
             catch (Exception e)
             {
-                if (KnownMalformedFiles.ContainsKey(rel))
-                    malformedStillBad.Add(rel);
-                else
-                    unexpectedFailures.Add($"{rel}: {e.Message}");
+                failures.Add($"{rel}: {e.Message}");
             }
         }
 
-        Assert.True(unexpectedFailures.Count == 0,
-            $"{unexpectedFailures.Count} unexpected parse failure(s):\n" + string.Join("\n", unexpectedFailures));
-
-        var stale = KnownMalformedFiles.Keys.Where(k => !malformedStillBad.Contains(k)).ToArray();
-        Assert.True(stale.Length == 0,
-            "These files are listed as malformed but now parse — remove them from KnownMalformedFiles:\n"
-            + string.Join("\n", stale));
+        Assert.True(failures.Count == 0,
+            $"{failures.Count} parse failure(s):\n" + string.Join("\n", failures));
 
         Assert.True(total > 0, "Expected to parse at least one location.");
     }
 
-    static readonly System.Collections.Generic.IReadOnlyDictionary<string, string> KnownMalformedFiles =
-        new System.Collections.Generic.Dictionary<string, string>
-        {
-            ["/mmrando_pink/var_accessible/locations/overworld.json"] = "access_rules is a bare string, not an array",
-            ["/r&crando_itemtracker_myth_duke/locations/overworld.json"] = "access_rules is a bare string, not an array",
-            ["/r&crando_itemtracker_myth_duke/maps/maps.json"] = "map_locations is an integer, not an array",
-        };
+    [Fact]
+    public void A_rule_list_written_as_a_string_is_ignored_and_the_file_still_loads()
+    {
+        const string json = """
+            [{ "name": "Area", "access_rules": "bomb",
+               "sections": [{ "name": "Chest", "access_rules": "bomb", "item_count": 2 }] }]
+            """;
+
+        LocationDto location = Assert.Single(LocationSchema.ParseLocationList(json));
+        Assert.Null(location.AccessRules);
+
+        SectionDto section = Assert.Single(location.Sections!);
+        Assert.Null(section.AccessRules);
+        Assert.Equal(2, section.ItemCount);
+    }
 
     static string? FindTrackersDir()
     {

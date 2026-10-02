@@ -20,6 +20,7 @@ public static class LayoutSchema
             NumberHandling = JsonNumberHandling.AllowReadingFromString,
         };
         o.Converters.Add(new FlexibleBoolConverter());
+        o.Converters.Add(new FlexibleArrayConverter());
         o.Converters.Add(new LayoutElementDtoConverter());
         return o;
     }

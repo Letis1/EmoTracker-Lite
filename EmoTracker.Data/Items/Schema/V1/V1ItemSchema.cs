@@ -22,6 +22,7 @@ public static class V1ItemSchema
         };
         o.Converters.Add(new FlexibleNullableBoolConverter());
         o.Converters.Add(new FlexibleBoolConverter());
+        o.Converters.Add(new FlexibleArrayConverter());
         o.Converters.Add(new ItemDtoConverter());
         return o;
     }

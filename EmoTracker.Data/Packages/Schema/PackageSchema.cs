@@ -19,6 +19,7 @@ public static class PackageSchema
             NumberHandling = JsonNumberHandling.AllowReadingFromString,
         };
         o.Converters.Add(new FlexibleBoolConverter());
+        o.Converters.Add(new FlexibleArrayConverter());
         return o;
     }
 
