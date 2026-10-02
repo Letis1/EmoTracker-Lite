@@ -1,12 +1,11 @@
 ﻿using EmoTracker.Core;
 using EmoTracker.Data.JSON;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 
 namespace EmoTracker.Data
 {
@@ -243,60 +242,58 @@ namespace EmoTracker.Data
             WriteSettings();
         }
 
+        string SettingsPath => Path.Combine(UserDirectory.Path, "application_settings.json");
+
         private void LoadSettings()
         {
             try
             {
-                string path = Path.Combine(UserDirectory.Path, "application_settings.json");
+                string path = SettingsPath;
                 if (File.Exists(path))
                 {
-                    using (StreamReader reader = new StreamReader(File.OpenRead(Path.Combine(UserDirectory.Path, "application_settings.json"))))
+                    JsonElement root = JsonValues.ParseObject(File.ReadAllText(path));
+
+                    InitialX = root.DoubleProperty("initial_x", double.NaN);
+                    InitialY = root.DoubleProperty("initial_y", double.NaN);
+                    InitialWidth = root.DoubleProperty("initial_width", -1.0);
+                    InitialHeight = root.DoubleProperty("initial_height", -1.0);
+                    InitialMaximized = root.BoolProperty("initial_maximized", false);
+                    NdiFrameRate = root.DoubleProperty("ndi_frame_rate", 30.0);
+                    NdiOutputScale = root.IntProperty("ndi_output_scale", 1);
+                    AlwaysOnTop = root.BoolProperty("always_on_top", false);
+                    PromptOnRefreshClose = root.BoolProperty("prompt_on_refresh_close", false);
+                    LastActivePackage = root.StringProperty("last_active_package");
+                    LastActivePackageVariant = root.StringProperty("last_active_package_variant");
+                    ServiceBaseURL = root.StringProperty("service_base_url", ServiceBaseURL);
+
+                    IgnoreAllLogic = root.BoolProperty("tracking_ignore_all_logic", false);
+                    AlwaysAllowClearing = root.BoolProperty("tracking_always_allow_clearing_locations", false);
+                    DisplayAllLocations = root.BoolProperty("tracking_display_all_locations", false);
+                    AutoUnpinLocationsOnClear = root.BoolProperty("tracking_auto_unpin_locations_on_clear", true);
+                    PinLocationsOnItemCapture = root.BoolProperty("tracking_pin_locations_on_item_capture", true);
+
+                    FastToolTips = root.BoolProperty("assistance_fast_tool_tips", false);
+                    SupportLua53VersionChecks = root.BoolProperty("lua_support_53_version_checks", true);
+                    RefreshPackageCatalogOnStartup = root.BoolProperty(
+                        "refresh_package_catalog_on_startup",
+                        fallback: false);
+
+                    if (root.ArrayProperty("package_repositories") is JsonElement repositories)
                     {
-                        JObject root = (JObject)JToken.ReadFrom(new JsonTextReader(reader));
-
-                        InitialX = root.GetValue<double>("initial_x", double.NaN);
-                        InitialY = root.GetValue<double>("initial_y", double.NaN);
-                        InitialWidth = root.GetValue<double>("initial_width", -1.0);
-                        InitialHeight = root.GetValue<double>("initial_height", -1.0);
-                        InitialMaximized = root.GetValue<bool>("initial_maximized", false);
-                        NdiFrameRate = root.GetValue<double>("ndi_frame_rate", 30.0);
-                        NdiOutputScale = root.GetValue<int>("ndi_output_scale", 1);
-                        AlwaysOnTop = root.GetValue<bool>("always_on_top", false);
-                        PromptOnRefreshClose = root.GetValue<bool>("prompt_on_refresh_close", false);
-                        LastActivePackage = root.GetValue<string>("last_active_package");
-                        LastActivePackageVariant = root.GetValue<string>("last_active_package_variant");
-                        ServiceBaseURL = root.GetValue<string>("service_base_url", ServiceBaseURL);
-
-                        IgnoreAllLogic = root.GetValue<bool>("tracking_ignore_all_logic", false);
-                        AlwaysAllowClearing = root.GetValue<bool>("tracking_always_allow_clearing_locations", false);
-                        DisplayAllLocations = root.GetValue<bool>("tracking_display_all_locations", false);
-                        AutoUnpinLocationsOnClear = root.GetValue<bool>("tracking_auto_unpin_locations_on_clear", true);
-                        PinLocationsOnItemCapture = root.GetValue<bool>("tracking_pin_locations_on_item_capture", true);
-
-                        FastToolTips = root.GetValue<bool>("assistance_fast_tool_tips", false);
-                        SupportLua53VersionChecks = root.GetValue<bool>("lua_support_53_version_checks", true);
-                        RefreshPackageCatalogOnStartup = root.GetValue<bool>(
-                            "refresh_package_catalog_on_startup",
-                            defaultValue: false);
-
-                        JArray repositories = root.GetValue<JArray>("package_repositories");
-                        if (repositories != null)
+                        foreach (JsonElement entry in repositories.EnumerateArray())
                         {
-                            foreach (string url in repositories)
-                            {
-                                if (!string.IsNullOrWhiteSpace(url) && !mPackageRepositories.Contains(url, StringComparer.OrdinalIgnoreCase))
-                                    mPackageRepositories.Add(url);
-                            }
+                            string url = entry.ValueKind == JsonValueKind.String ? entry.GetString() : null;
+                            if (!string.IsNullOrWhiteSpace(url) && !mPackageRepositories.Contains(url, StringComparer.OrdinalIgnoreCase))
+                                mPackageRepositories.Add(url);
                         }
+                    }
 
-                        JObject providerSettings = root.GetValue<JObject>("provider_settings");
-                        if (providerSettings != null)
+                    if (root.ObjectProperty("provider_settings") is JsonElement providerSettings)
+                    {
+                        foreach (JsonProperty setting in providerSettings.EnumerateObject())
                         {
-                            foreach (var kvp in providerSettings)
-                            {
-                                if (kvp.Value != null && kvp.Value.Type == JTokenType.String)
-                                    mProviderSettings[kvp.Key] = kvp.Value.Value<string>();
-                            }
+                            if (setting.Value.ValueKind == JsonValueKind.String)
+                                mProviderSettings[setting.Name] = setting.Value.GetString();
                         }
                     }
                 }
@@ -336,75 +333,67 @@ namespace EmoTracker.Data
         {
             try
             {
-                using (StreamWriter writer = new StreamWriter(File.Open(Path.Combine(UserDirectory.Path, "application_settings.json"), FileMode.Create)))
+                using FileStream stream = File.Open(SettingsPath, FileMode.Create);
+                using Utf8JsonWriter writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true });
+
+                writer.WriteStartObject();
+
+                if (!double.IsNaN(InitialX))
+                    writer.WriteNumber("initial_x", InitialX);
+
+                if (!double.IsNaN(InitialY))
+                    writer.WriteNumber("initial_y", InitialY);
+
+                if (InitialWidth >= 0.0)
+                    writer.WriteNumber("initial_width", InitialWidth);
+
+                if (InitialHeight >= 0.0)
+                    writer.WriteNumber("initial_height", InitialHeight);
+
+                writer.WriteBoolean("initial_maximized", InitialMaximized);
+
+                if (NdiFrameRate > 1.0)
+                    writer.WriteNumber("ndi_frame_rate", NdiFrameRate);
+
+                if (NdiOutputScale > 1)
+                    writer.WriteNumber("ndi_output_scale", NdiOutputScale);
+
+                writer.WriteBoolean("always_on_top", AlwaysOnTop);
+                writer.WriteBoolean("prompt_on_refresh_close", PromptOnRefreshClose);
+
+                if (!string.IsNullOrWhiteSpace(ServiceBaseURL))
+                    writer.WriteString("service_base_url", ServiceBaseURL);
+
+                if (!string.IsNullOrWhiteSpace(LastActivePackage))
+                    writer.WriteString("last_active_package", LastActivePackage);
+
+                if (!string.IsNullOrWhiteSpace(LastActivePackageVariant))
+                    writer.WriteString("last_active_package_variant", LastActivePackageVariant);
+
+                writer.WriteBoolean("tracking_ignore_all_logic", IgnoreAllLogic);
+                writer.WriteBoolean("tracking_always_allow_clearing_locations", AlwaysAllowClearing);
+                writer.WriteBoolean("tracking_display_all_locations", DisplayAllLocations);
+                writer.WriteBoolean("tracking_auto_unpin_locations_on_clear", AutoUnpinLocationsOnClear);
+                writer.WriteBoolean("tracking_pin_locations_on_item_capture", PinLocationsOnItemCapture);
+
+                writer.WriteBoolean("assistance_fast_tool_tips", FastToolTips);
+                writer.WriteBoolean("lua_support_53_version_checks", SupportLua53VersionChecks);
+                writer.WriteBoolean("refresh_package_catalog_on_startup", RefreshPackageCatalogOnStartup);
+
+                writer.WriteStartArray("package_repositories");
+                foreach (string url in AdditionalRepositories)
+                    writer.WriteStringValue(url);
+                writer.WriteEndArray();
+
+                if (mProviderSettings.Count > 0)
                 {
-                    using (JsonTextWriter jsonWriter = new JsonTextWriter(writer))
-                    {
-                        jsonWriter.AutoCompleteOnClose = true;
-                        jsonWriter.Formatting = Formatting.Indented;
-
-                        JObject root = new JObject();
-
-                        if (!double.IsNaN(InitialX))
-                            root.Add("initial_x", JToken.FromObject(InitialX));
-
-                        if (!double.IsNaN(InitialY))
-                            root.Add("initial_y", JToken.FromObject(InitialY));
-
-                        if (InitialWidth >= 0.0)
-                            root.Add("initial_width", JToken.FromObject(InitialWidth));
-
-                        if (InitialHeight >= 0.0)
-                            root.Add("initial_height", JToken.FromObject(InitialHeight));
-
-                        root.Add("initial_maximized", JToken.FromObject(InitialMaximized));
-
-                        if (NdiFrameRate > 1.0)
-                            root.Add("ndi_frame_rate", JToken.FromObject(NdiFrameRate));
-
-                        if (NdiOutputScale > 1)
-                            root.Add("ndi_output_scale", JToken.FromObject(NdiOutputScale));
-
-                        root.Add("always_on_top", JToken.FromObject(AlwaysOnTop));
-                        root.Add("prompt_on_refresh_close", JToken.FromObject(PromptOnRefreshClose));
-
-                        if (!string.IsNullOrWhiteSpace(ServiceBaseURL))
-                            root.Add("service_base_url", JToken.FromObject(ServiceBaseURL));
-
-                        if (!string.IsNullOrWhiteSpace(LastActivePackage))
-                            root.Add("last_active_package", JToken.FromObject(LastActivePackage));
-
-                        if (!string.IsNullOrWhiteSpace(LastActivePackageVariant))
-                            root.Add("last_active_package_variant", JToken.FromObject(LastActivePackageVariant));
-
-
-                        root.Add("tracking_ignore_all_logic", JToken.FromObject(IgnoreAllLogic));
-                        root.Add("tracking_always_allow_clearing_locations", JToken.FromObject(AlwaysAllowClearing));
-                        root.Add("tracking_display_all_locations", JToken.FromObject(DisplayAllLocations));
-                        root.Add("tracking_auto_unpin_locations_on_clear", JToken.FromObject(AutoUnpinLocationsOnClear));
-                        root.Add("tracking_pin_locations_on_item_capture", JToken.FromObject(PinLocationsOnItemCapture));
-
-                        root.Add("assistance_fast_tool_tips", JToken.FromObject(FastToolTips));
-                        root.Add("lua_support_53_version_checks", JToken.FromObject(SupportLua53VersionChecks));
-                        root.Add(
-                            "refresh_package_catalog_on_startup",
-                            JToken.FromObject(RefreshPackageCatalogOnStartup));
-
-                        JArray reposVal = JArray.FromObject(AdditionalRepositories);
-                        if (reposVal != null)
-                            root.Add("package_repositories", reposVal);
-
-                        if (mProviderSettings.Count > 0)
-                        {
-                            var providerObj = new JObject();
-                            foreach (var kvp in mProviderSettings)
-                                providerObj.Add(kvp.Key, JToken.FromObject(kvp.Value));
-                            root.Add("provider_settings", providerObj);
-                        }
-
-                        jsonWriter.WriteToken(root.CreateReader());
-                    }
+                    writer.WriteStartObject("provider_settings");
+                    foreach (var kvp in mProviderSettings)
+                        writer.WriteString(kvp.Key, kvp.Value);
+                    writer.WriteEndObject();
                 }
+
+                writer.WriteEndObject();
             }
             catch
             {

@@ -1,6 +1,6 @@
 ﻿using EmoTracker.Core;
 using EmoTracker.Core.Services;
-using EmoTracker.Data.Packages.Schema;
+using EmoTracker.Data.JSON;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -457,7 +457,7 @@ namespace EmoTracker.Data.Packages
             snapshot = null;
             try
             {
-                JsonElement root = CatalogJson.ParseObject(json);
+                JsonElement root = JsonValues.ParseObject(json);
                 var parsed = new RepositorySnapshot
                 {
                     Name = root.StringProperty("name", defaultName)

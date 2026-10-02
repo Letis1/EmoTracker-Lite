@@ -1,7 +1,7 @@
 ﻿using EmoTracker.Core;
 using EmoTracker.Core.Services;
 using EmoTracker.Data.Media;
-using EmoTracker.Data.Packages.Schema;
+using EmoTracker.Data.JSON;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -467,7 +467,7 @@ namespace EmoTracker.Data.Packages
                 JsonElement directory;
                 try
                 {
-                    directory = CatalogJson.ParseObject(directoryJson);
+                    directory = JsonValues.ParseObject(directoryJson);
                 }
                 catch (Exception e)
                 {
@@ -490,7 +490,7 @@ namespace EmoTracker.Data.Packages
                     string downloaded = await client.GetStringAsync(
                         BuildServiceUri("supported_games.json"),
                         cancellationToken).ConfigureAwait(false);
-                    games = CatalogJson.ParseObject(downloaded);
+                    games = JsonValues.ParseObject(downloaded);
                     gamesJson = downloaded;
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -710,7 +710,7 @@ namespace EmoTracker.Data.Packages
                     return;
                 }
 
-                JsonElement directory = CatalogJson.ParseObject(list.Value.Text);
+                JsonElement directory = JsonValues.ParseObject(list.Value.Text);
                 _cachedGames = ReadCachedGames(store);
 
                 var repositories = new List<CachedRepository>();
@@ -738,7 +738,7 @@ namespace EmoTracker.Data.Packages
             try
             {
                 CatalogFile? file = store.ReadGames();
-                return file == null ? null : CatalogJson.ParseObject(file.Value.Text);
+                return file == null ? null : JsonValues.ParseObject(file.Value.Text);
             }
             catch (Exception e)
             {

@@ -3,11 +3,11 @@ using System.Globalization;
 using System.Text.Json;
 using EmoTracker.Data.Items.Schema;
 
-namespace EmoTracker.Data.Packages.Schema;
+namespace EmoTracker.Data.JSON;
 
-// Reads the hand-maintained package catalog: repository lists, repositories and the game list. They carry
-// comments, trailing commas and the occasional raw control character inside a string.
-internal static class CatalogJson
+// Reads hand-edited JSON objects such as the package catalog and the settings file. They can carry comments,
+// trailing commas and raw control characters inside strings, and a value of the wrong type falls back.
+internal static class JsonValues
 {
     static readonly JsonDocumentOptions DocumentOptions = new JsonDocumentOptions
     {
@@ -23,12 +23,12 @@ internal static class CatalogJson
         using JsonDocument document = JsonDocument.Parse(json, DocumentOptions);
         if (document.RootElement.ValueKind != JsonValueKind.Object)
         {
-            throw new JsonException("The catalog root is not an object.");
+            throw new JsonException("The root value is not an object.");
         }
         return document.RootElement.Clone();
     }
 
-    // A number or boolean reads as its JSON text and null as null; anything else falls back.
+    // A number or boolean reads as its JSON text and null as null.
     public static string? StringProperty(this JsonElement element, string key, string? fallback = null)
     {
         if (!TryGetProperty(element, key, out JsonElement value)) { return fallback; }
@@ -53,6 +53,32 @@ internal static class CatalogJson
             return parsed;
         }
         return fallback;
+    }
+
+    public static double DoubleProperty(this JsonElement element, string key, double fallback)
+    {
+        if (!TryGetProperty(element, key, out JsonElement value)) { return fallback; }
+
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out double number)) { return number; }
+        if (value.ValueKind == JsonValueKind.String
+            && double.TryParse(value.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed))
+        {
+            return parsed;
+        }
+        return fallback;
+    }
+
+    public static bool BoolProperty(this JsonElement element, string key, bool fallback)
+    {
+        if (!TryGetProperty(element, key, out JsonElement value)) { return fallback; }
+
+        return value.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            JsonValueKind.String when bool.TryParse(value.GetString(), out bool parsed) => parsed,
+            _ => fallback,
+        };
     }
 
     public static JsonElement? ObjectProperty(this JsonElement element, string key) =>
