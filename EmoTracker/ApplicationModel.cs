@@ -293,6 +293,18 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         TrackerDispatch.Post(pi.Dispose);
     }
 
+    // Leaves the tracker empty, as on a start without packs.
+    void CloseActivePackage()
+    {
+        TrackerState state = PrimaryState;
+        if (state == null) { return; }
+
+        ApplicationSettings.Instance.LastActivePackageVariant = null;
+        PrimaryState = null;
+        TrackerDispatch.Post(EmoTracker.Data.AutoTracking.AutoTrackerConnection.Instance.Stop);
+        CloseState(state);
+    }
+
     public void CloseState(TrackerState state)
     {
         if (state == null) return;
@@ -362,7 +374,23 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
             }
         }
 
-        await package.InstallAsync();
+        bool firstPackage = !PackageManager.Instance.InstalledPackages.Any();
+        bool wasActive = package.ExistingPackage != null && IsActivePackage(package.UID);
+        string activeVariant = PrimaryState?.PackageInstance?.ActiveVariant?.UniqueId;
+
+        if (!await package.InstallAsync()) { return; }
+
+        GamePack installed = package.ExistingPackage;
+        if (installed == null) { return; }
+
+        if (wasActive)
+        {
+            await ActivatePackageFromUiAsync(installed, installed.FindVariant(activeVariant));
+        }
+        else if (firstPackage)
+        {
+            await ActivatePackageFromUiAsync(installed, null);
+        }
     }
 
     private async void UninstallPackage(object obj)
@@ -375,7 +403,12 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
 
         if (!res) { return; }
 
+        bool wasActive = IsActivePackage(package.UID);
         UninstallResult ures = package.Uninstall();
+        if (wasActive && ures != UninstallResult.FailedUninstall)
+        {
+            CloseActivePackage();
+        }
         switch (ures)
         {
             case UninstallResult.Success:

@@ -233,15 +233,12 @@ namespace EmoTracker.Data.Packages
         }
 
         #region -- Download Support --
-        public async Task InstallAsync()
+        public async Task<bool> InstallAsync()
         {
             PackageManager.Instance.DownloadNotInProgress = false;
             DownloadStatus = DownloadStatus.InProgress;
             string uniqueId = mUID;
             string existingPackagePath = ExistingPackage?.RootPath;
-            bool isFirstInstalledPackage = !PackageManager.Instance.InstalledPackages.Any();
-            bool existingPackageWasActive = ExistingPackage
-                == Sessions.ActiveSession.Primary?.PackageInstance?.GamePackage;
             string temporaryPath = Path.GetTempFileName();
 
             try
@@ -262,28 +259,15 @@ namespace EmoTracker.Data.Packages
                 PackageManager.Instance.Rescan();
 
                 ExistingPackage = PackageManager.Instance.FindInstalledPackage(uniqueId);
-
-                var primary = Sessions.ActiveSession.Primary;
-                if (isFirstInstalledPackage && primary != null)
-                {
-                    PackVariant variant = ExistingPackage.AvailableVariants.FirstOrDefault();
-                    primary.ActivatePackage(ExistingPackage, variant);
-                }
-                else if (existingPackageWasActive && ExistingPackage != null && primary != null)
-                {
-                    PackVariant variant =
-                        ExistingPackage.FindVariant(ApplicationSettings.Instance.LastActivePackageVariant)
-                        ?? ExistingPackage.AvailableVariants.FirstOrDefault();
-                    primary.ActivatePackage(ExistingPackage, variant);
-                }
-
                 DownloadStatus = DownloadStatus.Complete;
+                return true;
             }
             catch (Exception e)
             {
                 Log.Warn(e, "Could not install package {0} from {1}", uniqueId, mURL);
                 Status = PackageStatus.DownloadError;
                 DownloadStatus = DownloadStatus.Error;
+                return false;
             }
             finally
             {
@@ -370,12 +354,6 @@ namespace EmoTracker.Data.Packages
             }
             finally
             {
-                var primary = Sessions.ActiveSession.Primary;
-                if (primary != null && primary.IsActivePackage(mUID))
-                {
-                    primary.ActivatePackage(null, null);
-                }
-
                 PackageManager.Instance.Rescan();
             }
             return UninstallResult.Success;
