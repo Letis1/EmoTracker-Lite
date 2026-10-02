@@ -633,10 +633,11 @@ end
             LogCleared?.Invoke();
         }
 
-        readonly List<AutoTracking.LuaMemorySegment> mMemorySegments = new();
+        // The auto tracker polls these from a timer thread, so a change replaces the array instead of editing it.
+        volatile AutoTracking.LuaMemorySegment[] mMemorySegments = [];
         public IReadOnlyList<AutoTracking.LuaMemorySegment> MemorySegments => mMemorySegments;
 
-        readonly List<AutoTracking.MemoryTimer> mMemoryTimers = new();
+        volatile AutoTracking.MemoryTimer[] mMemoryTimers = [];
         public IReadOnlyList<AutoTracking.MemoryTimer> MemoryTimers => mMemoryTimers;
 
         INotificationService mNotificationService = null;
@@ -894,22 +895,22 @@ end
                 mLua = null;
             }
 
-            bool segmentsHadEntries = mMemorySegments.Count > 0;
-            foreach (var seg in mMemorySegments)
+            AutoTracking.LuaMemorySegment[] segments = mMemorySegments;
+            mMemorySegments = [];
+            foreach (var seg in segments)
             {
                 try { seg.Dispose(); } catch { }
             }
-            mMemorySegments.Clear();
-            if (segmentsHadEntries)
+            if (segments.Length > 0)
                 NotifyPropertyChanged(nameof(MemorySegments));
 
-            bool timersHadEntries = mMemoryTimers.Count > 0;
-            foreach (var t in mMemoryTimers)
+            AutoTracking.MemoryTimer[] timers = mMemoryTimers;
+            mMemoryTimers = [];
+            foreach (var t in timers)
             {
                 try { t.Dispose(); } catch { }
             }
-            mMemoryTimers.Clear();
-            if (timersHadEntries)
+            if (timers.Length > 0)
                 NotifyPropertyChanged(nameof(MemoryTimers));
 
             mExpressionCache.Clear();
@@ -1206,7 +1207,7 @@ end
             var segment = new AutoTracking.LuaMemorySegment(name, startAddress, length, period);
             segment.OwnerState = this.OwnerState;
             segment.Callback = callback;
-            mMemorySegments.Add(segment);
+            mMemorySegments = [.. mMemorySegments, segment];
             NotifyPropertyChanged(nameof(MemorySegments));
             return segment;
         }
@@ -1215,8 +1216,10 @@ end
         {
             if (segment is AutoTracking.LuaMemorySegment lms)
             {
-                if (mMemorySegments.Remove(lms))
+                AutoTracking.LuaMemorySegment[] segments = mMemorySegments;
+                if (Array.IndexOf(segments, lms) >= 0)
                 {
+                    mMemorySegments = Array.FindAll(segments, s => s != lms);
                     lms.Dispose();
                     NotifyPropertyChanged(nameof(MemorySegments));
                 }
@@ -1228,7 +1231,7 @@ end
             int period = 500)
         {
             var timer = new AutoTracking.MemoryTimer(name, callback, period);
-            mMemoryTimers.Add(timer);
+            mMemoryTimers = [.. mMemoryTimers, timer];
             NotifyPropertyChanged(nameof(MemoryTimers));
             return timer;
         }
@@ -1236,8 +1239,10 @@ end
         public void RemoveMemoryTimer(AutoTracking.MemoryTimer timer)
         {
             if (timer == null) return;
-            if (mMemoryTimers.Remove(timer))
+            AutoTracking.MemoryTimer[] timers = mMemoryTimers;
+            if (Array.IndexOf(timers, timer) >= 0)
             {
+                mMemoryTimers = Array.FindAll(timers, t => t != timer);
                 timer.Dispose();
                 NotifyPropertyChanged(nameof(MemoryTimers));
             }
