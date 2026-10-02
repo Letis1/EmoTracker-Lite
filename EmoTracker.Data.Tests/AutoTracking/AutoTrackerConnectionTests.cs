@@ -133,6 +133,22 @@ public sealed class AutoTrackerConnectionTests : IDisposable
         Assert.False(Provider.Scanning);
     }
 
+    // Uninstalling the open pack closes the only tracker state, and nothing is left to read memory for.
+    [Fact]
+    public async Task Closing_the_last_state_stops_the_connection_and_the_scan()
+    {
+        PackageInstance instance = LoadState(BuildPack("snes"));
+        AutoTrackerConnection.Instance.Use(instance.State.AutoTracker);
+        await AutoTrackerConnection.Instance.SelectProviderAsync(Provider);
+        await AutoTrackerConnection.Instance.StartAsync();
+
+        instance.Dispose();
+
+        Assert.Null(AutoTrackerConnection.Instance.ActiveProvider);
+        Assert.Null(AutoTrackerConnection.Instance.SelectedProvider);
+        Assert.False(Provider.Scanning);
+    }
+
     static FakeProvider RegisterProvider(string uid)
     {
         FakeProvider provider = new FakeProvider(uid);

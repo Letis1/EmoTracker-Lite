@@ -47,10 +47,14 @@ public sealed class AutoTrackerConnection : ObservableObject
         NotifyPropertyChanged(nameof(User));
     }
 
+    // A state hands over to its successor before it closes, so a release by the user means no tracker is left,
+    // as after uninstalling the open pack. Nothing reads memory then, so the connection and the device scan stop.
     public void Release(AutoTracker autoTracker)
     {
         if (!ReferenceEquals(_user, autoTracker)) { return; }
 
+        Stop();
+        SetSelectedProvider(null);
         _user = null;
         NotifyPropertyChanged(nameof(User));
     }
