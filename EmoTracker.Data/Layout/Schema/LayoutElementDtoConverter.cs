@@ -57,6 +57,8 @@ public sealed class LayoutElementDtoConverter : JsonConverter<LayoutElementDto>
 
 public sealed class LayoutContentConverter : JsonConverter<LayoutElementDto[]>
 {
+    public override bool HandleNull => true;
+
     public override LayoutElementDto[] Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         if (reader.TokenType == JsonTokenType.StartArray)

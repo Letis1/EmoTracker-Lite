@@ -40,6 +40,14 @@ public class LayoutDefinitionTests
     }
 
     [Fact]
+    public void Null_content_reads_as_no_children()
+    {
+        var definition = Assert.IsType<ArrayLayoutDefinition>(Read("""{ "t": { "type": "array", "content": null } }"""));
+
+        Assert.Empty(definition.Children);
+    }
+
+    [Fact]
     public void ItemSize_seeds_both_grid_dimensions_and_each_can_override()
     {
         var square = Assert.IsType<ItemGridLayoutDefinition>(
