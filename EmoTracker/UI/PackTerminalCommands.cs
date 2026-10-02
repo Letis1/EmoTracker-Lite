@@ -216,15 +216,8 @@ namespace EmoTracker.UI
         static void CmdReload(TrackerState state, string args)
         {
             if (state?.Scripts == null) return;
-            try
-            {
-                state.Reload();
-                state.Scripts.Output("Reload complete.");
-            }
-            catch (Exception ex)
-            {
-                state.Scripts.OutputError("Reload failed: " + ex.Message);
-            }
+            state.Scripts.Output("Reloading the pack.");
+            Dispatcher.UIThread.Post(() => _ = ApplicationModel.Instance.ReloadFromUiAsync());
         }
 
         static void CmdVariant(TrackerState state, string args)
@@ -249,15 +242,8 @@ namespace EmoTracker.UI
                 return;
             }
 
-            try
-            {
-                state.ActivatePackage(pkg, variant);
-                state.Scripts.Output($"Switched variant to {variant.DisplayName} ({variant.UniqueId}).");
-            }
-            catch (Exception ex)
-            {
-                state.Scripts.OutputError("Variant switch failed: " + ex.Message);
-            }
+            state.Scripts.Output($"Switching variant to {variant.DisplayName} ({variant.UniqueId}).");
+            Dispatcher.UIThread.Post(() => _ = ApplicationModel.Instance.ActivatePackageFromUiAsync(pkg, variant));
         }
 
         static void CmdRefreshAccessibility(TrackerState state, string args)

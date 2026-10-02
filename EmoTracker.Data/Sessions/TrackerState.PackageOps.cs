@@ -35,58 +35,6 @@ namespace EmoTracker.Data.Sessions
             set { SetProperty(ref mAllowResize, value); }
         }
 
-        bool mbReloadInProgress;
-
-        public void Reload()
-        {
-            if (mbReloadInProgress) return;
-            mbReloadInProgress = true;
-            try
-            {
-                var pi = PackageInstance;
-                PackageLoader.LoadInto(this, pi?.GamePackage, pi?.ActiveVariant);
-            }
-            finally
-            {
-                mbReloadInProgress = false;
-            }
-        }
-
-        public void ActivatePackage(GamePack package, PackVariant variant)
-        {
-            if (mbReloadInProgress) return;
-            mbReloadInProgress = true;
-            try
-            {
-                if (package != null && variant != null
-                    && !package.AvailableVariants.Contains(variant))
-                {
-                    variant = null;
-                }
-
-                if (package != null)
-                {
-                    ApplicationSettings.Instance.LastActivePackage = package.UniqueId;
-                    ApplicationSettings.Instance.LastActivePackageVariant = variant?.UniqueId;
-                }
-                else
-                {
-                    ApplicationSettings.Instance.LastActivePackageVariant = null;
-                }
-
-                PackageInstance.Adopt(this, package, variant);
-
-                PackageManager.Instance.RefreshActiveState();
-                NotifyPropertyChanged(nameof(ActiveVariantUID));
-
-                PackageLoader.LoadInto(this, package, variant);
-            }
-            finally
-            {
-                mbReloadInProgress = false;
-            }
-        }
-
         public void UpdatePackageInfoWithoutReload(GamePack package, PackVariant variant)
         {
             PackageInstance.Adopt(this, package, variant);

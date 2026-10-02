@@ -892,13 +892,7 @@ Successfully saved progress to ```{0}```",
 
 #region -- Package Load --
 
-    public void Reload()
-    {
-        ExpireAllNotifications();
-        PrimaryState?.Reload();
-    }
-
-    async Task ReloadFromUiAsync()
+    internal async Task ReloadFromUiAsync()
     {
         var pi = PrimaryState?.PackageInstance;
         var package = pi?.GamePackage;
@@ -923,7 +917,7 @@ Successfully saved progress to ```{0}```",
         _ = ActivateLoadedPackageAsync(package, variant, pi);
     }
 
-    async Task ActivatePackageFromUiAsync(GamePack package, PackVariant variant)
+    internal async Task ActivatePackageFromUiAsync(GamePack package, PackVariant variant)
     {
         if (package == null || IsPackageLoading) return;
 
