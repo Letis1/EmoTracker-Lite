@@ -13,6 +13,7 @@ namespace EmoTracker.Data.AutoTracking
         public abstract IReadOnlyList<GamePlatform> SupportedPlatforms { get; }
 
         public abstract Task RefreshDevicesAsync();
+        public virtual void StopScanning() { }
         public abstract IReadOnlyList<IAutoTrackingDevice> AvailableDevices { get; }
 
         public abstract IAutoTrackingDevice DefaultDevice { get; set; }

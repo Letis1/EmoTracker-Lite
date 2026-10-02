@@ -14,7 +14,9 @@ namespace EmoTracker.Data.AutoTracking
         string ConnectorName { get; }
         IReadOnlyList<GamePlatform> SupportedPlatforms { get; }
 
+        // Refreshing starts a periodic device scan, which runs until StopScanning.
         Task RefreshDevicesAsync();
+        void StopScanning();
         IReadOnlyList<IAutoTrackingDevice> AvailableDevices { get; }
 
         IAutoTrackingDevice DefaultDevice { get; set; }

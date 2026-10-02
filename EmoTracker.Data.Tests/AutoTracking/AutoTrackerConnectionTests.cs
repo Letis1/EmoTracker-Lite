@@ -19,7 +19,8 @@ public sealed class AutoTrackerConnectionCollection;
 [Collection(nameof(AutoTrackerConnectionTests))]
 public sealed class AutoTrackerConnectionTests : IDisposable
 {
-    static readonly FakeProvider Provider = RegisterProvider();
+    static readonly FakeProvider Provider = RegisterProvider("test-provider");
+    static readonly FakeProvider OtherProvider = RegisterProvider("other-test-provider");
     static readonly HeldDispatch Dispatch = new HeldDispatch();
 
     // The poll looks up the pack's game, and the package manager's default game has a pack:// image the app registers.
@@ -101,9 +102,40 @@ public sealed class AutoTrackerConnectionTests : IDisposable
         Assert.True(Provider.Device.Reads > held, "Polling did not resume");
     }
 
-    static FakeProvider RegisterProvider()
+    // A provider that is neither selected nor connected keeps no device scan running in the background.
+    [Fact]
+    public async Task Selecting_another_provider_stops_the_previous_ones_scan()
     {
-        FakeProvider provider = new FakeProvider();
+        using PackageInstance instance = LoadState(BuildPack("snes"));
+        AutoTrackerConnection.Instance.Use(instance.State.AutoTracker);
+        await AutoTrackerConnection.Instance.SelectProviderAsync(Provider);
+        Assert.True(Provider.Scanning);
+
+        await AutoTrackerConnection.Instance.SelectProviderAsync(OtherProvider);
+
+        Assert.False(Provider.Scanning);
+        Assert.True(OtherProvider.Scanning);
+    }
+
+    // The connected provider rescans to reconnect, so it keeps scanning until the connection stops.
+    [Fact]
+    public async Task The_connected_provider_scans_until_the_connection_stops()
+    {
+        using PackageInstance instance = LoadState(BuildPack("snes"));
+        AutoTrackerConnection.Instance.Use(instance.State.AutoTracker);
+        await AutoTrackerConnection.Instance.SelectProviderAsync(Provider);
+        await AutoTrackerConnection.Instance.StartAsync();
+
+        await AutoTrackerConnection.Instance.SelectProviderAsync(OtherProvider);
+        Assert.True(Provider.Scanning);
+
+        AutoTrackerConnection.Instance.Stop();
+        Assert.False(Provider.Scanning);
+    }
+
+    static FakeProvider RegisterProvider(string uid)
+    {
+        FakeProvider provider = new FakeProvider(uid);
         AutoTrackingProviderRegistry.Instance.Register(provider);
         return provider;
     }
@@ -173,17 +205,25 @@ public sealed class AutoTrackerConnectionTests : IDisposable
         }
     }
 
-    sealed class FakeProvider : AutoTrackingProviderBase
+    sealed class FakeProvider(string uid) : AutoTrackingProviderBase
     {
         public FakeDevice Device { get; } = new FakeDevice();
 
-        public override string UID => "test-provider";
+        public bool Scanning { get; private set; }
+
+        public override string UID => uid;
 
         public override string DisplayName => "Test provider";
 
         public override IReadOnlyList<GamePlatform> SupportedPlatforms => [GamePlatform.SNES];
 
-        public override Task RefreshDevicesAsync() => Task.CompletedTask;
+        public override Task RefreshDevicesAsync()
+        {
+            Scanning = true;
+            return Task.CompletedTask;
+        }
+
+        public override void StopScanning() => Scanning = false;
 
         public override IReadOnlyList<IAutoTrackingDevice> AvailableDevices => [Device];
 

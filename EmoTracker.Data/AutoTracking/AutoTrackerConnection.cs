@@ -132,6 +132,7 @@ public sealed class AutoTrackerConnection : ObservableObject
         {
             previous.ConnectionStatusChanged -= OnConnectionStatusChanged;
             DisconnectInBackground(previous);
+            StopScanningIfUnused(previous);
         }
         if (provider != null)
         {
@@ -151,12 +152,20 @@ public sealed class AutoTrackerConnection : ObservableObject
         if (previous != null)
         {
             previous.AvailableDevicesChanged -= OnAvailableDevicesChanged;
+            StopScanningIfUnused(previous);
         }
         if (provider != null)
         {
             provider.AvailableDevicesChanged += OnAvailableDevicesChanged;
         }
         NotifySelectionChanged();
+    }
+
+    void StopScanningIfUnused(IAutoTrackingProvider provider)
+    {
+        if (ReferenceEquals(provider, _selectedProvider) || ReferenceEquals(provider, _activeProvider)) { return; }
+
+        provider.StopScanning();
     }
 
     void NotifySelectionChanged()

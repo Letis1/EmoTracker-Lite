@@ -21,7 +21,9 @@ namespace EmoTracker.Providers.NWA
         readonly List<IAutoTrackingDevice> mAvailableDevices = new List<IAutoTrackingDevice>();
         readonly List<IProviderOption> mOptions;
         IAutoTrackingDevice mDefaultDevice;
+        readonly object mScanLock = new object();
         Timer mScanTimer;
+        volatile bool mScanRequested;
         bool mScanning;
 
         static readonly IReadOnlyList<GamePlatform> sSupportedPlatforms = new[]
@@ -115,7 +117,23 @@ namespace EmoTracker.Providers.NWA
             return (DefaultBasePort, DefaultPortCount);
         }
 
-        public override async Task RefreshDevicesAsync()
+        public override Task RefreshDevicesAsync()
+        {
+            mScanRequested = true;
+            return ScanDevicesAsync();
+        }
+
+        public override void StopScanning()
+        {
+            lock (mScanLock)
+            {
+                mScanRequested = false;
+                mScanTimer?.Dispose();
+                mScanTimer = null;
+            }
+        }
+
+        async Task ScanDevicesAsync()
         {
             if (mScanning)
                 return;
@@ -207,9 +225,11 @@ namespace EmoTracker.Providers.NWA
 
                 Log.Debug("[NWA] Found {Count} device(s) ({ConnectedCount} connected)", mAvailableDevices.Count, connectedPorts.Count);
 
-                if (mScanTimer == null)
+                // A scan that was running when scanning stopped must not start the timer again.
+                lock (mScanLock)
                 {
-                    mScanTimer = new Timer(OnScanTimerElapsed, null, ScanIntervalMs, ScanIntervalMs);
+                    if (mScanRequested && mScanTimer == null)
+                        mScanTimer = new Timer(OnScanTimerElapsed, null, ScanIntervalMs, ScanIntervalMs);
                 }
             }
             finally
@@ -220,13 +240,13 @@ namespace EmoTracker.Providers.NWA
 
         void OnScanTimerElapsed(object state)
         {
-            _ = RefreshDevicesAsync();
+            _ = ScanDevicesAsync();
         }
 
         internal void OnDeviceDisconnected()
         {
             Log.Debug("[NWA] Device disconnected, scheduling rescan...");
-            _ = RefreshDevicesAsync();
+            _ = ScanDevicesAsync();
         }
 
         internal static GamePlatform MapPlatform(string platform)
@@ -244,11 +264,7 @@ namespace EmoTracker.Providers.NWA
         {
             Log.Debug("[NWA] Disposing provider");
 
-            if (mScanTimer != null)
-            {
-                mScanTimer.Dispose();
-                mScanTimer = null;
-            }
+            StopScanning();
 
             base.Dispose();
         }

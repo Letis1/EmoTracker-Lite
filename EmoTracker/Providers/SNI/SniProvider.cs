@@ -24,7 +24,9 @@ namespace EmoTracker.Providers.SNI
         readonly List<IProviderOption> mOptions;
         IAutoTrackingDevice mDefaultDevice;
         GrpcChannel mChannel;
+        readonly object mScanLock = new object();
         Timer mScanTimer;
+        volatile bool mScanRequested;
         bool mScanning;
         bool mReconnectEnabled;
         EventHandler<bool> mConnectionStatusChanged;
@@ -146,12 +148,12 @@ namespace EmoTracker.Providers.SNI
         public override async Task ConnectAsync()
         {
             mReconnectEnabled = true;
+            mScanRequested = true;
 
             if (mDefaultDevice != null)
                 await mDefaultDevice.ConnectAsync().ConfigureAwait(false);
 
-            if (mScanTimer == null)
-                mScanTimer = new Timer(OnScanTimerElapsed, null, ScanIntervalMs, ScanIntervalMs);
+            EnsureScanTimer();
         }
 
         public override async Task DisconnectAsync()
@@ -175,7 +177,7 @@ namespace EmoTracker.Providers.SNI
             mScanning = true;
             try
             {
-                await RefreshDevicesAsync().ConfigureAwait(false);
+                await ScanDevicesAsync().ConfigureAwait(false);
 
                 if (mDefaultDevice != null && !mAvailableDevices.Contains(mDefaultDevice))
                 {
@@ -193,7 +195,33 @@ namespace EmoTracker.Providers.SNI
             }
         }
 
-        public override async Task RefreshDevicesAsync()
+        public override Task RefreshDevicesAsync()
+        {
+            mScanRequested = true;
+            return ScanDevicesAsync();
+        }
+
+        public override void StopScanning()
+        {
+            lock (mScanLock)
+            {
+                mScanRequested = false;
+                mScanTimer?.Dispose();
+                mScanTimer = null;
+            }
+        }
+
+        // A scan that was running when scanning stopped must not start the timer again.
+        void EnsureScanTimer()
+        {
+            lock (mScanLock)
+            {
+                if (mScanRequested && mScanTimer == null)
+                    mScanTimer = new Timer(OnScanTimerElapsed, null, ScanIntervalMs, ScanIntervalMs);
+            }
+        }
+
+        async Task ScanDevicesAsync()
         {
             Log.Debug("[SNI] Refreshing device list...");
 
@@ -229,8 +257,7 @@ namespace EmoTracker.Providers.SNI
                 mAvailableDevices.Clear();
             }
 
-            if (mScanTimer == null)
-                mScanTimer = new Timer(OnScanTimerElapsed, null, ScanIntervalMs, ScanIntervalMs);
+            EnsureScanTimer();
 
             mAvailableDevicesChanged?.Invoke(this, EventArgs.Empty);
         }
@@ -240,12 +267,7 @@ namespace EmoTracker.Providers.SNI
             Log.Debug("[SNI] Disposing provider");
 
             mReconnectEnabled = false;
-
-            if (mScanTimer != null)
-            {
-                mScanTimer.Dispose();
-                mScanTimer = null;
-            }
+            StopScanning();
 
             if (mDefaultDevice != null)
             {
