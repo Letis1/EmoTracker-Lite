@@ -40,17 +40,21 @@ namespace EmoTracker.Data.AutoTracking
                     {
                         result = scripts.SafeCall(liveCallback, this);
                     }
-                    bool succeeded = result != null && result.Length > 0
-                        && result[0] != null && !(result[0] is bool b && !b);
-                    if (succeeded)
+                    if (IsHandled(result))
                         Dirty = false;
                 }
                 catch (Exception ex)
                 {
                     scripts.OutputException(ex);
+                    Dirty = false;
                 }
             });
         }
+
+        // A segment stays dirty only when its callback returns false or nil. Callbacks that return nothing would
+        // otherwise run on every poll and overwrite changes the user made since memory last changed.
+        internal static bool IsHandled(object[] result) =>
+            result == null || result.Length == 0 || result[0] is not (null or false);
 
         public override void Dispose()
         {
