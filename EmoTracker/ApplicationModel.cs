@@ -56,8 +56,6 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
 
     public DelegateCommand UninstallPackageCommand { get; private set; }
 
-    Layout mTrackerLayout;
-
     bool mIsPackageLoading;
     public bool IsPackageLoading
     {
@@ -157,55 +155,9 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         }
     }
 
-    Layout mLegacyBroadcastLayout;
-
-    public Layout BroadcastLayout
-        => PrimaryState?.Layouts?.FindLayout("tracker_broadcast") ?? mLegacyBroadcastLayout;
+    public Layout BroadcastLayout => PrimaryState?.Layouts?.FindLayout("tracker_broadcast");
 
     public void RefreshBroadcastLayout() => NotifyPropertyChanged(nameof(BroadcastLayout));
-
-    public Layout TrackerLayout
-    {
-        get { return mTrackerLayout; }
-        protected set
-        {
-            SetProperty(ref mTrackerLayout, value);
-            NotifyPropertyChanged("TrackerHorizontalLayout");
-            NotifyPropertyChanged("TrackerVerticalLayout");
-        }
-    }
-
-    public Layout TrackerHorizontalLayout
-    {
-        get
-        {
-            if (field != null)
-                return field;
-
-            return mTrackerLayout;
-        }
-
-        protected set { SetProperty(ref field, value); }
-    }
-
-    public Layout TrackerVerticalLayout
-    {
-        get
-        {
-            if (field != null)
-                return field;
-
-            return mTrackerLayout;
-        }
-
-        protected set { SetProperty(ref field, value); }
-    }
-
-    public Layout TrackerCaptureItemLayout
-    {
-        get { return field; }
-        protected set { SetProperty(ref field, value); }
-    }
 
     public ApplicationModel()
     {
@@ -303,7 +255,6 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         ApplicationSettings.Instance.LastActivePackageVariant = null;
         ActivePackageInstance = null;
         PrimaryState = null;
-        AcquireLayouts();
         CloseState(state);
     }
 
@@ -952,6 +903,7 @@ Successfully saved progress to ```{0}```",
                     progress,
                     suspendPackReadyEvent: restoreState != null);
                 restoreState?.Invoke(candidateToLoad.State, progress);
+                candidateToLoad.State.Layouts.LoadLegacyFallbacks(package);
             });
 
             PackageLoadStatus = "Building interface…";
@@ -1135,8 +1087,7 @@ Successfully saved progress to ```{0}```",
 
     void FirePackageLoadedFanout(TrackerState loadedState = null)
     {
-        AcquireLayouts();
-
+        RefreshBroadcastLayout();
         OnActivePackageMetadataChanged();
 
         if (loadedState != null)
@@ -1150,64 +1101,6 @@ Successfully saved progress to ```{0}```",
 
         PackageLoadComplete?.Invoke(this, EventArgs.Empty);
     }
-    public void AcquireLayouts()
-    {
-        LayoutManager layouts = PrimaryState?.Layouts;
-#pragma warning disable CS0618 // legacy fallback if AcquireLayouts is called pre-RebindActivePackageInstanceFromSingletons
-        layouts ??= Instance?.PrimaryState?.Layouts;
-#pragma warning restore CS0618
-        mLegacyBroadcastLayout = null;
-        try
-        {
-            TrackerLayout = layouts?.FindLayout("tracker_default");
-            TrackerHorizontalLayout = layouts?.FindLayout("tracker_horizontal");
-            TrackerVerticalLayout = layouts?.FindLayout("tracker_vertical");
-            TrackerCaptureItemLayout = layouts?.FindLayout("tracker_capture_item");
-        }
-        catch (Exception)
-        {
-        }
-
-        try
-        {
-            if ((TrackerLayout == null && TrackerHorizontalLayout == null && TrackerVerticalLayout == null))
-            {
-                layouts?.LegacyLoad(ActiveGamePackage);
-
-                TrackerLayout = layouts?.FindLayout("tracker_default");
-                TrackerHorizontalLayout = layouts?.FindLayout("tracker_horizontal");
-                TrackerVerticalLayout = layouts?.FindLayout("tracker_vertical");
-                TrackerCaptureItemLayout = layouts?.FindLayout("tracker_capture_item");
-            }
-        }
-        catch (Exception)
-        {
-        }
-
-        try
-        {
-            if (BroadcastLayout == null)
-            {
-                var primary = PrimaryState;
-                var legacy = new Layout();
-                legacy.OwnerState = primary;
-                var primaryScripts = primary?.Scripts;
-                primaryScripts?.OutputWarning("Loading legacy broadcast layout data");
-                using (new LoggingBlock(primaryScripts))
-                {
-                    if (ActiveGamePackage != null)
-                        legacy.Load(ActiveGamePackage.Open("broadcast_layout.json", primary?.PackageInstance?.ActiveVariant), ActiveGamePackage);
-                }
-                mLegacyBroadcastLayout = legacy;
-            }
-        }
-        catch (Exception)
-        {
-        }
-
-        RefreshBroadcastLayout();
-    }
-
 #endregion
 
 #region -- Package Manager Views & Filtering --
