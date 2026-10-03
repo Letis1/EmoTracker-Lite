@@ -4,93 +4,31 @@ using EmoTracker.Data.Scripting;
 
 namespace EmoTracker.Data.Items
 {
+    // Save files name each item's type with these tags.
     public static class ItemTypeTags
     {
-        static readonly (string[] Tags, Type Type, Func<ItemBase> Factory)[] sEntries =
+        static readonly Dictionary<Type, string> sTagByType = new Dictionary<Type, string>
         {
-            (new[] { "toggle" },             typeof(ToggleItem),             () => new ToggleItem()),
-            (new[] { "static" },             typeof(StaticItem),             () => new StaticItem()),
-            (new[] { "consumable" },         typeof(ConsumableItem),         () => new ConsumableItem()),
-            (new[] { "progressive" },        typeof(ProgressiveItem),        () => new ProgressiveItem()),
-            (new[] { "progressive_toggle" }, typeof(ProgressiveToggleItem),  () => new ProgressiveToggleItem()),
-            (new[] { "toggle_badged" },      typeof(ToggleBadgedItem),       () => new ToggleBadgedItem()),
-            (new[] { "composite_toggle" },   typeof(CompositeToggleItem),    () => new CompositeToggleItem()),
-            (new[] { "sectionchests" },      typeof(SectionChestsProxyItem), () => new SectionChestsProxyItem()),
-            (new[] { "blank" },              typeof(BlankItem),              () => new BlankItem()),
-            (new[] { "lua" },                typeof(LuaItem),                null),
+            [typeof(ToggleItem)] = "toggle",
+            [typeof(StaticItem)] = "static",
+            [typeof(ConsumableItem)] = "consumable",
+            [typeof(ProgressiveItem)] = "progressive",
+            [typeof(ProgressiveToggleItem)] = "progressive_toggle",
+            [typeof(ToggleBadgedItem)] = "toggle_badged",
+            [typeof(CompositeToggleItem)] = "composite_toggle",
+            [typeof(SectionChestsProxyItem)] = "sectionchests",
+            [typeof(BlankItem)] = "blank",
+            [typeof(LuaItem)] = "lua",
         };
-
-        static readonly Dictionary<string, Func<ItemBase>> sFactoriesByTag = BuildFactories();
-        static readonly Dictionary<Type, string[]> sTagsByType = BuildTagsByType();
-
-        static Dictionary<string, Func<ItemBase>> BuildFactories()
-        {
-            var map = new Dictionary<string, Func<ItemBase>>(StringComparer.OrdinalIgnoreCase);
-            foreach (var entry in sEntries)
-            {
-                if (entry.Factory == null)
-                    continue;
-
-                foreach (string tag in entry.Tags)
-                    map[tag] = entry.Factory;
-            }
-            return map;
-        }
-
-        static Dictionary<Type, string[]> BuildTagsByType()
-        {
-            var map = new Dictionary<Type, string[]>();
-            foreach (var entry in sEntries)
-                map[entry.Type] = entry.Tags;
-            return map;
-        }
-
-        public static IEnumerable<Type> AllTypes
-        {
-            get
-            {
-                foreach (var entry in sEntries)
-                    yield return entry.Type;
-            }
-        }
-
-        public static IEnumerable<string> AllTags
-        {
-            get
-            {
-                foreach (var entry in sEntries)
-                    foreach (string tag in entry.Tags)
-                        yield return tag;
-            }
-        }
-
-        public static ItemBase Create(string tag)
-        {
-            if (string.IsNullOrWhiteSpace(tag))
-                return null;
-
-            return sFactoriesByTag.TryGetValue(tag.Trim(), out Func<ItemBase> factory) ? factory() : null;
-        }
 
         public static string DefaultTagFor(Type type)
         {
-            return type != null && sTagsByType.TryGetValue(type, out string[] tags) ? tags[0] : null;
+            return type != null && sTagByType.TryGetValue(type, out string tag) ? tag : null;
         }
 
         public static bool SupportsTag(Type type, string tag)
         {
-            if (type == null || string.IsNullOrWhiteSpace(tag))
-                return false;
-
-            if (!sTagsByType.TryGetValue(type, out string[] tags))
-                return false;
-
-            foreach (string candidate in tags)
-            {
-                if (string.Equals(candidate, tag, StringComparison.OrdinalIgnoreCase))
-                    return true;
-            }
-            return false;
+            return string.Equals(DefaultTagFor(type), tag, StringComparison.OrdinalIgnoreCase);
         }
     }
 }

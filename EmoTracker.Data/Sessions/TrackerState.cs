@@ -76,36 +76,6 @@ namespace EmoTracker.Data.Sessions
             WireCatalogStateBackRefs();
         }
 
-        public TrackerState(
-            string name,
-            ScriptManager scripts,
-            ItemDatabase items,
-            LocationDatabase locations,
-            MapDatabase maps,
-            LayoutManager layouts)
-        {
-            mName = name;
-            Scripts = scripts ?? new ScriptManager();
-            Scripts.OwnerState = this;
-            Items = items ?? new ItemDatabase();
-            Locations = locations ?? new LocationDatabase();
-            Maps = maps ?? new MapDatabase();
-            Layouts = layouts ?? new LayoutManager();
-
-            mAdoptedCollaborators =
-                scripts != null || items != null
-                || locations != null || maps != null || layouts != null;
-
-            Settings = new SessionSettings();
-            Settings.OwnerState = this;
-            ApplicationSettings.Instance.SeedIntoSession(Settings);
-
-            AutoTracker = new AutoTracker(this);
-            WireCatalogStateBackRefs();
-        }
-
-        readonly bool mAdoptedCollaborators;
-
         void WireCatalogStateBackRefs()
         {
             Items.State = this;
@@ -118,8 +88,7 @@ namespace EmoTracker.Data.Sessions
         public override void Dispose()
         {
             AutoTracker.Dispose();
-            if (!mAdoptedCollaborators)
-                Scripts?.Dispose();
+            Scripts?.Dispose();
             NoteTakingSite.Dispose();
             base.Dispose();
         }

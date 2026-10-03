@@ -40,6 +40,13 @@ public class LayoutDefinitionTests
     }
 
     [Fact]
+    public void Container_and_recent_pins_keep_their_alternate_type_names()
+    {
+        Assert.IsType<ContainerLayoutDefinition>(Read("""{ "t": { "type": "grid" } }"""));
+        Assert.IsType<RecentPinsLayoutDefinition>(Read("""{ "t": { "type": "recent_pins" } }"""));
+    }
+
+    [Fact]
     public void Values_that_are_not_layouts_are_skipped()
     {
         var layouts = LayoutDefinitionReader.ReadLayouts(

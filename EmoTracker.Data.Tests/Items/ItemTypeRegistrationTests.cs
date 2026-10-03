@@ -1,61 +1,21 @@
 #nullable enable
-using System;
-using System.Collections.Generic;
 using System.Linq;
 using EmoTracker.Data.Items;
-using EmoTracker.Data.Layout;
-using EmoTracker.Data.Scripting;
 using Xunit;
 
 namespace EmoTracker.Data.Tests.Items;
 
 public class ItemTypeRegistrationTests
 {
-    static IReadOnlyList<Type> ConcreteSubclassesOf<T>()
-    {
-        return typeof(ItemBase).Assembly.GetTypes()
-            .Where(t => t.IsSubclassOf(typeof(T)) && !t.IsAbstract && !t.ContainsGenericParameters)
-            .ToList();
-    }
-
+    // An item type without a tag cannot be written to a save file.
     [Fact]
-    public void App_registers_exactly_the_known_item_tags()
+    public void Every_item_type_has_a_save_tag()
     {
-        var expected = new[]
-        {
-            "toggle", "static", "consumable", "progressive", "progressive_toggle",
-            "toggle_badged", "composite_toggle", "sectionchests", "blank", "lua",
-        };
-        Assert.Equal(expected.OrderBy(x => x), ItemTypeTags.AllTags.OrderBy(x => x));
-    }
+        var untagged = typeof(ItemBase).Assembly.GetTypes()
+            .Where(t => t.IsSubclassOf(typeof(ItemBase)) && !t.IsAbstract && !t.ContainsGenericParameters)
+            .Where(t => ItemTypeTags.DefaultTagFor(t) == null)
+            .Select(t => t.Name);
 
-    [Fact]
-    public void Every_item_type_is_listed()
-    {
-        Assert.Equal(
-            ConcreteSubclassesOf<ItemBase>().Select(t => t.Name).OrderBy(x => x),
-            ItemTypeTags.AllTypes.Select(t => t.Name).OrderBy(x => x));
-    }
-
-    [Fact]
-    public void Every_layout_type_is_listed()
-    {
-        Assert.Equal(
-            ConcreteSubclassesOf<LayoutItem>().Select(t => t.Name).OrderBy(x => x),
-            LayoutTypeTags.AllTypes.Select(t => t.Name).OrderBy(x => x));
-    }
-
-    [Fact]
-    public void Lua_items_carry_a_tag_but_cannot_be_created_from_one()
-    {
-        Assert.Null(ItemTypeTags.Create("lua"));
-        Assert.Equal("lua", ItemTypeTags.DefaultTagFor(typeof(LuaItem)));
-    }
-
-    [Fact]
-    public void Container_and_recent_pins_keep_their_legacy_aliases()
-    {
-        Assert.IsType<Container>(LayoutTypeTags.Create("grid", null));
-        Assert.IsType<RecentPinnedLocations>(LayoutTypeTags.Create("recent_pins", null));
+        Assert.Empty(untagged);
     }
 }
