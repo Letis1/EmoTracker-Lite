@@ -9,9 +9,8 @@ using Newtonsoft.Json;
 
 namespace EmoTracker.Data.JSON;
 
-// Packs and catalogs were only ever tested against Newtonsoft's reader, which accepts comments, unquoted
-// keys, empty array slots, raw control characters and anything after the first value. Reading them with it
-// and writing strict JSON keeps every file that loaded in the original EmoTracker loading here.
+// Published packs and catalogs rely on everything Newtonsoft's reader accepts: comments, unquoted keys,
+// empty array slots, raw control characters and text after the first value.
 internal static class TolerantJson
 {
     public static ReadOnlyMemory<byte> ToStrict(string json)

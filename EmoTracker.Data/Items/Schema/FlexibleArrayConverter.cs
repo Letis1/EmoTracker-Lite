@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace EmoTracker.Data.Items.Schema;
 
-// The original loader read a list written as a string or number as missing and kept the rest of the file.
+// Some packs write a list as a single string or number. It reads as missing, so the rest of the file still loads.
 public sealed class FlexibleArrayConverter : JsonConverterFactory
 {
     public override bool CanConvert(Type typeToConvert) => ElementType(typeToConvert) != null;

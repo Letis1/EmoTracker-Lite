@@ -32,7 +32,7 @@ public sealed class LayoutElementDtoConverter : JsonConverter<LayoutElementDto>
             [ViewBoxLayoutDto.Key]              = typeof(ViewBoxLayoutDto),
         };
 
-    // The original loader skipped a value that is not an object, such as a setting mixed into a layouts file.
+    // Some packs mix settings such as "map_enabled": true into a layouts file. Those read as missing.
     public override LayoutElementDto? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         if (reader.TokenType != JsonTokenType.StartObject)
