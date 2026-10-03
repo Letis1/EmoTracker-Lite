@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using Avalonia;
 using Avalonia.Input;
 using Avalonia.Interactivity;

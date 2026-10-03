@@ -1,4 +1,4 @@
-﻿namespace EmoTracker.Data.Locations
+namespace EmoTracker.Data.Locations
 {
     public enum AccessibilityLevel : uint
     {

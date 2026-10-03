@@ -1,4 +1,4 @@
-﻿using EmoTracker.Data.Locations;
+using EmoTracker.Data.Locations;
 using System;
 using System.Collections.Generic;
 using System.Linq;

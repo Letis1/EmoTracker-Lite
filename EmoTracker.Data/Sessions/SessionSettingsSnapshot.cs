@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 namespace EmoTracker.Data.Sessions;
 
 public sealed record SessionSettingsSnapshot(

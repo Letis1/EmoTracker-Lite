@@ -1,4 +1,4 @@
-﻿using EmoTracker.Core;
+using EmoTracker.Core;
 using EmoTracker.Core.Services;
 using EmoTracker.Data.Media;
 using EmoTracker.Data.JSON;

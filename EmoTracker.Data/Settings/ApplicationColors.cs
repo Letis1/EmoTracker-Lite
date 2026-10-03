@@ -1,4 +1,4 @@
-﻿using EmoTracker.Core;
+using EmoTracker.Core;
 using EmoTracker.Data.JSON;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;

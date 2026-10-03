@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using EmoTracker.Data.Packages;
 
 namespace EmoTracker.UI;

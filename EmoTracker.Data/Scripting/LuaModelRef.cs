@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace EmoTracker.Data.Scripting
 {

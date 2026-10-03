@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using Avalonia.Controls;
 using EmoTracker.Data.Layout;
 using System;

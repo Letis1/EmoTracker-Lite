@@ -1,4 +1,4 @@
-﻿using EmoTracker.Core.Services;
+using EmoTracker.Core.Services;
 using System;
 using System.IO;
 

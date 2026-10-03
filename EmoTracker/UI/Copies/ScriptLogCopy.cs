@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using EmoTracker.Data;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;

@@ -1,4 +1,4 @@
-﻿using EmoTracker.Core.Services.Backends;
+using EmoTracker.Core.Services.Backends;
 using EmoTracker.Data;
 using Serilog;
 using Serilog.Configuration;

@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using Avalonia.Data.Converters;
 using Avalonia.Threading;
 using EmoTracker.Core.Services;

@@ -1,4 +1,4 @@
-﻿using EmoTracker.Core;
+using EmoTracker.Core;
 
 namespace EmoTracker.Data.Notes
 {

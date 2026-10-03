@@ -1,4 +1,4 @@
-﻿namespace EmoTracker.Core
+namespace EmoTracker.Core
 {
     public class DotNetFrameworkVersion
     {

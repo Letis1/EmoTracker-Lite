@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using EmoTracker.Data.Media;
 
 namespace EmoTracker.Data.Items;

@@ -1,4 +1,4 @@
-﻿using EmoTracker.Core;
+using EmoTracker.Core;
 using System;
 
 namespace EmoTracker.Data.Media

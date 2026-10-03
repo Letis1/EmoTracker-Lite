@@ -1,4 +1,4 @@
-﻿using EmoTracker.Data.Packages;
+using EmoTracker.Data.Packages;
 using System;
 using System.Collections.Generic;
 using System.IO;

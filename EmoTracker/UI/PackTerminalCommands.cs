@@ -1,4 +1,4 @@
-﻿using Avalonia.Threading;
+using Avalonia.Threading;
 using EmoTracker.Core.Services;
 using EmoTracker.Data;
 using EmoTracker.Data.Items;

@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using EmoTracker.Core;
 using EmoTracker.Core.Services;
 using System;
