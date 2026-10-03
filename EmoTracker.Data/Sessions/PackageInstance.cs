@@ -43,7 +43,7 @@ namespace EmoTracker.Data.Sessions
             return state;
         }
 
-        public static PackageInstance Adopt(TrackerState state, GamePack gamePackage, PackVariant activeVariant)
+        internal static PackageInstance Adopt(TrackerState state, GamePack gamePackage, PackVariant activeVariant)
             => new PackageInstance(gamePackage, activeVariant, state, published: true);
 
         PackageInstance(GamePack gamePackage, PackVariant activeVariant, TrackerState state, bool published)
@@ -52,9 +52,6 @@ namespace EmoTracker.Data.Sessions
             GamePackage = gamePackage;
             ActiveVariant = activeVariant;
             mPublished = published;
-            // A state belongs to one instance at a time; the previous
-            // owner keeps its caches but no longer disposes the state.
-            state.PackageInstance?.ReleaseState();
             State = state;
             state.PackageInstance = this;
         }
@@ -67,11 +64,6 @@ namespace EmoTracker.Data.Sessions
 
             mPublished = true;
             return State;
-        }
-
-        internal void ReleaseState()
-        {
-            State = null;
         }
 
         public override void Dispose()

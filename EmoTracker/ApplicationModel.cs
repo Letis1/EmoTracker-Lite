@@ -172,8 +172,6 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
 
         PrimaryState?.Scripts?.SetNotificationService(this);
 
-        PackageLoader.OnPackageLoadStarting += OnPackageLoadStartingHandler;
-        PackageLoader.OnPackageLoadComplete += OnPackageLoadCompleteHandler;
 
         RefreshCommand = new AsyncDelegateCommand(RefreshHandler, ReportFailure("Failed to Refresh"));
         ResetUserDataCommand = new DelegateCommand(ResetUserDataHandler);
@@ -890,8 +888,7 @@ Successfully saved progress to ```{0}```",
         {
             var progress = new Progress<string>(status => PackageLoadStatus = status);
             candidate = await Task.Run(() => new PackageInstance(package, variant));
-            await Dispatcher.UIThread.InvokeAsync(
-                () => PackageLoader.RaiseCandidateLoadStarting(candidate.State, package, variant));
+            await Dispatcher.UIThread.InvokeAsync(() => PrepareForPackageLoad(candidate.State));
 
             var candidateToLoad = candidate;
             int loadErrors = await Task.Run(() =>
@@ -914,7 +911,8 @@ Successfully saved progress to ```{0}```",
             {
                 await ActivateLoadedPackageAsync(package, variant, candidate, firePackageLoadedFanout: false);
                 LoadPhaseTiming.Time("afterActivation", () => afterActivation?.Invoke(candidate.State));
-                PackageLoader.RaiseCandidateLoadComplete(candidate.State, package, variant);
+                FirePackageLoadedFanout(candidate.State);
+                candidate.State.AutoTracker.CompletePackLoad();
             });
 
             if (loadErrors > 0)
@@ -1003,10 +1001,6 @@ Successfully saved progress to ```{0}```",
 
     public bool AllowResize => PrimaryState?.AllowResize ?? true;
 
-    public event EventHandler PackageLoadStarting;
-
-    public event EventHandler PackageLoadComplete;
-
     public async Task<(bool, string)> LoadDefaultPackageAsync()
     {
         IsPackageLoading = true;
@@ -1074,7 +1068,7 @@ Successfully saved progress to ```{0}```",
         return (true, string.Empty);
     }
 
-    private void OnPackageLoadStartingHandler(object sender, PackageLoader.PackageLoadEventArgs e)
+    void PrepareForPackageLoad(TrackerState candidate)
     {
         mCurrentSavePath = null;
 
@@ -1083,15 +1077,7 @@ Successfully saved progress to ```{0}```",
 
         OpenPackageDocumentationCommand.RaiseCanExecuteChanged();
 
-        PackageLoadStarting?.Invoke(this, EventArgs.Empty);
-    }
-    private void OnPackageLoadCompleteHandler(object sender, PackageLoader.PackageLoadEventArgs e)
-    {
-        var target = e.Target;
-        if (target?.PackageInstance != null && !target.PackageInstance.IsPublished)
-            return;
-
-        FirePackageLoadedFanout(target);
+        candidate.AutoTracker.BeginPackLoad();
     }
 
     void FirePackageLoadedFanout(TrackerState loadedState = null)
@@ -1107,8 +1093,6 @@ Successfully saved progress to ```{0}```",
         OpenPackageDocumentationCommand.RaiseCanExecuteChanged();
 
         WindowService.FocusMainWindow();
-
-        PackageLoadComplete?.Invoke(this, EventArgs.Empty);
     }
 #endregion
 

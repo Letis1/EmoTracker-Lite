@@ -34,8 +34,6 @@ public sealed class AutoTracker : ObservableObject, IDisposable
 
         state.Scripts.SetGlobalObject("AutoTracker", this);
         state.Scripts.PropertyChanged += OnScriptsPropertyChanged;
-        PackageLoader.OnPackageLoadStarting += OnAnyPackageLoadStarting;
-        PackageLoader.OnPackageLoadComplete += OnAnyPackageLoadComplete;
         Connection.PropertyChanged += OnConnectionPropertyChanged;
 
         _updateTimer = new System.Timers.Timer(30);
@@ -219,20 +217,16 @@ public sealed class AutoTracker : ObservableObject, IDisposable
         StopCommand.RaiseCanExecuteChanged();
     }
 
-    // Reloading a pack into this state replaces its memory watches, so updates queued for the old ones are dropped.
-    void OnAnyPackageLoadStarting(object? sender, PackageLoader.PackageLoadEventArgs e)
+    // Memory updates wait until the loaded pack is shown and the connection has moved over to this state.
+    internal void BeginPackLoad()
     {
-        if (e == null || !ReferenceEquals(e.Target, _state)) { return; }
-
         _reloading = true;
         ClearPendingUpdates();
         NotifyPropertyChanged(nameof(Active));
     }
 
-    void OnAnyPackageLoadComplete(object? sender, PackageLoader.PackageLoadEventArgs e)
+    internal void CompletePackLoad()
     {
-        if (e == null || !ReferenceEquals(e.Target, _state)) { return; }
-
         TrackerDispatch.Post(() =>
         {
             _reloading = false;
@@ -408,8 +402,6 @@ public sealed class AutoTracker : ObservableObject, IDisposable
     {
         if (_state != null)
         {
-            PackageLoader.OnPackageLoadStarting -= OnAnyPackageLoadStarting;
-            PackageLoader.OnPackageLoadComplete -= OnAnyPackageLoadComplete;
             Connection.PropertyChanged -= OnConnectionPropertyChanged;
             _state.Scripts.PropertyChanged -= OnScriptsPropertyChanged;
             Connection.Release(this);

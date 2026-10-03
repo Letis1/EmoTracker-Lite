@@ -99,22 +99,5 @@ namespace EmoTracker.Data.Sessions
                 System.Threading.Interlocked.Read(ref sBitmapCount),
                 System.Threading.Interlocked.Read(ref sBitmapBytes) / MB);
         }
-
-        public static void Fanout(string phase, Delegate handlers, object sender, EventArgs args)
-        {
-            if (handlers == null) return;
-
-            if (!Enabled)
-            {
-                handlers.DynamicInvoke(sender, args);
-                return;
-            }
-
-            foreach (Delegate handler in handlers.GetInvocationList())
-            {
-                string name = handler.Method.DeclaringType?.Name + "." + handler.Method.Name;
-                Time(phase + " -> " + name, () => handler.DynamicInvoke(sender, args));
-            }
-        }
     }
 }

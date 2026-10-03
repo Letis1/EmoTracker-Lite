@@ -14,10 +14,6 @@ public static class PackageLoader
     [field: ThreadStatic]
     internal static bool IsLoading { get; private set; }
 
-    public static event EventHandler<PackageLoadEventArgs> OnPackageLoadStarting;
-
-    public static event EventHandler<PackageLoadEventArgs> OnPackageLoadComplete;
-
     internal static void LoadCandidateInto(
         TrackerState target,
         GamePack package,
@@ -27,20 +23,6 @@ public static class PackageLoader
     {
         LoadIntoCore(target, package, variant, suspendPackReadyEvent, progress);
     }
-
-    internal static void RaiseCandidateLoadStarting(TrackerState target, GamePack package, PackVariant variant) =>
-        OnPackageLoadStarting?.Invoke(
-            sender: null,
-            new PackageLoadEventArgs(target, package, variant, isCandidateActivation: true)
-        );
-
-    internal static void RaiseCandidateLoadComplete(TrackerState target, GamePack package, PackVariant variant) =>
-        LoadPhaseTiming.Fanout(
-            "CandidateLoadComplete",
-            OnPackageLoadComplete,
-            sender: null,
-            new PackageLoadEventArgs(target, package, variant, isCandidateActivation: true)
-        );
 
     static void LoadIntoCore(
         TrackerState target,
@@ -61,18 +43,7 @@ public static class PackageLoader
             LoadPhaseTiming.NoteMemory("before pack load");
             package?.RefreshFiles();
             target.Locations.PushSuspendRefresh();
-
-            target.Locations.RuleCache.Clear();
-
-            ResetPackageSettings(target);
-
-            target.Layouts.Clear();
-            target.Maps.Reset();
             target.Locations.Reset();
-            target.Items.Reset();
-            target.Scripts.Reset();
-
-            FlushImageCaches(target.PackageInstance);
 
             if (package == null) { return; }
 
@@ -131,24 +102,6 @@ public static class PackageLoader
         }
     }
 
-    static void FlushImageCaches(PackageInstance pi)
-    {
-        if (pi == null) { return; }
-        lock (pi.SourceImageCacheLock)
-        {
-            foreach (KeyValuePair<string, object> kvp in pi.SourceImageCache)
-            {
-                (kvp.Value as IDisposable)?.Dispose();
-            }
-            pi.SourceImageCache.Clear();
-        }
-        foreach (KeyValuePair<ImageReference, object> kvp in pi.ImageCache)
-        {
-            (kvp.Value as IDisposable)?.Dispose();
-        }
-        pi.ImageCache.Clear();
-    }
-
     static void Apply(TrackerState target, PackageSettingsDto settings)
     {
         target.AllowResize = settings.AllowResize ?? true;
@@ -159,13 +112,6 @@ public static class PackageLoader
         }
 
         target.Locations.ApplyPackageVisualProperties(settings, target.Locations.Root);
-    }
-
-    static void ResetPackageSettings(TrackerState target)
-    {
-        target.AllowResize = true;
-        target.DisabledImageFilterSpec = TrackerDefaults.DisabledImageFilterSpec;
-        target.Locations.RuleCache.Enabled = true;
     }
 
     static void LoadPackageSettings(TrackerState target, GamePack package)
@@ -223,28 +169,4 @@ public static class PackageLoader
             }
         }
     }
-
-    public sealed class PackageLoadEventArgs : EventArgs
-    {
-        public PackageLoadEventArgs(
-            TrackerState target,
-            GamePack package,
-            PackVariant variant,
-            bool isCandidateActivation = false)
-        {
-            Target = target;
-            Package = package;
-            Variant = variant;
-            IsCandidateActivation = isCandidateActivation;
-        }
-        public TrackerState Target { get; }
-        public GamePack Package { get; }
-        public PackVariant Variant { get; }
-        public bool IsCandidateActivation { get; }
-    }
-}
-
-internal static class TrackerDefaults
-{
-    public const string DisabledImageFilterSpec = "grayscale, dim";
 }

@@ -26,7 +26,6 @@ namespace EmoTracker
             ApplicationModel.Instance.PropertyChanged += AllowResizePropertyChanged;
             ApplicationModel.Instance.PropertyChanged += OnPrimaryStateChanged;
 
-            EmoTracker.Data.Sessions.PackageLoader.OnPackageLoadComplete += OnAnyPackageLoadComplete;
             EmoTracker.UI.UiStallMonitor.Start();
             mStateBackingLayoutViews = ApplicationModel.Instance.PrimaryState;
             RebindActiveStateAllowResize();
@@ -588,23 +587,6 @@ namespace EmoTracker
             {
                 // The tracker state raises this on the tracker thread.
                 Avalonia.Threading.Dispatcher.UIThread.Post(UpdateResizeMode);
-            }
-        }
-
-        private void OnAnyPackageLoadComplete(object sender, EmoTracker.Data.Sessions.PackageLoader.PackageLoadEventArgs e)
-        {
-            if (e?.Target != null && ReferenceEquals(e.Target, ApplicationModel.Instance.PrimaryState))
-            {
-                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-                {
-                    if (!e.IsCandidateActivation)
-                    {
-                        ResetLayoutViews();
-                        RefreshTrackerLayout();
-                        UpdateResizeMode();
-                    }
-                    ApplicationModel.Instance.RefreshBroadcastLayout();
-                });
             }
         }
 
