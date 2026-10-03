@@ -26,7 +26,4 @@ public static class LocationSchema
 
     public static IReadOnlyList<LocationDto> ParseLocationList(string json)
         => JsonSerializer.Deserialize<List<LocationDto>>(TolerantJson.ToStrict(json).Span, Options) ?? [];
-
-    public static LocationDto? ParseLocation(string json)
-        => JsonSerializer.Deserialize<LocationDto>(TolerantJson.ToStrict(json).Span, Options);
 }

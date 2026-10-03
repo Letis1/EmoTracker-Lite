@@ -32,7 +32,4 @@ public static class V1ItemSchema
 
     public static IReadOnlyList<ItemDto> ParseItemList(Stream stream)
         => ParseItemList(new StreamReader(stream).ReadToEnd());
-
-    public static ItemDto? ParseItem(string json)
-        => JsonSerializer.Deserialize<ItemDto>(TolerantJson.ToStrict(json).Span, Options);
 }
