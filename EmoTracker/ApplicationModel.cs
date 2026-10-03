@@ -894,7 +894,7 @@ Successfully saved progress to ```{0}```",
                 () => PackageLoader.RaiseCandidateLoadStarting(candidate.State, package, variant));
 
             var candidateToLoad = candidate;
-            await Task.Run(() =>
+            int loadErrors = await Task.Run(() =>
             {
                 PackageLoader.LoadCandidateInto(
                     candidateToLoad.State,
@@ -904,6 +904,7 @@ Successfully saved progress to ```{0}```",
                     suspendPackReadyEvent: restoreState != null);
                 restoreState?.Invoke(candidateToLoad.State, progress);
                 candidateToLoad.State.Layouts.LoadLegacyFallbacks(package);
+                return candidateToLoad.State.Scripts.ErrorCount;
             });
 
             PackageLoadStatus = "Building interface…";
@@ -915,6 +916,14 @@ Successfully saved progress to ```{0}```",
                 LoadPhaseTiming.Time("afterActivation", () => afterActivation?.Invoke(candidate.State));
                 PackageLoader.RaiseCandidateLoadComplete(candidate.State, package, variant);
             });
+
+            if (loadErrors > 0)
+            {
+                PushMarkdownNotification(
+                    NotificationType.Warning,
+                    $"### {package.DisplayName} loaded with errors\n{loadErrors} error(s) came up while loading, " +
+                    "so parts of the pack may be missing. The Developer Terminal has the details.");
+            }
 
             // Assigning PrimaryState only invalidates measure. Avalonia runs the
             // measure pass on a later frame, so dropping the overlay here would

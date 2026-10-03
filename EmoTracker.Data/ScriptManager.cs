@@ -798,42 +798,53 @@ end
                 OutputRaw(string.Format(format, args), "DarkGray");
         }
 
+        int mErrorCount;
+
+        // Errors logged since the last reset, so a pack load can tell whether anything failed.
+        [NLua.LuaHide]
+        public int ErrorCount => Volatile.Read(ref mErrorCount);
+
         [NLua.LuaHide]
         public void OutputException(Exception e)
         {
+            Interlocked.Increment(ref mErrorCount);
             JsonReaderException jsonException = e as JsonReaderException;
             LuaException luaException = e as LuaException;
             if (jsonException != null)
             {
-                OutputError("JSON Parse Error");
+                WriteError("JSON Parse Error");
                 using (new LoggingBlock(this))
                 {
-                    OutputError(jsonException.Message);
+                    WriteError(jsonException.Message);
 
                     if (!string.IsNullOrWhiteSpace(jsonException.HelpLink))
-                        OutputError("  For more information, see: {0}", jsonException.HelpLink);
+                        WriteError(string.Format("  For more information, see: {0}", jsonException.HelpLink));
                 }
             }
             else if (luaException != null)
             {
-                OutputError("Lua Execution Error");
+                WriteError("Lua Execution Error");
                 using (new LoggingBlock(this))
                 {
-                    OutputError(luaException.Message);
+                    WriteError(luaException.Message);
                 }
             }
             else
             {
-                OutputError("Exception: {0}\n{1}", e.Message, e.StackTrace);
+                WriteError(string.Format("Exception: {0}\n{1}", e.Message, e.StackTrace));
             }
         }
 
         [NLua.LuaHide]
         public void OutputError(string text)
         {
-            if (text != null)
-                OutputRaw(text, "Red");
+            if (text == null) { return; }
+
+            Interlocked.Increment(ref mErrorCount);
+            WriteError(text);
         }
+
+        void WriteError(string text) => OutputRaw(text, "Red");
 
         [NLua.LuaHide]
         public void OutputError(string format, params object[] args)
@@ -916,6 +927,7 @@ end
             mExpressionCache.Clear();
 
             ClearLogOutput();
+            Volatile.Write(ref mErrorCount, 0);
         }
 
         public override void Dispose()
