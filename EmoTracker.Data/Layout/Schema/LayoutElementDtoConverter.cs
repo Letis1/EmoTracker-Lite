@@ -32,13 +32,21 @@ public sealed class LayoutElementDtoConverter : JsonConverter<LayoutElementDto>
             [ViewBoxLayoutDto.Key]              = typeof(ViewBoxLayoutDto),
         };
 
-    public override LayoutElementDto Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    // The original loader skipped a value that is not an object, such as a setting mixed into a layouts file.
+    public override LayoutElementDto? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
+        if (reader.TokenType != JsonTokenType.StartObject)
+        {
+            reader.Skip();
+            return null;
+        }
+
         using JsonDocument doc = JsonDocument.ParseValue(ref reader);
         JsonElement element = doc.RootElement;
 
         string? tag = null;
-        if (element.TryGetProperty(LayoutElementDto.TypeProperty, out JsonElement typeProp))
+        if (element.TryGetProperty(LayoutElementDto.TypeProperty, out JsonElement typeProp)
+            && typeProp.ValueKind == JsonValueKind.String)
             tag = typeProp.GetString();
 
         if (tag != null && KnownTypes.TryGetValue(tag.Trim(), out Type? clrType))

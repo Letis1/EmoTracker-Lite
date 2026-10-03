@@ -29,6 +29,9 @@ internal static class LayoutDefinitionReader
         var result = new Dictionary<string, LayoutElementDefinition>();
         foreach (var entry in layouts)
         {
+            if (entry.Value == null)
+                continue;
+
             LayoutElementDefinition? definition = Normalize(entry.Value);
             if (definition != null)
                 result[entry.Key] = definition;
@@ -148,7 +151,7 @@ internal static class LayoutDefinitionReader
     }
 
     static LayoutElementDefinition[] NormalizeChildren(LayoutElementDto[] content)
-        => content.Select(Normalize).OfType<LayoutElementDefinition>().ToArray();
+        => content.OfType<LayoutElementDto>().Select(Normalize).OfType<LayoutElementDefinition>().ToArray();
 
     static LayoutCommonDefinition NormalizeCommon(LayoutElementDto dto)
         => new(

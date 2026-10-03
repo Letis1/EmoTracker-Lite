@@ -40,6 +40,16 @@ public class LayoutDefinitionTests
     }
 
     [Fact]
+    public void Values_that_are_not_layouts_are_skipped()
+    {
+        var layouts = LayoutDefinitionReader.ReadLayouts(
+            """{ "map_enabled": true, "t": { "type": "array", "content": [ "stray", null, { "type": "array" } ] } }""");
+
+        var array = Assert.IsType<ArrayLayoutDefinition>(Assert.Single(layouts).Value);
+        Assert.Single(array.Children);
+    }
+
+    [Fact]
     public void Null_content_reads_as_no_children()
     {
         var definition = Assert.IsType<ArrayLayoutDefinition>(Read("""{ "t": { "type": "array", "content": null } }"""));
