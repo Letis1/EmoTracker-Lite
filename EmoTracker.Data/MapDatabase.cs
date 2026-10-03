@@ -1,6 +1,6 @@
 using EmoTracker.Core;
 using EmoTracker.Data.Locations;
-using EmoTracker.Data.Locations.Definitions;
+using EmoTracker.Data.Locations.Schema;
 using EmoTracker.Data.Media;
 using System;
 using System.Collections.Generic;
@@ -56,14 +56,14 @@ namespace EmoTracker.Data
                         {
                             using (StreamReader reader = new StreamReader(s))
                             {
-                                foreach (MapDefinition definition in MapDefinitionReader.Read(reader.ReadToEnd()))
+                                foreach (MapDto dto in MapSchema.ParseMapList(reader.ReadToEnd()))
                                 {
                                     Map map = new Map();
                                     map.OwnerState = state;
-                                    map.Name = definition.Name;
-                                    map.LocationSize = definition.LocationSize;
-                                    map.LocationBorderThickness = definition.LocationBorderThickness;
-                                    map.Image = ImageReference.FromPackRelativePath(state?.PackageInstance, definition.Image, definition.ImageMods);
+                                    map.Name = dto.Name;
+                                    map.LocationSize = dto.LocationSize ?? 70.0;
+                                    map.LocationBorderThickness = dto.LocationBorderThickness ?? 8.0;
+                                    map.Image = ImageReference.FromPackRelativePath(state?.PackageInstance, dto.Img, dto.ImgMods);
                                     mMaps.Add(map);
                                 }
                             }

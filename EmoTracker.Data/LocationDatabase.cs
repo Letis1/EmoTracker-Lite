@@ -1,11 +1,12 @@
 using EmoTracker.Core;
 using EmoTracker.Data.JSON;
-using EmoTracker.Data.Locations.Definitions;
+using EmoTracker.Data.Locations.Schema;
 using EmoTracker.Data.Locations;
 using EmoTracker.Data.Media;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System;
+using System.Globalization;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
@@ -161,9 +162,9 @@ namespace EmoTracker.Data
                         {
                             using (StreamReader reader = new StreamReader(s))
                             {
-                                foreach (LocationDefinition definition in LocationDefinitionReader.Read(reader.ReadToEnd()))
+                                foreach (LocationDto dto in LocationSchema.ParseLocationList(reader.ReadToEnd()))
                                 {
-                                    Location child = LoadLocation(mRoot, definition, state);
+                                    Location child = LoadLocation(mRoot, dto, state);
                                     if (child != null)
                                         mRoot.AddChild(child);
                                 }
@@ -371,82 +372,82 @@ namespace EmoTracker.Data
             }
         }
 
-        void LoadLocationList(Location parent, IEnumerable<LocationDefinition> definitions, Sessions.TrackerState state)
+        void LoadLocationList(Location parent, IEnumerable<LocationDto> dtos, Sessions.TrackerState state)
         {
-            foreach (LocationDefinition definition in definitions)
+            foreach (LocationDto dto in dtos)
             {
-                // A definition can name its own parent, so the location we attach to is not
+                // A location can name its own parent, so the location we attach to is not
                 // necessarily the one passed in.
-                Location child = LoadLocation(parent, definition, state);
+                Location child = LoadLocation(parent, dto, state);
                 if (child != null && child.Parent != null)
                     child.Parent.AddChild(child);
             }
         }
 
-        Location LoadLocation(Location parent, LocationDefinition definition, Sessions.TrackerState state)
+        Location LoadLocation(Location parent, LocationDto dto, Sessions.TrackerState state)
         {
             Location instance = new Location();
             instance.OwnerState = state;
-            instance.Name = definition.Name;
-            instance.ShortName = definition.ShortName;
+            instance.Name = dto.Name;
+            instance.ShortName = dto.ShortName;
             instance.Parent = parent;
 
-            if (definition.ParentCode != null)
+            if (!string.IsNullOrWhiteSpace(dto.Parent))
             {
-                Location newParent = FindObjectForCode(definition.ParentCode) as Location;
+                Location newParent = FindObjectForCode(dto.Parent) as Location;
                 if (newParent != null)
                     instance.Parent = newParent;
             }
 
-            ApplyVisualProperties(definition.Visual, instance);
+            ApplyVisualProperties(dto.ChestOpenedImg, dto.ChestUnopenedImg, dto.AlwaysAllowChestManipulation, dto.AutoUnpinOnClear, instance);
 
-            if (definition.Color != null)
-                instance.Color = definition.Color;
+            if (!string.IsNullOrWhiteSpace(dto.Color))
+                instance.Color = dto.Color;
 
-            foreach (string rule in definition.AccessRules)
+            foreach (string rule in dto.AccessRules ?? [])
                 instance.AccessibilityRules.AddRule(rule);
 
-            foreach (SectionDefinition sectionDefinition in definition.Sections)
+            foreach (SectionDto sectionDto in dto.Sections ?? [])
             {
                 Section section = new Section(instance);
                 section.OwnerState = state;
-                ApplyVisualProperties(sectionDefinition.Visual, section);
+                ApplyVisualProperties(sectionDto.ChestOpenedImg, sectionDto.ChestUnopenedImg, sectionDto.AlwaysAllowChestManipulation, sectionDto.AutoUnpinOnClear, section);
 
-                section.Name = sectionDefinition.Name;
-                section.ItemCaptureLayout = sectionDefinition.ItemCaptureLayout;
-                section.ShortName = sectionDefinition.ShortName;
-                section.ChestCount = section.AvailableChestCount = sectionDefinition.ChestCount;
-                section.ClearAsGroup = sectionDefinition.ClearAsGroup;
-                section.CaptureItem = sectionDefinition.CaptureItem;
+                section.Name = sectionDto.Name;
+                section.ItemCaptureLayout = sectionDto.CaptureItemLayout;
+                section.ShortName = sectionDto.ShortName;
+                section.ChestCount = section.AvailableChestCount = sectionDto.ItemCount is > 0 ? (uint)sectionDto.ItemCount.Value : 0;
+                section.ClearAsGroup = sectionDto.ClearAsGroup ?? true;
+                section.CaptureItem = sectionDto.CaptureItem ?? false;
 
-                if (sectionDefinition.CaptureBadge)
+                if (ParseOffset(sectionDto.CaptureBadgeOffset, 2) is (double x, double y))
                 {
                     section.CaptureBadge = true;
-                    section.CaptureBadgeOffsetX = sectionDefinition.CaptureBadgeOffsetX;
-                    section.CaptureBadgeOffsetY = sectionDefinition.CaptureBadgeOffsetY;
+                    section.CaptureBadgeOffsetX = x;
+                    section.CaptureBadgeOffsetY = y;
                 }
 
-                section.ClearOnCapture = sectionDefinition.ClearOnCapture;
-                section.CapturePersist = sectionDefinition.CapturePersist;
-                section.ShowGateItem = sectionDefinition.ShowGateItem;
+                section.ClearOnCapture = sectionDto.ClearOnCapture ?? false;
+                section.CapturePersist = sectionDto.CapturePersist ?? false;
+                section.ShowGateItem = sectionDto.ShowGateItem ?? true;
 
-                foreach (string rule in sectionDefinition.AccessRules)
+                foreach (string rule in sectionDto.AccessRules ?? [])
                     section.AccessibilityRules.AddRule(rule);
 
-                foreach (string rule in sectionDefinition.VisibilityRules)
+                foreach (string rule in sectionDto.VisibilityRules ?? [])
                     section.VisibilityRules.AddRule(rule);
 
-                foreach (string rule in sectionDefinition.GateAccessRules)
+                foreach (string rule in sectionDto.GateAccessRules ?? [])
                     section.GateAccessibilityRules.AddRule(rule);
 
-                foreach (string rule in sectionDefinition.GateBypassRules)
+                foreach (string rule in sectionDto.GateBypassRules ?? [])
                     section.GateBypassRules.AddRule(rule);
 
-                if (sectionDefinition.Thumbnail != null)
-                    section.Thumbnail = ImageReference.FromPackRelativePath(this.State?.PackageInstance, sectionDefinition.Thumbnail);
+                if (!string.IsNullOrWhiteSpace(sectionDto.Thumbnail))
+                    section.Thumbnail = ImageReference.FromPackRelativePath(this.State?.PackageInstance, sectionDto.Thumbnail);
 
-                section.HostedItemCode = sectionDefinition.HostedItemCode;
-                section.GateItemCode = sectionDefinition.GateItemCode;
+                section.HostedItemCode = sectionDto.HostedItem;
+                section.GateItemCode = sectionDto.GateItem;
 
                 if (section.ChestCount > 0 || !string.IsNullOrWhiteSpace(section.HostedItemCode))
                     instance.AddSection(section);
@@ -456,46 +457,51 @@ namespace EmoTracker.Data
             {
                 mVisibleLocations.Add(instance);
 
-                foreach (MapLocationDefinition mapDefinition in definition.MapLocations)
+                foreach (MapLocationDto mapDto in dto.MapLocations ?? [])
                 {
-                    Map map = ActiveMaps()?.FindMap(mapDefinition.MapName);
+                    Map map = ActiveMaps()?.FindMap(mapDto.Map);
                     if (map == null)
                         continue;
 
+                    double size = mapDto.Size ?? -1.0;
+                    double borderThickness = mapDto.BorderThickness ?? -1.0;
+                    double badgeSize = mapDto.BadgeSize ?? -1.0;
+
                     MapLocation mapLocation = new MapLocation();
                     mapLocation.OwnerState = state;
-                    mapLocation.X = mapDefinition.X;
-                    mapLocation.Y = mapDefinition.Y;
-                    mapLocation.Size = mapDefinition.Size < 0 ? map.LocationSize : mapDefinition.Size;
-                    mapLocation.BorderThickness = mapDefinition.BorderThickness < 0
-                        ? map.LocationBorderThickness
-                        : mapDefinition.BorderThickness;
+                    mapLocation.X = mapDto.X ?? 0.0;
+                    mapLocation.Y = mapDto.Y ?? 0.0;
+                    mapLocation.Size = size < 0 ? map.LocationSize : size;
+                    mapLocation.BorderThickness = borderThickness < 0 ? map.LocationBorderThickness : borderThickness;
                     mapLocation.Location = instance;
-                    mapLocation.AlwaysVisible = mapDefinition.AlwaysVisible;
-                    mapLocation.EnableBadgeHitTest = mapDefinition.EnableBadgeHitTest;
+                    mapLocation.AlwaysVisible = mapDto.AlwaysVisible ?? false;
+                    mapLocation.EnableBadgeHitTest = mapDto.EnableBadgeHitTest ?? false;
 
-                    if (mapDefinition.BadgeSize >= 0)
+                    if (badgeSize >= 0)
                     {
                         mapLocation.OverrideBadgeSize = true;
-                        mapLocation.BadgeSize = mapDefinition.BadgeSize;
+                        mapLocation.BadgeSize = badgeSize;
                     }
 
-                    if (mapDefinition.BadgeAlignment.HasValue)
-                        mapLocation.BadgeAlignment = mapDefinition.BadgeAlignment.Value;
+                    if (ParseAlignment(mapDto.BadgeAlignment) is Layout.ContentAlignment alignment)
+                        mapLocation.BadgeAlignment = alignment;
 
-                    if (mapDefinition.BadgeOffsetX.HasValue)
+                    if (ParseOffset(mapDto.BadgeOffset, 2, atLeast: true) is (double offsetX, double offsetY))
                     {
-                        mapLocation.BadgeOffsetX = mapDefinition.BadgeOffsetX.Value;
-                        mapLocation.BadgeOffsetY = mapDefinition.BadgeOffsetY.Value;
+                        mapLocation.BadgeOffsetX = offsetX;
+                        mapLocation.BadgeOffsetY = offsetY;
                     }
 
-                    foreach (string rule in mapDefinition.RestrictVisibilityRules)
+                    string[] restrictRules = mapDto.RestrictVisibilityRules is { Length: > 0 } restrict
+                        ? restrict
+                        : mapDto.VisibilityRules ?? [];
+                    foreach (string rule in restrictRules)
                         mapLocation.RestrictVisibilityRules.AddRule(rule);
 
-                    foreach (string rule in mapDefinition.ForceVisibilityRules)
+                    foreach (string rule in mapDto.ForceVisibilityRules ?? [])
                         mapLocation.ForceVisibilityRules.AddRule(rule);
 
-                    foreach (string rule in mapDefinition.ForceInvisibilityRules)
+                    foreach (string rule in mapDto.ForceInvisibilityRules ?? [])
                         mapLocation.ForceInvisibilityRules.AddRule(rule);
 
                     map.AddLocation(mapLocation);
@@ -505,26 +511,49 @@ namespace EmoTracker.Data
             mLocationIndex[instance] = mAllLocations.Count;
             mAllLocations.Add(instance);
 
-            LoadLocationList(instance, definition.Children, state);
+            LoadLocationList(instance, dto.Children ?? [], state);
 
             return instance;
         }
 
-        void ApplyVisualProperties(VisualDefinition visual, LocationVisualProperties target)
+        void ApplyVisualProperties(string openChestImage, string closedChestImage, bool? alwaysAllowChestManipulation, bool? autoUnpinOnClear, LocationVisualProperties target)
         {
-            ImageReference openImage = ImageReference.FromPackRelativePath(this.State?.PackageInstance, visual.OpenChestImage);
+            ImageReference openImage = ImageReference.FromPackRelativePath(this.State?.PackageInstance, openChestImage);
             if (openImage != null)
                 target.OpenChestImage = openImage;
 
-            ImageReference closedImage = ImageReference.FromPackRelativePath(this.State?.PackageInstance, visual.ClosedChestImage);
+            ImageReference closedImage = ImageReference.FromPackRelativePath(this.State?.PackageInstance, closedChestImage);
             if (closedImage != null)
                 target.ClosedChestImage = closedImage;
 
-            if (visual.AlwaysAllowChestManipulation.HasValue)
-                target.AlwaysAllowChestManipulation = visual.AlwaysAllowChestManipulation.Value;
+            if (alwaysAllowChestManipulation.HasValue)
+                target.AlwaysAllowChestManipulation = alwaysAllowChestManipulation.Value;
 
-            if (visual.AutoUnpinOnClear.HasValue && !ReferenceEquals(target, Root))
-                target.AutoUnpinOnClear = visual.AutoUnpinOnClear.Value;
+            if (autoUnpinOnClear.HasValue && !ReferenceEquals(target, Root))
+                target.AutoUnpinOnClear = autoUnpinOnClear.Value;
+        }
+
+        // An unparsable alignment leaves the map location on its own default, unlike the
+        // layout enums, which fall to the zero member.
+        static Layout.ContentAlignment? ParseAlignment(string raw)
+            => !string.IsNullOrEmpty(raw) && Enum.TryParse(raw, true, out Layout.ContentAlignment parsed)
+                ? parsed
+                : null;
+
+        static (double x, double y)? ParseOffset(string raw, int parts, bool atLeast = false)
+        {
+            if (string.IsNullOrEmpty(raw))
+                return null;
+
+            string[] tokens = raw.Split(',');
+            if (atLeast ? tokens.Length < parts : tokens.Length != parts)
+                return null;
+
+            if (double.TryParse(tokens[0].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double x)
+                && double.TryParse(tokens[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double y))
+                return (x, y);
+
+            return null;
         }
 
         #region -- Save/Load --
