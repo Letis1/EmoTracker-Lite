@@ -1,6 +1,5 @@
 using EmoTracker.Core;
 using EmoTracker.Data.Items;
-using EmoTracker.Data.Items.Definitions;
 using EmoTracker.Data.Items.Schema.V1;
 using EmoTracker.Data.JSON;
 using EmoTracker.Data.Locations;
@@ -195,10 +194,12 @@ namespace EmoTracker.Data
                     {
                         using (Stream stream = package.Open(path, state?.PackageInstance?.ActiveVariant))
                         {
-                            IReadOnlyList<ItemDefinition> definitions = V1ItemDefinitionReader.Read(stream);
-                            foreach (ItemDefinition definition in definitions)
+                            foreach (ItemDto dto in V1ItemSchema.ParseItemList(stream))
                             {
-                                ITrackableItem instance = ItemMaterializer.Materialize(definition, state);
+                                ITrackableItem instance = ItemMaterializer.Materialize(dto, state);
+                                if (instance == null)
+                                    continue;
+
                                 mItemIndex[instance] = mItems.Count;
                                 mItems.Add(instance);
                                 State?.RecordChange(instance);

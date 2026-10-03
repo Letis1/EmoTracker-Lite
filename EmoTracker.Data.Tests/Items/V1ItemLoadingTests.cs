@@ -5,7 +5,6 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using EmoTracker.Data.Items;
-using EmoTracker.Data.Items.Definitions;
 using EmoTracker.Data.Items.Schema.V1;
 using EmoTracker.Data.Packages;
 using EmoTracker.Data.Sessions;
@@ -117,11 +116,5 @@ public class V1ItemLoadingTests : IDisposable
         var composite = (CompositeToggleItem)items[7];
         composite.OnRightClick();
         Assert.True(right.Active);
-    }
-
-    static ItemDefinition Normalize(string json)
-    {
-        ItemDto dto = Assert.IsAssignableFrom<ItemDto>(V1ItemSchema.ParseItem(json));
-        return Assert.IsAssignableFrom<ItemDefinition>(V1ItemDefinitionReader.Normalize(dto));
     }
 }
