@@ -31,8 +31,16 @@ namespace EmoTracker.Data.Sessions
             = new ConcurrentDictionary<string, (int Width, int Height)?>();
 
         public PackageInstance(GamePack gamePackage, PackVariant activeVariant)
-            : this(gamePackage, activeVariant, new TrackerState("__loading__"), published: false)
+            : this(gamePackage, activeVariant, CreateLoadingState(), published: false)
         {
+        }
+
+        // A save file restored afterwards overrides these.
+        static TrackerState CreateLoadingState()
+        {
+            TrackerState state = new TrackerState("__loading__");
+            ApplicationSettings.Instance.SeedIntoSession(state.Settings);
+            return state;
         }
 
         public static PackageInstance Adopt(TrackerState state, GamePack gamePackage, PackVariant activeVariant)
