@@ -12,24 +12,10 @@ namespace EmoTracker.Services
 {
     public static class DialogService
     {
-        private static IDialogService mInstance =
-            new AvaloniaDialogService();
-        public static IDialogService Instance => mInstance;
-        public static void SetBackend(IDialogService service) { mInstance = service; }
-    }
-
-    public class AvaloniaDialogService : IDialogService
-    {
         private static Window? GetMainWindow() =>
             (Avalonia.Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
 
-        public bool? ShowYesNoCancel(string title, string message) => true;
-        public bool ShowYesNo(string title, string message, bool defaultYes = true) => defaultYes;
-        public void ShowOK(string title, string message) { }
-        public string OpenFile(string filter, string initialDirectory) => null;
-        public string SaveFile(string filter, string initialDirectory) => null;
-
-        public async Task<bool?> ShowYesNoCancelAsync(string title, string message)
+        public static async Task<bool?> ShowYesNoCancelAsync(string title, string message)
         {
             var result = await MessageDialog.ShowAsync(
                 GetMainWindow(), title, message, MessageDialogButtons.YesNoCancel);
@@ -41,20 +27,20 @@ namespace EmoTracker.Services
             };
         }
 
-        public async Task<bool> ShowYesNoAsync(string title, string message, bool defaultYes = true)
+        public static async Task<bool> ShowYesNoAsync(string title, string message, bool defaultYes = true)
         {
             var result = await MessageDialog.ShowAsync(
                 GetMainWindow(), title, message, MessageDialogButtons.YesNo, defaultYes);
             return result == MessageDialogResult.Yes;
         }
 
-        public async Task ShowOKAsync(string title, string message)
+        public static async Task ShowOKAsync(string title, string message)
         {
             await MessageDialog.ShowAsync(
                 GetMainWindow(), title, message, MessageDialogButtons.Ok);
         }
 
-        public async Task<string> OpenFileAsync(string filter, string initialDirectory)
+        public static async Task<string> OpenFileAsync(string filter, string initialDirectory)
         {
             var window = GetMainWindow();
             if (window == null) return null;
@@ -75,7 +61,7 @@ namespace EmoTracker.Services
             return files.Count > 0 ? files[0].Path.LocalPath : null;
         }
 
-        public async Task<string> SaveFileAsync(string filter, string initialDirectory)
+        public static async Task<string> SaveFileAsync(string filter, string initialDirectory)
         {
             var window = GetMainWindow();
             if (window == null) return null;

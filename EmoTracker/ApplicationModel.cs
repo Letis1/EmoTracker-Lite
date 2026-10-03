@@ -298,7 +298,7 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
             {
                 string msg = $"You have user overrides in place for {package.Name} which may cause issues after updating. Do you want to backup and disable your overrides prior to updating?";
                 string caption = "Uninstall Package";
-                bool? res = await DialogService.Instance.ShowYesNoCancelAsync(caption, msg);
+                bool? res = await DialogService.ShowYesNoCancelAsync(caption, msg);
 
                 switch (res)
                 {
@@ -316,7 +316,7 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
                             case BackupOverrideResult.Failed:
                                 msg = $"Unable to backup {package.Name} overrides. Check to make sure that no other application is using the folder or you do not have a backup instance already. Canceling update";
                                 caption = "Backup Failed";
-                                await DialogService.Instance.ShowOKAsync(caption, msg);
+                                await DialogService.ShowOKAsync(caption, msg);
                                 return;
 
                             case BackupOverrideResult.Success:
@@ -352,7 +352,7 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
 
         string msg = $"You are about to uninstall \"{package.Name}\". This will remove all the files associated with the package as well as the overrides. Do you wish to continue?";
         string caption = "Uninstall Package";
-        bool res = await DialogService.Instance.ShowYesNoAsync(caption, msg);
+        bool res = await DialogService.ShowYesNoAsync(caption, msg);
 
         if (!res) { return; }
 
@@ -369,12 +369,12 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
             case UninstallResult.FailedUninstall:
                 msg = $"Failed to uninstall \"{package.Name}\". Another application may be using its files.";
                 caption = "Failed to Uninstall";
-                await DialogService.Instance.ShowOKAsync(caption, msg);
+                await DialogService.ShowOKAsync(caption, msg);
                 break;
             case UninstallResult.FailedOverrides:
                 msg = $"Failed to remove \"{package.Name}\" overrides folder. You will need to remove it manually";
                 caption = "Failed to Remove Overrides";
-                await DialogService.Instance.ShowOKAsync(caption, msg);
+                await DialogService.ShowOKAsync(caption, msg);
                 break;
         }
     }
@@ -397,7 +397,7 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
             ;
 
             if (Directory.Exists(ActiveGamePackage.OverridePath))
-                WindowService.Instance.OpenFolder(ActiveGamePackage.OverridePath);
+                WindowService.OpenFolder(ActiveGamePackage.OverridePath);
             else
                 PushMarkdownNotification(NotificationType.Error, string.Format(
                     @"### Cannot open override folder
@@ -433,7 +433,7 @@ Failed to find or create the active pack's override folder at `{0}`.",
             (Application.Current?.ApplicationLifetime as
                 IClassicDesktopStyleApplicationLifetime)?.MainWindow);
 
-        WindowService.Instance.FocusMainWindow();
+        WindowService.FocusMainWindow();
     }
 
     Action<Exception> ReportFailure(string title) => e =>
@@ -444,22 +444,22 @@ Failed to find or create the active pack's override folder at `{0}`.",
 
     private async Task RefreshHandler(object param)
     {
-        WindowService.Instance.SetCursor(new Cursor(StandardCursorType.Wait));
+        WindowService.SetCursor(new Cursor(StandardCursorType.Wait));
         try
         {
             if (ApplicationSettings.Instance.PromptOnRefreshClose)
             {
-                bool result = await DialogService.Instance.ShowYesNoAsync("Warning!", "Refreshing will cause you to lose all unsaved progress. Are you sure you want to refresh?", defaultYes: false);
+                bool result = await DialogService.ShowYesNoAsync("Warning!", "Refreshing will cause you to lose all unsaved progress. Are you sure you want to refresh?", defaultYes: false);
                 if (!result)
                     return;
             }
 
             await ReloadFromUiAsync();
-            WindowService.Instance.FocusMainWindow();
+            WindowService.FocusMainWindow();
         }
         finally
         {
-            WindowService.Instance.SetCursor(new Cursor(StandardCursorType.Arrow));
+            WindowService.SetCursor(new Cursor(StandardCursorType.Arrow));
         }
     }
 
@@ -469,7 +469,7 @@ Failed to find or create the active pack's override folder at `{0}`.",
         {
             if (ApplicationSettings.Instance.PromptOnRefreshClose)
             {
-                bool result = await DialogService.Instance.ShowYesNoAsync("Warning!", "Clearing overrides will cause you to lose all unsaved progress. Are you sure you want to continue?", defaultYes: false);
+                bool result = await DialogService.ShowYesNoAsync("Warning!", "Clearing overrides will cause you to lose all unsaved progress. Are you sure you want to continue?", defaultYes: false);
                 if (!result)
                     return;
             }
@@ -478,7 +478,7 @@ Failed to find or create the active pack's override folder at `{0}`.",
             await ReloadFromUiAsync();
         }
 
-        WindowService.Instance.FocusMainWindow();
+        WindowService.FocusMainWindow();
     }
 
     private async Task ActivatePackHandler(object obj)
@@ -531,13 +531,13 @@ Failed to find or create the active pack's override folder at `{0}`.",
     {
         string defaultSaveDataPath = Path.Combine(UserDirectory.Path, "saves");
 
-        string filename = await DialogService.Instance.OpenFileAsync("EmoTracker Lite Save File (*.json)|*.json", defaultSaveDataPath);
+        string filename = await DialogService.OpenFileAsync("EmoTracker Lite Save File (*.json)|*.json", defaultSaveDataPath);
         if (filename != null)
         {
             string failure = await LoadSaveFileAsync(filename);
             if (failure != null)
             {
-                await DialogService.Instance.ShowOKAsync(
+                await DialogService.ShowOKAsync(
                     "Failed to load save data...",
                     failure);
             }
@@ -579,7 +579,7 @@ Failed to create the default save directory at ```{0}```.",
             );
         }
 
-        string filename = await DialogService.Instance.SaveFileAsync("EmoTracker Lite Save File (*.json)|*.json", defaultSaveDataPath);
+        string filename = await DialogService.SaveFileAsync("EmoTracker Lite Save File (*.json)|*.json", defaultSaveDataPath);
         if (filename != null)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(filename));
@@ -783,7 +783,7 @@ Successfully saved progress to ```{0}```",
         {
             PackageRepositoryEntry entry = PackageManager.Instance.FindRepositoryEntry(ActiveGamePackage.UniqueId);
             if (entry != null && !string.IsNullOrWhiteSpace(entry.DocumentationURL))
-                WindowService.Instance.OpenUrl(entry.DocumentationURL);
+                WindowService.OpenUrl(entry.DocumentationURL);
         }
     }
 
@@ -1106,7 +1106,7 @@ Successfully saved progress to ```{0}```",
 
         OpenPackageDocumentationCommand.RaiseCanExecuteChanged();
 
-        WindowService.Instance.FocusMainWindow();
+        WindowService.FocusMainWindow();
 
         PackageLoadComplete?.Invoke(this, EventArgs.Empty);
     }

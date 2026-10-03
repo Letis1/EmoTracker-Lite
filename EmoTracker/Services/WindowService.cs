@@ -7,23 +7,15 @@ namespace EmoTracker.Services
 {
     public static class WindowService
     {
-        private static IWindowService mInstance =
-            new AvaloniaWindowService();
-        public static IWindowService Instance => mInstance;
-        public static void SetBackend(IWindowService service) { mInstance = service; }
-    }
-
-    public class AvaloniaWindowService : IWindowService
-    {
         private static Avalonia.Controls.Window MainWindow =>
             (Avalonia.Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
 
-        public void FocusMainWindow()
+        public static void FocusMainWindow()
         {
             MainWindow?.Focus();
         }
 
-        public void SetCursor(Cursor cursor)
+        public static void SetCursor(Cursor cursor)
         {
             var win = MainWindow;
             if (win != null)
@@ -33,7 +25,7 @@ namespace EmoTracker.Services
             }
         }
 
-        public void OpenFolder(string path)
+        public static void OpenFolder(string path)
         {
             if (OperatingSystem.IsWindows())
                 Process.Start("explorer.exe", path);
@@ -43,7 +35,7 @@ namespace EmoTracker.Services
                 Process.Start("xdg-open", path);
         }
 
-        public void OpenUrl(string url)
+        public static void OpenUrl(string url)
         {
             if (OperatingSystem.IsWindows())
                 Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
