@@ -194,7 +194,7 @@ namespace EmoTracker.Data.AutoTracking
                     {
                         try
                         {
-                            bReadResult = provider.Read(StartAddress, WriteBuffer);
+                            bReadResult = provider.DefaultDevice?.Read(StartAddress, WriteBuffer) == true;
                         }
                         catch { }
 

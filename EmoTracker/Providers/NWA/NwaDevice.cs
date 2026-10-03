@@ -12,7 +12,7 @@ using System.Threading.Tasks;
 
 namespace EmoTracker.Providers.NWA
 {
-    public class NwaDevice : AutoTrackingDeviceBase
+    public class NwaDevice : IAutoTrackingDevice
     {
         const int LockTimeoutMs = 5000;
 
@@ -40,20 +40,20 @@ namespace EmoTracker.Providers.NWA
             mPlatform = platform;
         }
 
-        public override string Id => $"nwa:{mHost}:{mPort}";
-        public override string DisplayName => mDisplayName;
-        public override bool IsConnected => mConnected;
+        public string Id => $"nwa:{mHost}:{mPort}";
+        public string DisplayName => mDisplayName;
+        public bool IsConnected => mConnected;
         public string Platform => mPlatform;
         internal int Port => mPort;
 
         static readonly IReadOnlyList<IProviderOption> EmptyOptions = Array.Empty<IProviderOption>();
         static readonly IReadOnlyList<IProviderOperation> EmptyOperations = Array.Empty<IProviderOperation>();
-        public override IReadOnlyList<IProviderOption> Options => EmptyOptions;
-        public override IReadOnlyList<IProviderOperation> Operations => EmptyOperations;
+        public IReadOnlyList<IProviderOption> Options => EmptyOptions;
+        public IReadOnlyList<IProviderOperation> Operations => EmptyOperations;
 
-        public override event EventHandler<bool> ConnectionStatusChanged;
+        public event EventHandler<bool> ConnectionStatusChanged;
 
-        public override async Task ConnectAsync()
+        public async Task ConnectAsync()
         {
             if (mConnected)
                 return;
@@ -184,7 +184,7 @@ namespace EmoTracker.Providers.NWA
             return data ?? Array.Empty<byte>();
         }
 
-        public override Task DisconnectAsync()
+        public Task DisconnectAsync()
         {
             Log.Debug("[NWA] Disconnecting from {DisplayName}", mDisplayName);
             CleanupConnection();
@@ -306,42 +306,6 @@ namespace EmoTracker.Providers.NWA
             }
         }
 
-        async Task SendWriteCommandAsync(string command, byte[] data)
-        {
-            if (!await mLock.WaitAsync(LockTimeoutMs).ConfigureAwait(false))
-                throw new TimeoutException("Timed out waiting for NWA command lock");
-            try
-            {
-                ThrowIfDisconnected();
-
-                byte[] commandBytes = Encoding.ASCII.GetBytes(command + "\n");
-                await mStream.WriteAsync(commandBytes, 0, commandBytes.Length).ConfigureAwait(false);
-
-                byte[] header = new byte[5];
-                header[0] = 0x00;
-                header[1] = (byte)((data.Length >> 24) & 0xFF);
-                header[2] = (byte)((data.Length >> 16) & 0xFF);
-                header[3] = (byte)((data.Length >> 8) & 0xFF);
-                header[4] = (byte)(data.Length & 0xFF);
-                await mStream.WriteAsync(header, 0, header.Length).ConfigureAwait(false);
-                await mStream.WriteAsync(data, 0, data.Length).ConfigureAwait(false);
-                await mStream.FlushAsync().ConfigureAwait(false);
-
-                var reply = await ReadAsciiReplyAsync().ConfigureAwait(false);
-                if (reply.ContainsKey("error"))
-                    throw new NwaProtocolException(reply.GetValueOrDefault("error", "unknown"), reply.GetValueOrDefault("reason", ""));
-            }
-            catch (Exception ex) when (IsConnectionException(ex))
-            {
-                HandleConnectionFailure();
-                throw;
-            }
-            finally
-            {
-                mLock.Release();
-            }
-        }
-
         void ThrowIfDisconnected()
         {
             if (mStream == null || mClient == null || !mClient.Connected)
@@ -434,7 +398,7 @@ namespace EmoTracker.Providers.NWA
             return reply;
         }
 
-        public override async Task<(bool success, byte[] data)> ReadAsync(ulong startAddress, int length)
+        public async Task<(bool success, byte[] data)> ReadAsync(ulong startAddress, int length)
         {
             return await ReadAsyncInternal(startAddress, length, allowRetry: true).ConfigureAwait(false);
         }
@@ -483,167 +447,6 @@ namespace EmoTracker.Providers.NWA
             }
         }
 
-        public override async Task<(bool success, byte value)> Read8Async(ulong address)
-        {
-            var result = await ReadAsync(address, 1).ConfigureAwait(false);
-            if (result.success && result.data != null && result.data.Length >= 1)
-                return (true, result.data[0]);
-            return (false, 0);
-        }
-
-        public override async Task<(bool success, ushort value)> Read16Async(ulong address)
-        {
-            var result = await ReadAsync(address, 2).ConfigureAwait(false);
-            if (result.success && result.data != null && result.data.Length >= 2)
-                return (true, BitConverter.ToUInt16(result.data, 0));
-            return (false, 0);
-        }
-
-        public override async Task<(bool success, uint value)> Read32Async(ulong address)
-        {
-            var result = await ReadAsync(address, 4).ConfigureAwait(false);
-            if (result.success && result.data != null && result.data.Length >= 4)
-                return (true, BitConverter.ToUInt32(result.data, 0));
-            return (false, 0);
-        }
-
-        public override async Task<(bool success, ulong value)> Read64Async(ulong address)
-        {
-            var result = await ReadAsync(address, 8).ConfigureAwait(false);
-            if (result.success && result.data != null && result.data.Length >= 8)
-                return (true, BitConverter.ToUInt64(result.data, 0));
-            return (false, 0);
-        }
-
-        public override async Task<bool> WriteAsync(ulong startAddress, byte[] buffer)
-        {
-            return await WriteAsyncInternal(startAddress, buffer, allowRetry: true).ConfigureAwait(false);
-        }
-
-        async Task<bool> WriteAsyncInternal(ulong startAddress, byte[] buffer, bool allowRetry)
-        {
-            if (!mConnected || mStream == null || mAddressMap == null)
-                return false;
-
-            try
-            {
-                var mapping = mAddressMap.MapAddress(startAddress);
-                if (mapping == null)
-                {
-                    Log.Warning("[NWA] Cannot map address 0x{Address:X6} to a memory domain for write", startAddress);
-                    return false;
-                }
-
-                string domain = mapping.Value.Domain;
-                ulong offset = mapping.Value.Offset;
-                string command = $"bCORE_WRITE {domain};${offset:X};${buffer.Length:X}";
-                await SendWriteCommandAsync(command, buffer).ConfigureAwait(false);
-
-                Log.Debug("[NWA] Wrote {Length} bytes to {Domain}+0x{Offset:X6} (bus 0x{Address:X6})", buffer.Length, domain, offset, startAddress);
-                return true;
-            }
-            catch (NwaProtocolException ex)
-            {
-                Log.Warning("[NWA] Write error at 0x{Address:X6}: [{Error}] {Reason}", startAddress, ex.ErrorType, ex.Reason);
-                if (allowRetry && await HasCoreOrGameChangedAsync().ConfigureAwait(false))
-                {
-                    await ReinitializeAddressMapAsync().ConfigureAwait(false);
-                    return await WriteAsyncInternal(startAddress, buffer, allowRetry: false).ConfigureAwait(false);
-                }
-                return false;
-            }
-            catch (Exception ex)
-            {
-                Log.Warning("[NWA] Write failed at 0x{Address:X6} ({Length} bytes): {Message}", startAddress, buffer.Length, ex.Message);
-                HandleConnectionFailure();
-                return false;
-            }
-        }
-
-        public override async Task<bool> Write8Async(ulong address, byte value)
-        {
-            return await WriteAsync(address, new[] { value }).ConfigureAwait(false);
-        }
-
-        public override async Task<bool> Write16Async(ulong address, ushort value)
-        {
-            return await WriteAsync(address, BitConverter.GetBytes(value)).ConfigureAwait(false);
-        }
-
-        public override async Task<bool> Write32Async(ulong address, uint value)
-        {
-            return await WriteAsync(address, BitConverter.GetBytes(value)).ConfigureAwait(false);
-        }
-
-        public override async Task<bool> Write64Async(ulong address, ulong value)
-        {
-            return await WriteAsync(address, BitConverter.GetBytes(value)).ConfigureAwait(false);
-        }
-
-        public override bool Read(ulong startAddress, byte[] buffer)
-        {
-            var result = ReadAsync(startAddress, buffer.Length).GetAwaiter().GetResult();
-            if (result.success && result.data != null)
-            {
-                Buffer.BlockCopy(result.data, 0, buffer, 0, Math.Min(result.data.Length, buffer.Length));
-                return true;
-            }
-            return false;
-        }
-
-        public override bool Read8(ulong address, out byte value)
-        {
-            var result = Read8Async(address).GetAwaiter().GetResult();
-            value = result.value;
-            return result.success;
-        }
-
-        public override bool Read16(ulong address, out ushort value)
-        {
-            var result = Read16Async(address).GetAwaiter().GetResult();
-            value = result.value;
-            return result.success;
-        }
-
-        public override bool Read32(ulong address, out uint value)
-        {
-            var result = Read32Async(address).GetAwaiter().GetResult();
-            value = result.value;
-            return result.success;
-        }
-
-        public override bool Read64(ulong address, out ulong value)
-        {
-            var result = Read64Async(address).GetAwaiter().GetResult();
-            value = result.value;
-            return result.success;
-        }
-
-        public override bool Write(ulong startAddress, byte[] buffer)
-        {
-            return WriteAsync(startAddress, buffer).GetAwaiter().GetResult();
-        }
-
-        public override bool Write8(ulong address, byte value)
-        {
-            return Write8Async(address, value).GetAwaiter().GetResult();
-        }
-
-        public override bool Write16(ulong address, ushort value)
-        {
-            return Write16Async(address, value).GetAwaiter().GetResult();
-        }
-
-        public override bool Write32(ulong address, uint value)
-        {
-            return Write32Async(address, value).GetAwaiter().GetResult();
-        }
-
-        public override bool Write64(ulong address, ulong value)
-        {
-            return Write64Async(address, value).GetAwaiter().GetResult();
-        }
-
         void HandleConnectionFailure()
         {
             if (!mConnected)
@@ -655,7 +458,7 @@ namespace EmoTracker.Providers.NWA
             mParentProvider.OnDeviceDisconnected();
         }
 
-        public override void Dispose()
+        public void Dispose()
         {
             CleanupConnection();
         }

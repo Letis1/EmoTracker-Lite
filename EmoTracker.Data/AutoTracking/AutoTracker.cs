@@ -106,7 +106,7 @@ public sealed class AutoTracker : ObservableObject, IDisposable
             {
                 using (_state?.Activity.Begin("Reading memory"))
                 {
-                    if (provider.Read8(address, out byte value)) { return value; }
+                    if (provider.DefaultDevice?.Read8(address, out byte value) == true) { return value; }
                 }
             }
         }
@@ -130,7 +130,7 @@ public sealed class AutoTracker : ObservableObject, IDisposable
             {
                 using (_state?.Activity.Begin("Reading memory"))
                 {
-                    if (provider.Read16(address, out ushort value)) { return value; }
+                    if (provider.DefaultDevice?.Read16(address, out ushort value) == true) { return value; }
                 }
             }
         }

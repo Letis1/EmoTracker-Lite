@@ -250,7 +250,7 @@ public sealed class AutoTrackerConnectionTests : IDisposable
         public override IReadOnlyList<IProviderOperation> Operations => [];
     }
 
-    sealed class FakeDevice : AutoTrackingDeviceBase
+    sealed class FakeDevice : IAutoTrackingDevice
     {
         bool _connected;
         int _reads;
@@ -259,26 +259,26 @@ public sealed class AutoTrackerConnectionTests : IDisposable
 
         public int Reads => Volatile.Read(ref _reads);
 
-        public override string Id => "test-device";
+        public string Id => "test-device";
 
-        public override string DisplayName => "Test device";
+        public string DisplayName => "Test device";
 
-        public override bool IsConnected => _connected;
+        public bool IsConnected => _connected;
 
-        public override event EventHandler<bool>? ConnectionStatusChanged;
+        public event EventHandler<bool>? ConnectionStatusChanged;
 
-        public override IReadOnlyList<IProviderOption> Options => [];
+        public IReadOnlyList<IProviderOption> Options => [];
 
-        public override IReadOnlyList<IProviderOperation> Operations => [];
+        public IReadOnlyList<IProviderOperation> Operations => [];
 
-        public override Task ConnectAsync()
+        public Task ConnectAsync()
         {
             _connected = true;
             ConnectionStatusChanged?.Invoke(this, true);
             return Task.CompletedTask;
         }
 
-        public override Task DisconnectAsync()
+        public Task DisconnectAsync()
         {
             _connected = false;
             Disconnects++;
@@ -286,10 +286,14 @@ public sealed class AutoTrackerConnectionTests : IDisposable
             return Task.CompletedTask;
         }
 
-        public override bool Read(ulong startAddress, byte[] buffer)
+        public Task<(bool success, byte[] data)> ReadAsync(ulong startAddress, int length)
         {
             Interlocked.Increment(ref _reads);
-            return true;
+            return Task.FromResult((true, new byte[length]));
+        }
+
+        public void Dispose()
+        {
         }
     }
 }

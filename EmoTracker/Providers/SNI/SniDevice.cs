@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 
 namespace EmoTracker.Providers.SNI
 {
-    public class SniDevice : AutoTrackingDeviceBase
+    public class SniDevice : IAutoTrackingDevice
     {
         readonly string mUri;
         readonly string mDisplayName;
@@ -45,17 +45,17 @@ namespace EmoTracker.Providers.SNI
                 }));
         }
 
-        public override string Id => mUri;
-        public override string DisplayName => mDisplayName;
-        public override bool IsConnected => mConnected;
+        public string Id => mUri;
+        public string DisplayName => mDisplayName;
+        public bool IsConnected => mConnected;
 
         static readonly IReadOnlyList<IProviderOption> EmptyOptions = Array.Empty<IProviderOption>();
-        public override IReadOnlyList<IProviderOption> Options => EmptyOptions;
-        public override IReadOnlyList<IProviderOperation> Operations => mOperations;
+        public IReadOnlyList<IProviderOption> Options => EmptyOptions;
+        public IReadOnlyList<IProviderOperation> Operations => mOperations;
 
-        public override event EventHandler<bool> ConnectionStatusChanged;
+        public event EventHandler<bool> ConnectionStatusChanged;
 
-        public override async Task ConnectAsync()
+        public async Task ConnectAsync()
         {
             if (mConnected)
                 return;
@@ -93,7 +93,7 @@ namespace EmoTracker.Providers.SNI
             }
         }
 
-        public override Task DisconnectAsync()
+        public Task DisconnectAsync()
         {
             Log.Debug("[SNI] Disconnecting from device {DisplayName}", mDisplayName);
             mMemoryClient = null;
@@ -153,7 +153,7 @@ namespace EmoTracker.Providers.SNI
             }
         }
 
-        public override async Task<(bool success, byte[] data)> ReadAsync(ulong startAddress, int length)
+        public async Task<(bool success, byte[] data)> ReadAsync(ulong startAddress, int length)
         {
             if (mMemoryClient == null || !mConnected)
                 return (false, null);
@@ -211,177 +211,7 @@ namespace EmoTracker.Providers.SNI
             }
         }
 
-        public override async Task<(bool success, byte value)> Read8Async(ulong address)
-        {
-            var result = await ReadAsync(address, 1).ConfigureAwait(false);
-            if (result.success && result.data != null && result.data.Length >= 1)
-                return (true, result.data[0]);
-            return (false, 0);
-        }
-
-        public override async Task<(bool success, ushort value)> Read16Async(ulong address)
-        {
-            var result = await ReadAsync(address, 2).ConfigureAwait(false);
-            if (result.success && result.data != null && result.data.Length >= 2)
-                return (true, BitConverter.ToUInt16(result.data, 0));
-            return (false, 0);
-        }
-
-        public override async Task<(bool success, uint value)> Read32Async(ulong address)
-        {
-            var result = await ReadAsync(address, 4).ConfigureAwait(false);
-            if (result.success && result.data != null && result.data.Length >= 4)
-                return (true, BitConverter.ToUInt32(result.data, 0));
-            return (false, 0);
-        }
-
-        public override async Task<(bool success, ulong value)> Read64Async(ulong address)
-        {
-            var result = await ReadAsync(address, 8).ConfigureAwait(false);
-            if (result.success && result.data != null && result.data.Length >= 8)
-                return (true, BitConverter.ToUInt64(result.data, 0));
-            return (false, 0);
-        }
-
-        public override async Task<bool> WriteAsync(ulong startAddress, byte[] buffer)
-        {
-            if (mMemoryClient == null || !mConnected)
-                return false;
-
-            try
-            {
-                var addressSpace = GetAddressSpace();
-                var memoryMapping = GetMemoryMapping();
-
-                try
-                {
-                    await mMemoryClient.SingleWriteAsync(new SingleWriteMemoryRequest
-                    {
-                        Uri = mUri,
-                        Request = new WriteMemoryRequest
-                        {
-                            RequestAddress = (uint)startAddress,
-                            RequestAddressSpace = addressSpace,
-                            RequestMemoryMapping = memoryMapping,
-                            Data = ByteString.CopyFrom(buffer)
-                        }
-                    }, SniProvider.Deadline()).ConfigureAwait(false);
-                    Log.Debug("[SNI] Wrote {Length} bytes to 0x{Address:X6} (space={Space}, mapping={Mapping})", buffer.Length, startAddress, addressSpace, memoryMapping);
-                    return true;
-                }
-                catch (Grpc.Core.RpcException ex) when (ex.Status.Detail != null && ex.Status.Detail.Contains("Unknown memory mapping"))
-                {
-                    Log.Debug("[SNI] Unknown mapping during write, running MappingDetect...");
-                    await DetectMappingAsync().ConfigureAwait(false);
-                    memoryMapping = GetMemoryMapping();
-
-                    await mMemoryClient.SingleWriteAsync(new SingleWriteMemoryRequest
-                    {
-                        Uri = mUri,
-                        Request = new WriteMemoryRequest
-                        {
-                            RequestAddress = (uint)startAddress,
-                            RequestAddressSpace = addressSpace,
-                            RequestMemoryMapping = memoryMapping,
-                            Data = ByteString.CopyFrom(buffer)
-                        }
-                    }, SniProvider.Deadline()).ConfigureAwait(false);
-                    Log.Debug("[SNI] Wrote {Length} bytes to 0x{Address:X6} after re-detect (mapping={Mapping})", buffer.Length, startAddress, memoryMapping);
-                    return true;
-                }
-            }
-            catch (Exception ex)
-            {
-                Log.Warning("[SNI] Write failed at 0x{Address:X6} ({Length} bytes): {Message}", startAddress, buffer.Length, ex.Message);
-                return false;
-            }
-        }
-
-        public override async Task<bool> Write8Async(ulong address, byte value)
-        {
-            return await WriteAsync(address, new[] { value }).ConfigureAwait(false);
-        }
-
-        public override async Task<bool> Write16Async(ulong address, ushort value)
-        {
-            return await WriteAsync(address, BitConverter.GetBytes(value)).ConfigureAwait(false);
-        }
-
-        public override async Task<bool> Write32Async(ulong address, uint value)
-        {
-            return await WriteAsync(address, BitConverter.GetBytes(value)).ConfigureAwait(false);
-        }
-
-        public override async Task<bool> Write64Async(ulong address, ulong value)
-        {
-            return await WriteAsync(address, BitConverter.GetBytes(value)).ConfigureAwait(false);
-        }
-
-        public override bool Read(ulong startAddress, byte[] buffer)
-        {
-            var result = ReadAsync(startAddress, buffer.Length).GetAwaiter().GetResult();
-            if (result.success && result.data != null)
-            {
-                Buffer.BlockCopy(result.data, 0, buffer, 0, Math.Min(result.data.Length, buffer.Length));
-                return true;
-            }
-            return false;
-        }
-
-        public override bool Read8(ulong address, out byte value)
-        {
-            var result = Read8Async(address).GetAwaiter().GetResult();
-            value = result.value;
-            return result.success;
-        }
-
-        public override bool Read16(ulong address, out ushort value)
-        {
-            var result = Read16Async(address).GetAwaiter().GetResult();
-            value = result.value;
-            return result.success;
-        }
-
-        public override bool Read32(ulong address, out uint value)
-        {
-            var result = Read32Async(address).GetAwaiter().GetResult();
-            value = result.value;
-            return result.success;
-        }
-
-        public override bool Read64(ulong address, out ulong value)
-        {
-            var result = Read64Async(address).GetAwaiter().GetResult();
-            value = result.value;
-            return result.success;
-        }
-
-        public override bool Write(ulong startAddress, byte[] buffer)
-        {
-            return WriteAsync(startAddress, buffer).GetAwaiter().GetResult();
-        }
-
-        public override bool Write8(ulong address, byte value)
-        {
-            return Write8Async(address, value).GetAwaiter().GetResult();
-        }
-
-        public override bool Write16(ulong address, ushort value)
-        {
-            return Write16Async(address, value).GetAwaiter().GetResult();
-        }
-
-        public override bool Write32(ulong address, uint value)
-        {
-            return Write32Async(address, value).GetAwaiter().GetResult();
-        }
-
-        public override bool Write64(ulong address, ulong value)
-        {
-            return Write64Async(address, value).GetAwaiter().GetResult();
-        }
-
-        public override void Dispose()
+        public void Dispose()
         {
             DisconnectAsync().GetAwaiter().GetResult();
         }
