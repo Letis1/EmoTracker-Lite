@@ -495,14 +495,14 @@ Failed to find or create the active pack's override folder at `{0}`.",
         #region -- Visual Adjustments --
 
     int mMainLayoutScale = 100;
-    [DependentProperty("MainLayoutScaleFactor")]
     public int MainLayoutScale
     {
         get { return mMainLayoutScale; }
         set
         {
             int filteredValue = Math.Min(Math.Max(value, 100), 500);
-            SetProperty(ref mMainLayoutScale, filteredValue);
+            if (SetProperty(ref mMainLayoutScale, filteredValue))
+                NotifyPropertyChanged(nameof(MainLayoutScaleFactor));
         }
     }
 

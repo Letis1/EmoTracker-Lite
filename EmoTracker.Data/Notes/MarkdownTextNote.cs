@@ -9,11 +9,14 @@ namespace EmoTracker.Data.Notes
     {
         string mMarkdownSource;
 
-        [DependentProperty("MarkdownSourceEmpty")]
         public string MarkdownSource
         {
             get { return mMarkdownSource; }
-            set { SetProperty(ref mMarkdownSource, value); }
+            set
+            {
+                if (SetProperty(ref mMarkdownSource, value))
+                    NotifyPropertyChanged(nameof(MarkdownSourceEmpty));
+            }
         }
 
         public bool MarkdownSourceEmpty

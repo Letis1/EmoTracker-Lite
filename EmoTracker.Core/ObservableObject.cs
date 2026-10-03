@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 
 namespace EmoTracker.Core
@@ -45,7 +44,6 @@ namespace EmoTracker.Core
             if (pc != null)
             {
                 pc(this, new PropertyChangedEventArgs(propertyName));
-                NotifyDependentProperties(pc, this.GetType(), propertyName);
             }
         }
 
@@ -53,32 +51,6 @@ namespace EmoTracker.Core
         {
             bool _disposed;
             public void Dispose() { if (!_disposed) { _disposed = true; ResumeNotifications(); } }
-        }
-
-        void NotifyDependentProperties(PropertyChangedEventHandler handler, System.Type hostType, string propertyName)
-        {
-            PropertyInfo propInfo = hostType.GetProperty(propertyName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static);
-            if (propInfo != null)
-            {
-                foreach (Attribute a in Attribute.GetCustomAttributes(propInfo, typeof(DependentPropertyAttribute)))
-                {
-                    handler(this, new PropertyChangedEventArgs((a as DependentPropertyAttribute).Property));
-                    NotifyDependentProperties(handler, hostType, (a as DependentPropertyAttribute).Property);
-                }
-            }
-        }
-
-        void NotifyDependentProperties(PropertyChangingEventHandler handler, System.Type hostType, string propertyName)
-        {
-            PropertyInfo propInfo = hostType.GetProperty(propertyName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static);
-            if (propInfo != null)
-            {
-                foreach (Attribute a in Attribute.GetCustomAttributes(propInfo, typeof(DependentPropertyAttribute)))
-                {
-                    handler(this, new PropertyChangingEventArgs((a as DependentPropertyAttribute).Property));
-                    NotifyDependentProperties(handler, hostType, (a as DependentPropertyAttribute).Property);
-                }
-            }
         }
 
         protected virtual void NotifyPropertyChanged([CallerMemberName] string propertyName = null)
@@ -104,8 +76,6 @@ namespace EmoTracker.Core
             if (pc != null)
             {
                 pc(this, new PropertyChangingEventArgs(propertyName));
-
-                NotifyDependentProperties(pc, this.GetType(), propertyName);
             }
         }
 
