@@ -74,45 +74,32 @@ namespace EmoTracker.Core
 
     public class AsyncDelegateCommand : DelegateCommandBase
     {
-        private readonly Action<object, TaskCompletionSource<object>> m_action;
+        private readonly Func<object, Task> m_action;
+        private readonly Action<Exception> m_onFailure;
 
-        public AsyncDelegateCommand(Action<object, TaskCompletionSource<object>> action)
-            : this(action, null)
-        {
-        }
-
-        public AsyncDelegateCommand(Action<object, TaskCompletionSource<object>> action, Predicate<object> predicate)
+        public AsyncDelegateCommand(Func<object, Task> action, Action<Exception> onFailure, Predicate<object> predicate = null)
             : base(predicate)
         {
             m_action = action;
+            m_onFailure = onFailure;
         }
 
-        public override void Execute(object parameter)
+        // ICommand.Execute returns void, so this is where the task ends. A failure goes to the callback
+        // instead of escaping into the dispatcher, where it would take the app down.
+        public override async void Execute(object parameter)
         {
             SetExecuting(true);
-            var tcs = new TaskCompletionSource<object>();
             try
             {
-                m_action(parameter, tcs);
+                await m_action(parameter);
             }
-            catch
+            catch (Exception e)
+            {
+                m_onFailure(e);
+            }
+            finally
             {
                 SetExecuting(false);
-                tcs.SetException(new Exception());
-                throw;
-            }
-
-            var task = tcs.Task;
-            if (task.IsCompleted)
-            {
-                SetExecuting(false);
-            }
-            else
-            {
-                task.GetAwaiter().OnCompleted(() =>
-                {
-                    SetExecuting(false);
-                });
             }
         }
     }

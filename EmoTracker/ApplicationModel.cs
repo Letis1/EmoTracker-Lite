@@ -223,15 +223,15 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         PackageLoader.OnPackageLoadStarting += OnPackageLoadStartingHandler;
         PackageLoader.OnPackageLoadComplete += OnPackageLoadCompleteHandler;
 
-        RefreshCommand = new AsyncDelegateCommand(RefreshHandler);
+        RefreshCommand = new AsyncDelegateCommand(RefreshHandler, ReportFailure("Failed to Refresh"));
         ResetUserDataCommand = new DelegateCommand(ResetUserDataHandler);
         OpenPackOverrideFolderCommand = new DelegateCommand(OpenPackOverrideFolderHandler);
-        ActivatePackCommand = new AsyncDelegateCommand(ActivatePackHandler);
+        ActivatePackCommand = new AsyncDelegateCommand(ActivatePackHandler, ReportFailure("Failed to Load Pack"));
         ShowPackageManagerCommand = new DelegateCommand(ShowPackManagerHandler);
         ExportPackageOverrideCommand = new DelegateCommand(ExportPackageOverrideHandler);
-        SaveCommand = new AsyncDelegateCommand(SaveHandler, CanSave);
-        SaveAsCommand = new AsyncDelegateCommand(SaveAsHandler, CanSave);
-        OpenCommand = new AsyncDelegateCommand(OpenHandler);
+        SaveCommand = new AsyncDelegateCommand(SaveHandler, ReportFailure("Failed to Save Progress"), CanSave);
+        SaveAsCommand = new AsyncDelegateCommand(SaveAsHandler, ReportFailure("Failed to Save Progress"), CanSave);
+        OpenCommand = new AsyncDelegateCommand(OpenHandler, ReportFailure("Failed to Open Save File"));
 
         OpenPackageDocumentationCommand = new DelegateCommand(OpenPackageDocumentation, CanOpenPackageDocumentation);
         ResetLayoutScaleCommand = new DelegateCommand(ResetLayoutScale);
@@ -485,7 +485,13 @@ Failed to find or create the active pack's override folder at `{0}`.",
         WindowService.Instance.FocusMainWindow();
     }
 
-    private async void RefreshHandler(object param, TaskCompletionSource<object> tcs)
+    Action<Exception> ReportFailure(string title) => e =>
+    {
+        Log.Error(e, title);
+        PushMarkdownNotification(NotificationType.Error, $"### {title}\n{e.Message}");
+    };
+
+    private async Task RefreshHandler(object param)
     {
         WindowService.Instance.SetCursor(new Cursor(StandardCursorType.Wait));
         try
@@ -503,7 +509,6 @@ Failed to find or create the active pack's override folder at `{0}`.",
         finally
         {
             WindowService.Instance.SetCursor(new Cursor(StandardCursorType.Arrow));
-            tcs?.TrySetResult(null);
         }
     }
 
@@ -525,22 +530,15 @@ Failed to find or create the active pack's override folder at `{0}`.",
         WindowService.Instance.FocusMainWindow();
     }
 
-    private async void ActivatePackHandler(object obj, TaskCompletionSource<object> tcs)
+    private async Task ActivatePackHandler(object obj)
     {
-        try
-        {
-            GamePack package = obj as GamePack;
-            PackVariant variant = obj as PackVariant;
+        GamePack package = obj as GamePack;
+        PackVariant variant = obj as PackVariant;
 
-            if (variant != null)
-                await ActivatePackageFromUiAsync(variant.Package, variant);
-            else if (package != null)
-                await ActivatePackageFromUiAsync(package, null);
-        }
-        finally
-        {
-            tcs?.TrySetResult(null);
-        }
+        if (variant != null)
+            await ActivatePackageFromUiAsync(variant.Package, variant);
+        else if (package != null)
+            await ActivatePackageFromUiAsync(package, null);
     }
 
         #region -- Visual Adjustments --
@@ -578,7 +576,7 @@ Failed to find or create the active pack's override folder at `{0}`.",
 
     string mCurrentSavePath;
 
-    private async void OpenHandler(object obj, TaskCompletionSource<object> tcs)
+    private async Task OpenHandler(object obj)
     {
         string defaultSaveDataPath = Path.Combine(UserDirectory.Path, "saves");
 
@@ -597,8 +595,6 @@ Failed to find or create the active pack's override folder at `{0}`.",
                 mCurrentSavePath = filename;
             }
         }
-
-        tcs?.TrySetResult(null);
     }
 
     private bool CanSave(object obj)
@@ -606,20 +602,15 @@ Failed to find or create the active pack's override folder at `{0}`.",
         return ActiveGamePackage != null;
     }
 
-    private void SaveHandler(object obj, TaskCompletionSource<object> tcs)
+    private Task SaveHandler(object obj)
     {
-        if (!string.IsNullOrWhiteSpace(mCurrentSavePath))
-        {
-            SaveProgress(mCurrentSavePath);
-            tcs?.TrySetResult(null);
-        }
-        else
-        {
-            SaveAsHandler(obj, tcs);
-        }
+        if (string.IsNullOrWhiteSpace(mCurrentSavePath)) { return SaveAsHandler(obj); }
+
+        SaveProgress(mCurrentSavePath);
+        return Task.CompletedTask;
     }
 
-    private async void SaveAsHandler(object obj, TaskCompletionSource<object> tcs)
+    private async Task SaveAsHandler(object obj)
     {
         string defaultSaveDataPath = Path.Combine(UserDirectory.Path, "saves");
 
@@ -643,8 +634,6 @@ Failed to create the default save directory at ```{0}```.",
             Directory.CreateDirectory(Path.GetDirectoryName(filename));
             SaveProgress(filename);
         }
-
-        tcs?.TrySetResult(null);
     }
 
     EmoTracker.Data.Debugging.LuaDebugServer mLuaDebugServer;
