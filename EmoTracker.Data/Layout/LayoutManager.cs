@@ -1,5 +1,5 @@
 using EmoTracker.Core;
-using EmoTracker.Data.Layout.Definitions;
+using EmoTracker.Data.Layout.Schema;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -127,13 +127,13 @@ namespace EmoTracker.Data.Layout
                     }
                 }
 
-                var definitions = rootProperty != null
-                    ? LayoutDefinitionReader.ReadNestedLayouts(json, rootProperty)
-                    : LayoutDefinitionReader.ReadLayouts(json);
+                var layouts = rootProperty != null
+                    ? LayoutSchema.ParseNestedLayouts(json, rootProperty)
+                    : LayoutSchema.ParseLayouts(json);
 
-                foreach (var entry in definitions)
+                foreach (var entry in layouts)
                 {
-                    if (mKeyToLayout.ContainsKey(entry.Key))
+                    if (entry.Value == null || mKeyToLayout.ContainsKey(entry.Key))
                         continue;
 
                     Layout layout = new Layout();

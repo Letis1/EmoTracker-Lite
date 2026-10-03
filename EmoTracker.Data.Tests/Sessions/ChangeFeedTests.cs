@@ -2,7 +2,7 @@
 using EmoTracker.Data.AutoTracking;
 using EmoTracker.Data.Items;
 using EmoTracker.Data.Layout;
-using EmoTracker.Data.Layout.Definitions;
+using EmoTracker.Data.Layout.Schema;
 using EmoTracker.Data.Locations;
 using EmoTracker.Data.Notes;
 using EmoTracker.Data.Scripting;
@@ -129,7 +129,7 @@ public sealed class ChangeFeedTests
         TrackerState state = PublishedState();
         var layout = new LayoutModel { OwnerState = state };
         layout.Load(
-            LayoutDefinitionReader.ReadLayouts("""{ "t": { "type": "dock", "content": [{ "type": "text", "text": "x" }] } }""")["t"],
+            LayoutSchema.ParseLayouts("""{ "t": { "type": "dock", "content": [{ "type": "text", "text": "x" }] } }""")["t"],
             null
         );
         List<ChangeBatch> batches = Listen(state);

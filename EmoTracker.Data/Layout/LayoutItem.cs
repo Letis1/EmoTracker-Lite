@@ -234,28 +234,28 @@ namespace EmoTracker.Data.Layout
         {
         }
 
-        internal void InitializePack(Definitions.LayoutCommonDefinition common)
+        internal void InitializePack(Schema.LayoutElementDto dto, string background, string dockLocation, string margin)
         {
-            _uniqueID = common.UniqueId;
-            _background = common.Background;
-            _foreground = common.Foreground;
-            _dockLocation = common.DockLocation;
-            _margin = common.Margin;
-            _horizontalAlignment = common.HorizontalAlignment;
-            _verticalAlignment = common.VerticalAlignment;
-            _scale = common.Scale;
-            _width = common.Width;
-            _height = common.Height;
-            _minWidth = common.MinWidth;
-            _minHeight = common.MinHeight;
-            _maxWidth = common.MaxWidth;
-            _maxHeight = common.MaxHeight;
-            _canvasX = common.CanvasX;
-            _canvasY = common.CanvasY;
-            _canvasDepth = common.CanvasDepth;
-            _dropShadow = common.DropShadow;
-            _broadcastShadow = common.BroadcastShadow;
-            _hitTestVisible = common.HitTestVisible;
+            _uniqueID = string.IsNullOrWhiteSpace(dto.Uid) ? null : dto.Uid;
+            _background = background;
+            _foreground = dto.Foreground;
+            _dockLocation = dockLocation;
+            _margin = margin;
+            _horizontalAlignment = LayoutMaterializer.ParseEnum(dto.HAlignment, HorizontalAlignment.Stretch);
+            _verticalAlignment = LayoutMaterializer.ParseEnum(dto.VAlignment, VerticalAlignment.Stretch);
+            _scale = dto.Scale ?? -1.0;
+            _width = dto.Width ?? -1.0;
+            _height = dto.Height ?? -1.0;
+            _minWidth = LayoutMaterializer.ParseLength(dto.MinWidth);
+            _minHeight = LayoutMaterializer.ParseLength(dto.MinHeight);
+            _maxWidth = LayoutMaterializer.ParseLength(dto.MaxWidth);
+            _maxHeight = LayoutMaterializer.ParseLength(dto.MaxHeight);
+            _canvasX = dto.CanvasLeft ?? -1.0;
+            _canvasY = dto.CanvasTop ?? -1.0;
+            _canvasDepth = dto.CanvasDepth ?? -1.0;
+            _dropShadow = dto.Dropshadow ?? false;
+            _broadcastShadow = dto.BroadcastShadow ?? false;
+            _hitTestVisible = dto.HitTestVisible ?? true;
 
             if (_uniqueID != null)
                 RegisterUniqueID(_uniqueID);

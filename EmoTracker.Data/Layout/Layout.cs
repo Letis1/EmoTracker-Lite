@@ -1,5 +1,4 @@
 using EmoTracker.Core;
-using EmoTracker.Data.Layout.Definitions;
 using EmoTracker.Data.Layout.Schema;
 using System;
 using System.IO;
@@ -35,7 +34,7 @@ namespace EmoTracker.Data.Layout
                     if (element == null)
                         return false;
 
-                    return Load(LayoutDefinitionReader.Normalize(element), package) && Root != null;
+                    return Load(element, package) && Root != null;
                 }
             }
             catch (Exception e)
@@ -46,12 +45,12 @@ namespace EmoTracker.Data.Layout
             return false;
         }
 
-        internal bool Load(LayoutElementDefinition definition, GamePack package)
+        internal bool Load(LayoutElementDto dto, GamePack package)
         {
-            if (definition == null)
+            if (dto == null)
                 return false;
 
-            Root = LayoutMaterializer.Materialize(definition, package, this.OwnerState);
+            Root = LayoutMaterializer.Materialize(dto, package, this.OwnerState);
             return Root != null;
         }
 

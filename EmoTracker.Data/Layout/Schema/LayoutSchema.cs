@@ -29,9 +29,15 @@ public static class LayoutSchema
         => JsonSerializer.Deserialize<Dictionary<string, LayoutElementDto>>(TolerantJson.ToStrict(json).Span, Options)
             ?? new Dictionary<string, LayoutElementDto>();
 
-    public static IReadOnlyDictionary<string, LayoutElementDto> ParseLayouts(JsonElement layouts)
-        => layouts.Deserialize<Dictionary<string, LayoutElementDto>>(Options)
+    public static IReadOnlyDictionary<string, LayoutElementDto> ParseNestedLayouts(string json, string rootProperty)
+    {
+        using JsonDocument document = JsonDocument.Parse(TolerantJson.ToStrict(json));
+        if (!document.RootElement.TryGetProperty(rootProperty, out JsonElement nested))
+            return new Dictionary<string, LayoutElementDto>();
+
+        return nested.Deserialize<Dictionary<string, LayoutElementDto>>(Options)
             ?? new Dictionary<string, LayoutElementDto>();
+    }
 
     public static LayoutElementDto? ParseElement(string json)
         => JsonSerializer.Deserialize<LayoutElementDto>(TolerantJson.ToStrict(json).Span, Options);
