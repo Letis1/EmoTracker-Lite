@@ -2,6 +2,7 @@ using EmoTracker.Data.AutoTracking;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Grpc.Core;
 using Serilog;
@@ -13,8 +14,9 @@ public class SniDevice : IAutoTrackingDevice
 {
     readonly SniProvider _parentProvider;
     readonly List<IProviderOperation> _operations;
+    readonly Lock _connectionLock = new Lock();
     MemoryMapping _detectedMapping = MemoryMapping.Unknown;
-    DeviceMemory.DeviceMemoryClient _memoryClient;
+    volatile DeviceMemory.DeviceMemoryClient _memoryClient;
     DeviceControl.DeviceControlClient _controlClient;
 
     public SniDevice(string uri, string displayName, IEnumerable<DeviceCapability> capabilities,
@@ -30,9 +32,9 @@ public class SniDevice : IAutoTrackingDevice
         {
             _operations.Add(new SniProviderOperation("reset_system", "Reset System", () => IsConnected, async () =>
             {
-                if (_controlClient != null)
+                if (_controlClient is { } client)
                 {
-                    await _controlClient.ResetSystemAsync(new ResetSystemRequest { Uri = Id }, SniProvider.Deadline())
+                    await client.ResetSystemAsync(new ResetSystemRequest { Uri = Id }, SniProvider.Deadline())
                         .ConfigureAwait(false);
                 }
             }));
@@ -42,9 +44,9 @@ public class SniDevice : IAutoTrackingDevice
         {
             _operations.Add(new SniProviderOperation("reset_to_menu", "Reset to Menu", () => IsConnected, async () =>
             {
-                if (_controlClient != null)
+                if (_controlClient is { } client)
                 {
-                    await _controlClient.ResetToMenuAsync(new ResetToMenuRequest { Uri = Id }, SniProvider.Deadline())
+                    await client.ResetToMenuAsync(new ResetToMenuRequest { Uri = Id }, SniProvider.Deadline())
                         .ConfigureAwait(false);
                 }
             }));
@@ -53,7 +55,7 @@ public class SniDevice : IAutoTrackingDevice
 
     public string Id { get; }
     public string DisplayName { get; }
-    public bool IsConnected { get; private set; }
+    public bool IsConnected => _memoryClient != null;
 
     static readonly IReadOnlyList<IProviderOption> EmptyOptions = [];
     public IReadOnlyList<IProviderOption> Options => EmptyOptions;
@@ -76,37 +78,52 @@ public class SniDevice : IAutoTrackingDevice
                 return;
             }
 
-            _memoryClient = new DeviceMemory.DeviceMemoryClient(channel);
-            _controlClient = new DeviceControl.DeviceControlClient(channel);
+            var memoryClient = new DeviceMemory.DeviceMemoryClient(channel);
+            var controlClient = new DeviceControl.DeviceControlClient(channel);
 
-            var detectResponse = await _memoryClient.MappingDetectAsync(new DetectMemoryMappingRequest
+            var detectResponse = await memoryClient.MappingDetectAsync(new DetectMemoryMappingRequest
             {
                 Uri = Id,
                 FallbackMemoryMapping = MemoryMapping.Unknown,
             }, SniProvider.Deadline()).ConfigureAwait(false);
 
-            _detectedMapping = detectResponse.MemoryMapping;
+            lock (_connectionLock)
+            {
+                _controlClient = controlClient;
+                _detectedMapping = detectResponse.MemoryMapping;
+                _memoryClient = memoryClient;
+            }
+
             Log.Debug("[SNI] Connected to {DisplayName}, detected mapping: {Mapping}", DisplayName, _detectedMapping);
-            IsConnected = true;
             ConnectionStatusChanged?.Invoke(this, true);
         }
         catch (Exception ex)
         {
             Log.Warning("[SNI] Failed to connect to {DisplayName}: {Message}", DisplayName, ex.Message);
-            IsConnected = false;
-            ConnectionStatusChanged?.Invoke(this, false);
         }
     }
 
     public Task DisconnectAsync()
     {
-        Log.Debug("[SNI] Disconnecting from device {DisplayName}", DisplayName);
-        _memoryClient = null;
-        _controlClient = null;
-        IsConnected = false;
-        _detectedMapping = MemoryMapping.Unknown;
-        ConnectionStatusChanged?.Invoke(this, false);
+        Disconnect();
         return Task.CompletedTask;
+    }
+
+    void Disconnect(DeviceMemory.DeviceMemoryClient expectedClient = null)
+    {
+        lock (_connectionLock)
+        {
+            if (_memoryClient == null || (expectedClient != null && !ReferenceEquals(_memoryClient, expectedClient)))
+            {
+                return;
+            }
+
+            _memoryClient = null;
+            _controlClient = null;
+            _detectedMapping = MemoryMapping.Unknown;
+        }
+
+        ConnectionStatusChanged?.Invoke(this, false);
     }
 
     AddressSpace GetAddressSpace()
@@ -139,30 +156,33 @@ public class SniDevice : IAutoTrackingDevice
         return _detectedMapping;
     }
 
-    async Task DetectMappingAsync()
+    async Task DetectMappingAsync(DeviceMemory.DeviceMemoryClient memoryClient)
     {
-        if (_memoryClient == null) { return; }
-
         try
         {
-            var response = await _memoryClient.MappingDetectAsync(new DetectMemoryMappingRequest
+            var response = await memoryClient.MappingDetectAsync(new DetectMemoryMappingRequest
             {
                 Uri = Id,
                 FallbackMemoryMapping = MemoryMapping.Unknown,
             }, SniProvider.Deadline()).ConfigureAwait(false);
 
-            _detectedMapping = response.MemoryMapping;
+            lock (_connectionLock)
+            {
+                if (ReferenceEquals(_memoryClient, memoryClient)) { _detectedMapping = response.MemoryMapping; }
+            }
             Log.Debug("[SNI] Re-detected mapping: {Mapping}", _detectedMapping);
         }
         catch (Exception ex)
         {
             Log.Warning("[SNI] MappingDetect failed: {Message}", ex.Message);
+            if (IsConnectionFailure(ex)) { Disconnect(memoryClient); }
         }
     }
 
     public async Task<(bool success, byte[] data)> ReadAsync(ulong startAddress, int length)
     {
-        if (_memoryClient == null || !IsConnected)
+        var memoryClient = _memoryClient;
+        if (memoryClient == null)
         {
             return (false, null);
         }
@@ -174,7 +194,7 @@ public class SniDevice : IAutoTrackingDevice
 
             try
             {
-                var response = await _memoryClient.SingleReadAsync(new SingleReadMemoryRequest
+                var response = await memoryClient.SingleReadAsync(new SingleReadMemoryRequest
                 {
                     Uri = Id,
                     Request = new ReadMemoryRequest
@@ -195,10 +215,11 @@ public class SniDevice : IAutoTrackingDevice
                 ex.Status.Detail.Contains("Unknown memory mapping"))
             {
                 Log.Debug("[SNI] Unknown mapping during read, running MappingDetect...");
-                await DetectMappingAsync().ConfigureAwait(false);
+                await DetectMappingAsync(memoryClient).ConfigureAwait(false);
+                if (!ReferenceEquals(_memoryClient, memoryClient)) { return (false, null); }
                 memoryMapping = GetMemoryMapping();
 
-                var response = await _memoryClient.SingleReadAsync(new SingleReadMemoryRequest
+                var response = await memoryClient.SingleReadAsync(new SingleReadMemoryRequest
                 {
                     Uri = Id,
                     Request = new ReadMemoryRequest
@@ -220,8 +241,20 @@ public class SniDevice : IAutoTrackingDevice
         {
             Log.Warning("[SNI] Read failed at 0x{Address:X6} ({Length} bytes): {Message}", startAddress, length,
                 ex.Message);
+            if (IsConnectionFailure(ex)) { Disconnect(memoryClient); }
+
             return (false, null);
         }
+    }
+
+    static bool IsConnectionFailure(Exception e)
+    {
+        return e is RpcException
+        {
+            StatusCode: StatusCode.Unavailable or StatusCode.DeadlineExceeded or StatusCode.Cancelled
+                or StatusCode.NotFound or StatusCode.Unknown or StatusCode.Internal or StatusCode.Aborted
+                or StatusCode.ResourceExhausted or StatusCode.DataLoss
+        };
     }
 
     public void Dispose()

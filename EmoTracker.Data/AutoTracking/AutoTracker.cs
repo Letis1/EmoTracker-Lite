@@ -179,6 +179,12 @@ public sealed class AutoTracker : ObservableObject, IDisposable
         State?.Scripts.InvokeStandardCallback(StandardCallback.AutoTrackerStopped);
     }
 
+    internal void OnConnectionLost()
+    {
+        ClearPendingUpdates();
+        Error = false;
+    }
+
     void SetProvider(object? parameter)
     {
         if (parameter is IAutoTrackingProvider provider && Supports(provider))
@@ -251,7 +257,7 @@ public sealed class AutoTracker : ObservableObject, IDisposable
             {
                 Connection.Stop();
             }
-            else if (Connection.ActiveProvider != null)
+            else if (Connection.Connected)
             {
                 OnConnectionStarted();
             }
@@ -340,14 +346,7 @@ public sealed class AutoTracker : ObservableObject, IDisposable
 
         if (!provider.IsConnected)
         {
-            TrackerDispatch.Post(() =>
-            {
-                Error = true;
-                if (IsUser)
-                {
-                    Connection.Stop();
-                }
-            });
+            Connection.RefreshConnectionStatus(provider);
             return;
         }
 

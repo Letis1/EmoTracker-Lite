@@ -2,6 +2,7 @@
 using EmoTracker.Core;
 using EmoTracker.Core.Services;
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace EmoTracker.Data.AutoTracking;
@@ -11,6 +12,20 @@ namespace EmoTracker.Data.AutoTracking;
 public sealed class AutoTrackerConnection : ObservableObject
 {
     public static AutoTrackerConnection Instance { get; } = new AutoTrackerConnection();
+
+    readonly Func<int> _reconnectAttempts;
+    CancellationTokenSource? _session;
+    CancellationTokenSource? _retrySession;
+    Task _connectionWork = Task.CompletedTask;
+
+    public AutoTrackerConnection() : this(() => ApplicationSettings.Instance.AutoTrackerMaxReconnectAttempts)
+    {
+    }
+
+    internal AutoTrackerConnection(Func<int> reconnectAttempts)
+    {
+        _reconnectAttempts = reconnectAttempts;
+    }
 
     public IAutoTrackingProvider? ActiveProvider { get; private set; }
 
@@ -37,7 +52,7 @@ public sealed class AutoTrackerConnection : ObservableObject
             SetSelectedProvider(null);
         }
 
-        if (ActiveProvider != null)
+        if (Connected)
         {
             autoTracker.OnConnectionStarted();
         }
@@ -61,17 +76,14 @@ public sealed class AutoTrackerConnection : ObservableObject
     {
         SetSelectedProvider(provider);
         await provider.RefreshDevicesAsync();
-        if (provider.DefaultDevice == null && provider.AvailableDevices.Count > 0)
-        {
-            provider.DefaultDevice = provider.AvailableDevices[0];
-        }
+        if (ReferenceEquals(SelectedProvider, provider)) { SelectFirstDevice(provider); }
 
         NotifySelectionChanged();
     }
 
     public void SelectDevice(IAutoTrackingDevice device)
     {
-        if (SelectedProvider == null) { return; }
+        if (SelectedProvider == null || ReferenceEquals(SelectedProvider, ActiveProvider)) { return; }
 
         SelectedProvider.DefaultDevice = device;
         NotifySelectionChanged();
@@ -86,26 +98,23 @@ public sealed class AutoTrackerConnection : ObservableObject
         if (!CanStart) { return; }
 
         var provider = SelectedProvider!;
-        try
-        {
-            await provider.ConnectAsync();
-        }
-        catch (Exception e)
-        {
-            Log.Warn(e, "Connecting to {0} failed", provider.DisplayName);
-            return;
-        }
-
-        if (ActiveProvider != null || !ReferenceEquals(SelectedProvider, provider)) { return; }
-
+        var session = new CancellationTokenSource();
+        _session = session;
         SetActiveProvider(provider);
-        User?.OnConnectionStarted();
+        await ConnectAsync(provider.DefaultDevice, session.Token);
+        if (!ReferenceEquals(_session, session)) { return; }
+
+        RefreshConnectionStatus(provider);
+        if (!Connected) { Reconnect(provider); }
     }
 
     public void Stop()
     {
         if (ActiveProvider == null) { return; }
 
+        _session?.Cancel();
+        _session?.Dispose();
+        _session = null;
         SetActiveProvider(null);
         User?.OnConnectionStopped();
     }
@@ -113,17 +122,23 @@ public sealed class AutoTrackerConnection : ObservableObject
     public void Shutdown()
     {
         Stop();
-        foreach (var provider in AutoTrackingProviderRegistry.Instance.Providers)
+        SetSelectedProvider(null);
+        _ = QueueConnectionWork(() =>
         {
-            try
+            foreach (var provider in AutoTrackingProviderRegistry.Instance.Providers)
             {
-                provider.Dispose();
+                try
+                {
+                    provider.Dispose();
+                }
+                catch (Exception e)
+                {
+                    Log.Warn(e, "Disposing the auto tracking provider {0} failed", provider.DisplayName);
+                }
             }
-            catch (Exception e)
-            {
-                Log.Warn(e, "Disposing the auto tracking provider {0} failed", provider.DisplayName);
-            }
-        }
+
+            return Task.CompletedTask;
+        });
     }
 
     void SetActiveProvider(IAutoTrackingProvider? provider)
@@ -135,13 +150,13 @@ public sealed class AutoTrackerConnection : ObservableObject
         if (previous != null)
         {
             previous.ConnectionStatusChanged -= OnConnectionStatusChanged;
-            DisconnectInBackground(previous);
+            if (previous.DefaultDevice is { } device) { _ = QueueConnectionWork(device.DisconnectAsync); }
             StopScanningIfUnused(previous);
         }
 
         provider?.ConnectionStatusChanged += OnConnectionStatusChanged;
 
-        SetConnected(provider?.IsConnected ?? false);
+        SetConnected(false);
         NotifyPropertyChanged(nameof(ActiveProvider));
         NotifyPropertyChanged(nameof(CanStart));
     }
@@ -186,40 +201,114 @@ public sealed class AutoTrackerConnection : ObservableObject
 
     void OnConnectionStatusChanged(object? sender, bool connected)
     {
+        var provider = ActiveProvider;
+        var session = _session;
         TrackerDispatch.Post(() =>
         {
-            if (ActiveProvider != null)
+            // Start and retry sample the device when their queued connection attempt finishes.
+            if (provider != null && ReferenceEquals(_session, session) && _connectionWork.IsCompleted)
             {
-                SetConnected(connected);
+                RefreshConnectionStatus(provider);
             }
         });
+    }
+
+    internal void RefreshConnectionStatus(IAutoTrackingProvider provider)
+    {
+        if (!ReferenceEquals(ActiveProvider, provider)) { return; }
+
+        var connected = provider.IsConnected;
+        if (Connected == connected) { return; }
+
+        SetConnected(connected);
+        if (connected)
+        {
+            User?.OnConnectionStarted();
+        }
+        else
+        {
+            User?.OnConnectionLost();
+            Reconnect(provider);
+        }
+    }
+
+    void Reconnect(IAutoTrackingProvider provider)
+    {
+        var session = _session;
+        if (session == null || ReferenceEquals(_retrySession, session)) { return; }
+
+        _retrySession = session;
+        _ = RetryConnectionAsync(provider, session, session.Token);
+    }
+
+    async Task RetryConnectionAsync(IAutoTrackingProvider provider, CancellationTokenSource session,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var attempts = _reconnectAttempts();
+            for (var attempt = 0; attempt < attempts && !Connected; attempt++)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+                if (!ReferenceEquals(_session, session) || Connected) { return; }
+
+                await ConnectAsync(provider.DefaultDevice, cancellationToken);
+                if (!ReferenceEquals(_session, session)) { return; }
+
+                RefreshConnectionStatus(provider);
+            }
+
+            if (ReferenceEquals(_session, session) && !Connected) { Stop(); }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            if (ReferenceEquals(_retrySession, session)) { _retrySession = null; }
+        }
     }
 
     void OnAvailableDevicesChanged(object? sender, EventArgs e)
     {
         TrackerDispatch.Post(() =>
         {
-            var provider = SelectedProvider;
-            if (provider != null && provider.DefaultDevice == null && provider.AvailableDevices.Count > 0)
-            {
-                provider.DefaultDevice = provider.AvailableDevices[0];
-            }
+            if (SelectedProvider is { } provider) { SelectFirstDevice(provider); }
 
             NotifySelectionChanged();
         });
     }
 
-    static void DisconnectInBackground(IAutoTrackingProvider provider)
+    static void SelectFirstDevice(IAutoTrackingProvider provider)
     {
-        _ = Task.Run(async () =>
+        var devices = provider.AvailableDevices;
+        if (provider.DefaultDevice == null && devices.Count > 0)
+        {
+            provider.DefaultDevice = devices[0];
+        }
+    }
+
+    Task ConnectAsync(IAutoTrackingDevice? device, CancellationToken cancellationToken)
+    {
+        return QueueConnectionWork(() => cancellationToken.IsCancellationRequested || device == null
+            ? Task.CompletedTask
+            : device.ConnectAsync());
+    }
+
+    Task QueueConnectionWork(Func<Task> operation)
+    {
+        // A quick Stop/Start must finish disconnecting before it opens the next connection.
+        var previous = _connectionWork;
+        return _connectionWork = Task.Run(async () =>
         {
             try
             {
-                await provider.DisconnectAsync().ConfigureAwait(false);
+                await previous.ConfigureAwait(false);
+                await operation().ConfigureAwait(false);
             }
             catch (Exception e)
             {
-                Log.Warn(e, "Disconnecting the auto tracking provider failed");
+                Log.Warn(e, "Changing the auto tracking connection failed");
             }
         });
     }

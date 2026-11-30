@@ -90,6 +90,13 @@ public class ApplicationSettings : ObservableSingleton<ApplicationSettings>
         set => SetProperty(ref field, value);
     } = true;
 
+    public const int AutoTrackerMaxReconnectAttemptsDefault = 10;
+    public int AutoTrackerMaxReconnectAttempts
+    {
+        get;
+        set => SetProperty(ref field, Math.Max(0, value));
+    } = AutoTrackerMaxReconnectAttemptsDefault;
+
     public bool RefreshPackageCatalogOnStartup
     {
         get;
@@ -236,6 +243,8 @@ public class ApplicationSettings : ObservableSingleton<ApplicationSettings>
                 DisplayAllLocations = root.BoolProperty("tracking_display_all_locations", false);
                 AutoUnpinLocationsOnClear = root.BoolProperty("tracking_auto_unpin_locations_on_clear", true);
                 PinLocationsOnItemCapture = root.BoolProperty("tracking_pin_locations_on_item_capture", true);
+                AutoTrackerMaxReconnectAttempts = root.IntProperty(
+                    "auto_tracking_max_reconnect_attempts", AutoTrackerMaxReconnectAttemptsDefault);
 
                 FastToolTips = root.BoolProperty("assistance_fast_tool_tips", false);
                 SupportLua53VersionChecks = root.BoolProperty("lua_support_53_version_checks", true);
@@ -361,6 +370,7 @@ public class ApplicationSettings : ObservableSingleton<ApplicationSettings>
             writer.WriteBoolean("tracking_display_all_locations", DisplayAllLocations);
             writer.WriteBoolean("tracking_auto_unpin_locations_on_clear", AutoUnpinLocationsOnClear);
             writer.WriteBoolean("tracking_pin_locations_on_item_capture", PinLocationsOnItemCapture);
+            writer.WriteNumber("auto_tracking_max_reconnect_attempts", AutoTrackerMaxReconnectAttempts);
 
             writer.WriteBoolean("assistance_fast_tool_tips", FastToolTips);
             writer.WriteBoolean("lua_support_53_version_checks", SupportLua53VersionChecks);

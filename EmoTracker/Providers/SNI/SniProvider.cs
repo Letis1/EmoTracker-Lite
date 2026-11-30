@@ -22,14 +22,13 @@ public class SniProvider : AutoTrackingProviderBase
     const string SettingKey = "sni_grpc_address";
     const int ScanIntervalMs = 5000;
 
-    readonly List<IAutoTrackingDevice> _availableDevices = [];
+    IReadOnlyList<IAutoTrackingDevice> _availableDevices = [];
     readonly List<IProviderOption> _options;
     IAutoTrackingDevice _defaultDevice;
     readonly object _scanLock = new object();
     Timer _scanTimer;
     volatile bool _scanRequested;
-    bool _scanning;
-    bool _reconnectEnabled;
+    int _scanning;
     EventHandler<bool> _connectionStatusChanged;
     EventHandler _availableDevicesChanged;
 
@@ -148,59 +147,9 @@ public class SniProvider : AutoTrackingProviderBase
         }
     }
 
-    public override async Task ConnectAsync()
-    {
-        _reconnectEnabled = true;
-        _scanRequested = true;
-
-        if (_defaultDevice != null)
-        {
-            await _defaultDevice.ConnectAsync().ConfigureAwait(false);
-        }
-
-        EnsureScanTimer();
-    }
-
-    public override async Task DisconnectAsync()
-    {
-        _reconnectEnabled = false;
-
-        if (_defaultDevice != null)
-        {
-            await _defaultDevice.DisconnectAsync().ConfigureAwait(false);
-        }
-    }
-
     void OnScanTimerElapsed(object state)
     {
-        _ = ScanAndReconnectAsync();
-    }
-
-    async Task ScanAndReconnectAsync()
-    {
-        if (_scanning) { return; }
-
-        _scanning = true;
-        try
-        {
-            await ScanDevicesAsync().ConfigureAwait(false);
-
-            if (_defaultDevice != null && !_availableDevices.Contains(_defaultDevice))
-            {
-                await _defaultDevice.DisconnectAsync().ConfigureAwait(false);
-                DefaultDevice = null;
-                _connectionStatusChanged?.Invoke(this, false);
-            }
-
-            if (_reconnectEnabled && _defaultDevice != null && !IsConnected)
-            {
-                await _defaultDevice.ConnectAsync().ConfigureAwait(false);
-            }
-        }
-        finally
-        {
-            _scanning = false;
-        }
+        _ = ScanDevicesAsync();
     }
 
     public override Task RefreshDevicesAsync()
@@ -233,55 +182,56 @@ public class SniProvider : AutoTrackingProviderBase
 
     async Task ScanDevicesAsync()
     {
-        Log.Debug("[SNI] Refreshing device list...");
+        if (Interlocked.Exchange(ref _scanning, 1) != 0) { return; }
 
+        var selected = _defaultDevice;
+        var wasConnected = selected?.IsConnected == true;
         try
         {
-            var channel = EnsureChannel();
-            var devicesClient = new Devices.DevicesClient(channel);
+            var devicesClient = new Devices.DevicesClient(EnsureChannel());
             var response = await devicesClient.ListDevicesAsync(new DevicesRequest(), Deadline()).ConfigureAwait(false);
+            var existing = _availableDevices.ToDictionary(device => device.Id);
+            if (selected != null) { existing[selected.Id] = selected; }
 
-            Log.Debug("[SNI] Found {Count} device(s)", response.Devices.Count);
-
-            var responseUris = response.Devices.Select(d => d.Uri).ToHashSet();
-
-            for (var i = _availableDevices.Count - 1; i >= 0; i--)
-            {
-                if (!responseUris.Contains(_availableDevices[i].Id))
-                {
-                    _availableDevices.RemoveAt(i);
-                }
-            }
-
-            var existingUris = _availableDevices.Select(d => d.Id).ToHashSet();
+            var devices = new List<IAutoTrackingDevice>();
+            var ids = new HashSet<string>();
             foreach (var device in response.Devices)
             {
-                if (!existingUris.Contains(device.Uri))
-                {
-                    Log.Debug("[SNI] Device: {DisplayName} ({Uri})", device.DisplayName, device.Uri);
-                    _availableDevices.Add(new SniDevice(device.Uri, device.DisplayName, device.Capabilities, this));
-                }
+                if (!ids.Add(device.Uri)) { continue; }
+
+                devices.Add(existing.TryGetValue(device.Uri, out var known)
+                    ? known
+                    : new SniDevice(device.Uri, device.DisplayName, device.Capabilities, this));
+            }
+
+            _availableDevices = devices;
+            if (wasConnected && !ids.Contains(selected.Id))
+            {
+                await selected.DisconnectAsync().ConfigureAwait(false);
             }
         }
         catch (Exception ex)
         {
             Log.Warning("[SNI] Failed to refresh devices: {Message}", ex.Message);
-            _availableDevices.Clear();
+            _availableDevices = [];
+            if (wasConnected) { await selected.DisconnectAsync().ConfigureAwait(false); }
         }
-
-        EnsureScanTimer();
-
-        _availableDevicesChanged?.Invoke(this, EventArgs.Empty);
+        finally
+        {
+            Volatile.Write(ref _scanning, 0);
+            EnsureScanTimer();
+            _availableDevicesChanged?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     public override void Dispose()
     {
         Log.Debug("[SNI] Disposing provider");
 
-        _reconnectEnabled = false;
         StopScanning();
-        _defaultDevice?.ConnectionStatusChanged -= OnDeviceConnectionStatusChanged;
-        _defaultDevice = null;
+        var selected = _defaultDevice;
+        DefaultDevice = null;
+        if (selected != null && !_availableDevices.Contains(selected)) { selected.Dispose(); }
 
         base.Dispose();
         Channel?.Dispose();

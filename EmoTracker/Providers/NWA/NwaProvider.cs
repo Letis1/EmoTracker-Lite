@@ -3,6 +3,7 @@ using EmoTracker.Data.AutoTracking;
 using EmoTracker.Data.Packages;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Serilog;
@@ -18,13 +19,14 @@ public class NwaProvider : AutoTrackingProviderBase
     const string SettingKey = "nwa_host";
     const int ScanIntervalMs = 5000;
 
-    readonly List<IAutoTrackingDevice> _availableDevices = [];
+    IReadOnlyList<IAutoTrackingDevice> _availableDevices = [];
     readonly List<IProviderOption> _options;
     IAutoTrackingDevice _defaultDevice;
     readonly object _scanLock = new object();
     Timer _scanTimer;
     volatile bool _scanRequested;
-    bool _scanning;
+    int _scanning;
+    EventHandler _availableDevicesChanged;
 
     static readonly IReadOnlyList<GamePlatform> Platforms =
     [
@@ -83,6 +85,12 @@ public class NwaProvider : AutoTrackingProviderBase
         set => _defaultDevice = value;
     }
 
+    public override event EventHandler AvailableDevicesChanged
+    {
+        add => _availableDevicesChanged += value;
+        remove => _availableDevicesChanged -= value;
+    }
+
     public override IReadOnlyList<IProviderOption> Options => _options;
     public override IReadOnlyList<IProviderOperation> Operations => EmptyOperations;
 
@@ -136,9 +144,7 @@ public class NwaProvider : AutoTrackingProviderBase
 
     async Task ScanDevicesAsync()
     {
-        if (_scanning) { return; }
-
-        _scanning = true;
+        if (Interlocked.Exchange(ref _scanning, 1) != 0) { return; }
         try
         {
             Log.Debug("[NWA] Refreshing device list...");
@@ -153,6 +159,14 @@ public class NwaProvider : AutoTrackingProviderBase
                 }
             }
 
+            var host = GetHost();
+            if (_defaultDevice is NwaDevice selected
+                && string.Equals(selected.Host, host, StringComparison.Ordinal))
+            {
+                existingByPort[selected.Port] = selected;
+            }
+
+            var available = new List<IAutoTrackingDevice>();
             var connectedPorts = new HashSet<int>();
             foreach (var kvp in existingByPort)
             {
@@ -162,14 +176,11 @@ public class NwaProvider : AutoTrackingProviderBase
                 }
             }
 
-            _availableDevices.Clear();
-
             foreach (var port in connectedPorts)
             {
-                _availableDevices.Add(existingByPort[port]);
+                available.Add(existingByPort[port]);
             }
 
-            var host = GetHost();
             var (basePort, portCount) = GetPortRange();
             var probeTasks = new List<Task<NwaEmulatorInfo>>();
 
@@ -202,7 +213,7 @@ public class NwaProvider : AutoTrackingProviderBase
 
                 if (existingByPort.TryGetValue(info.Port, out var existing))
                 {
-                    _availableDevices.Add(existing);
+                    available.Add(existing);
                     continue;
                 }
 
@@ -223,13 +234,10 @@ public class NwaProvider : AutoTrackingProviderBase
 
                 Log.Debug("[NWA] Found emulator: {DisplayName}, platform={Platform}", displayName,
                     platform ?? "(unknown)");
-                _availableDevices.Add(new NwaDevice(info.Host, info.Port, displayName, platform, this));
+                available.Add(new NwaDevice(info.Host, info.Port, displayName, platform, this));
             }
 
-            if (_defaultDevice != null && !_availableDevices.Contains(_defaultDevice))
-            {
-                _defaultDevice = null;
-            }
+            _availableDevices = available;
 
             Log.Debug("[NWA] Found {Count} device(s) ({ConnectedCount} connected)", _availableDevices.Count,
                 connectedPorts.Count);
@@ -245,7 +253,8 @@ public class NwaProvider : AutoTrackingProviderBase
         }
         finally
         {
-            _scanning = false;
+            Volatile.Write(ref _scanning, 0);
+            _availableDevicesChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 
@@ -272,6 +281,8 @@ public class NwaProvider : AutoTrackingProviderBase
         Log.Debug("[NWA] Disposing provider");
 
         StopScanning();
+
+        if (_defaultDevice != null && !_availableDevices.Contains(_defaultDevice)) { _defaultDevice.Dispose(); }
 
         base.Dispose();
     }

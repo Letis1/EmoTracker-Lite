@@ -149,6 +149,78 @@ public sealed class AutoTrackerConnectionTests : IDisposable
         Assert.False(Provider.Scanning);
     }
 
+    [Fact]
+    public async Task A_dropped_connection_reconnects_to_the_same_device()
+    {
+        var provider = new FakeProvider("reconnect-test");
+        var connection = new AutoTrackerConnection(() => 1);
+        await connection.SelectProviderAsync(provider);
+        await connection.StartAsync();
+        var reconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        connection.PropertyChanged += (_, change) =>
+        {
+            if (change.PropertyName == nameof(connection.Connected) && connection.Connected)
+            {
+                reconnected.TrySetResult();
+            }
+        };
+
+        try
+        {
+            await provider.Device.DisconnectAsync();
+
+            Assert.False(connection.Connected);
+            Assert.Same(provider, connection.ActiveProvider);
+            await reconnected.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Same(provider.Device, connection.ActiveProvider?.DefaultDevice);
+        }
+        finally
+        {
+            connection.Stop();
+        }
+    }
+
+    [Fact]
+    public async Task Stopping_during_reconnect_closes_a_connection_that_finishes_late()
+    {
+        var provider = new FakeProvider("reconnect-test");
+        var connection = new AutoTrackerConnection(() => 1);
+        await connection.SelectProviderAsync(provider);
+        await connection.StartAsync();
+
+        var retryStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finishRetry = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        provider.Device.BeforeConnect = () =>
+        {
+            retryStarted.TrySetResult();
+            return finishRetry.Task;
+        };
+
+        try
+        {
+            await provider.Device.DisconnectAsync();
+            provider.Device.ConnectionStatusChanged += (_, connected) =>
+            {
+                if (!connected) { disconnected.TrySetResult(); }
+            };
+
+            await retryStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            connection.Stop();
+            finishRetry.TrySetResult();
+            await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.Null(connection.ActiveProvider);
+            Assert.False(connection.Connected);
+            Assert.False(provider.Device.IsConnected);
+        }
+        finally
+        {
+            finishRetry.TrySetResult();
+            connection.Stop();
+        }
+    }
+
     static FakeProvider RegisterProvider(string uid)
     {
         var provider = new FakeProvider(uid);
@@ -266,6 +338,7 @@ public sealed class AutoTrackerConnectionTests : IDisposable
     {
         int _reads;
 
+        public Func<Task>? BeforeConnect { get; set; }
         public int Disconnects { get; private set; }
 
         public int Reads => Volatile.Read(ref _reads);
@@ -282,11 +355,12 @@ public sealed class AutoTrackerConnectionTests : IDisposable
 
         public IReadOnlyList<IProviderOperation> Operations => [];
 
-        public Task ConnectAsync()
+        public async Task ConnectAsync()
         {
+            if (BeforeConnect is { } beforeConnect) { await beforeConnect(); }
+
             IsConnected = true;
             ConnectionStatusChanged?.Invoke(this, true);
-            return Task.CompletedTask;
         }
 
         public Task DisconnectAsync()

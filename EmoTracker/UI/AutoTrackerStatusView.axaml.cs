@@ -181,7 +181,7 @@ public partial class AutoTrackerStatusView : UserControl
 
         if (_autoTracker.ActiveProvider != null && !_autoTracker.Connected)
         {
-            return $"Auto Tracking: not connected to {target}";
+            return $"Auto Tracking: connecting to {target}";
         }
 
         if (_autoTracker.ActiveProvider != null)
@@ -271,6 +271,7 @@ public partial class AutoTrackerStatusView : UserControl
                 {
                     Header = device.DisplayName + (device.IsConnected ? " [Connected]" : ""),
                     Icon = CheckMark(device == selected.DefaultDevice),
+                    IsEnabled = selected != _autoTracker.ActiveProvider,
                 };
                 var capturedDevice = device;
                 deviceItem.Click += (_, _) =>

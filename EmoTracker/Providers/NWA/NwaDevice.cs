@@ -20,7 +20,7 @@ public class NwaDevice(
     string platform,
     NwaProvider parentProvider) : IAutoTrackingDevice
 {
-    const int LockTimeoutMs = 5000;
+    const int CommandTimeoutMs = 5000;
 
     readonly string _host = host;
     readonly NwaProvider _parentProvider = parentProvider;
@@ -37,6 +37,7 @@ public class NwaDevice(
     public string DisplayName { get; } = displayName;
     public bool IsConnected { get; private set; }
     public string Platform { get; private set; } = platform;
+    internal string Host => _host;
     internal int Port { get; } = port;
 
     static readonly IReadOnlyList<IProviderOption> EmptyOptions = [];
@@ -57,7 +58,8 @@ public class NwaDevice(
             _client = new TcpClient();
             _client.ReceiveTimeout = 5000;
             _client.SendTimeout = 5000;
-            await _client.ConnectAsync(_host, Port).ConfigureAwait(false);
+            using var connectTimeout = new CancellationTokenSource(CommandTimeoutMs);
+            await _client.ConnectAsync(_host, Port, connectTimeout.Token).ConfigureAwait(false);
             _stream = _client.GetStream();
 
             var clientName = $"EmoTracker Lite {ApplicationVersion.Current.ToString(1)}";
@@ -244,24 +246,26 @@ public class NwaDevice(
 
     async Task<NwaReply> SendCommandAsync(string command)
     {
-        if (!await _lock.WaitAsync(LockTimeoutMs).ConfigureAwait(false))
+        if (!await _lock.WaitAsync(CommandTimeoutMs).ConfigureAwait(false))
         {
             throw new TimeoutException("Timed out waiting for NWA command lock");
         }
 
+        var stream = _stream;
+        using var timeout = new CancellationTokenSource(CommandTimeoutMs);
         try
         {
-            ThrowIfDisconnected();
+            if (stream == null) { throw new IOException("NWA connection closed"); }
 
             var commandBytes = Encoding.ASCII.GetBytes(command + "\n");
-            await _stream.WriteAsync(commandBytes, 0, commandBytes.Length).ConfigureAwait(false);
-            await _stream.FlushAsync().ConfigureAwait(false);
+            await stream.WriteAsync(commandBytes, timeout.Token).ConfigureAwait(false);
+            await stream.FlushAsync(timeout.Token).ConfigureAwait(false);
 
-            return await ReadAsciiReplyAsync().ConfigureAwait(false);
+            return await ReadAsciiReplyAsync(stream, timeout.Token).ConfigureAwait(false);
         }
         catch (Exception ex) when (IsConnectionException(ex))
         {
-            HandleConnectionFailure();
+            HandleConnectionFailure(stream);
             throw;
         }
         finally
@@ -272,27 +276,29 @@ public class NwaDevice(
 
     async Task<byte[]> SendReadCommandAsync(string command)
     {
-        if (!await _lock.WaitAsync(LockTimeoutMs).ConfigureAwait(false))
+        if (!await _lock.WaitAsync(CommandTimeoutMs).ConfigureAwait(false))
         {
             throw new TimeoutException("Timed out waiting for NWA command lock");
         }
 
+        var stream = _stream;
+        using var timeout = new CancellationTokenSource(CommandTimeoutMs);
         try
         {
-            ThrowIfDisconnected();
+            if (stream == null) { throw new IOException("NWA connection closed"); }
 
             var commandBytes = Encoding.ASCII.GetBytes(command + "\n");
-            await _stream.WriteAsync(commandBytes, 0, commandBytes.Length).ConfigureAwait(false);
-            await _stream.FlushAsync().ConfigureAwait(false);
+            await stream.WriteAsync(commandBytes, timeout.Token).ConfigureAwait(false);
+            await stream.FlushAsync(timeout.Token).ConfigureAwait(false);
 
-            var firstByte = await ReadByteAsync().ConfigureAwait(false);
+            var firstByte = await ReadByteAsync(stream, timeout.Token).ConfigureAwait(false);
             if (firstByte == 0x00)
             {
-                return await ReadBinaryPayloadAsync().ConfigureAwait(false);
+                return await ReadBinaryPayloadAsync(stream, timeout.Token).ConfigureAwait(false);
             }
             else if (firstByte == '\n')
             {
-                var reply = await ReadAsciiReplyBodyAsync().ConfigureAwait(false);
+                var reply = await ReadAsciiReplyBodyAsync(stream, timeout.Token).ConfigureAwait(false);
                 return reply.ContainsKey("error")
                     ? throw new NwaProtocolException(reply.GetValueOrDefault("error", "unknown"),
                         reply.GetValueOrDefault("reason", ""))
@@ -305,7 +311,7 @@ public class NwaDevice(
         }
         catch (Exception ex) when (IsConnectionException(ex))
         {
-            HandleConnectionFailure();
+            HandleConnectionFailure(stream);
             throw;
         }
         finally
@@ -314,43 +320,35 @@ public class NwaDevice(
         }
     }
 
-    void ThrowIfDisconnected()
-    {
-        if (_stream == null || _client == null || !_client.Connected)
-        {
-            throw new InvalidOperationException("Not connected");
-        }
-    }
-
     static bool IsConnectionException(Exception ex)
     {
         return ex is SocketException
                || ex is IOException
-               || ex is ObjectDisposedException;
+               || ex is ObjectDisposedException or OperationCanceledException;
     }
 
-    async Task<int> ReadByteAsync()
+    static async Task<int> ReadByteAsync(NetworkStream stream, CancellationToken cancellationToken)
     {
         var buf = new byte[1];
-        var read = await _stream.ReadAsync(buf, 0, 1).ConfigureAwait(false);
+        var read = await stream.ReadAsync(buf, cancellationToken).ConfigureAwait(false);
         return read == 0 ? throw new EndOfStreamException("Connection closed") : buf[0];
     }
 
-    async Task<byte[]> ReadBinaryPayloadAsync()
+    static async Task<byte[]> ReadBinaryPayloadAsync(NetworkStream stream, CancellationToken cancellationToken)
     {
-        var sizeBytes = await ReadExactAsync(4).ConfigureAwait(false);
+        var sizeBytes = await ReadExactAsync(stream, 4, cancellationToken).ConfigureAwait(false);
         var size = (sizeBytes[0] << 24) | (sizeBytes[1] << 16) | (sizeBytes[2] << 8) | sizeBytes[3];
 
-        return size <= 0 ? [] : await ReadExactAsync(size).ConfigureAwait(false);
+        return size <= 0 ? [] : await ReadExactAsync(stream, size, cancellationToken).ConfigureAwait(false);
     }
 
-    async Task<byte[]> ReadExactAsync(int count)
+    static async Task<byte[]> ReadExactAsync(NetworkStream stream, int count, CancellationToken cancellationToken)
     {
         var buffer = new byte[count];
         var offset = 0;
         while (offset < count)
         {
-            var read = await _stream.ReadAsync(buffer, offset, count - offset).ConfigureAwait(false);
+            var read = await stream.ReadAsync(buffer.AsMemory(offset), cancellationToken).ConfigureAwait(false);
             if (read == 0) { throw new EndOfStreamException("Connection closed while reading"); }
 
             offset += read;
@@ -359,22 +357,22 @@ public class NwaDevice(
         return buffer;
     }
 
-    async Task<NwaReply> ReadAsciiReplyAsync()
+    static async Task<NwaReply> ReadAsciiReplyAsync(NetworkStream stream, CancellationToken cancellationToken)
     {
-        var firstByte = await ReadByteAsync().ConfigureAwait(false);
+        var firstByte = await ReadByteAsync(stream, cancellationToken).ConfigureAwait(false);
         return firstByte != '\n'
             ? throw new NwaProtocolException("protocol_error", $"Expected ASCII reply (0x0A), got 0x{firstByte:X2}")
-            : await ReadAsciiReplyBodyAsync().ConfigureAwait(false);
+            : await ReadAsciiReplyBodyAsync(stream, cancellationToken).ConfigureAwait(false);
     }
 
-    async Task<NwaReply> ReadAsciiReplyBodyAsync()
+    static async Task<NwaReply> ReadAsciiReplyBodyAsync(NetworkStream stream, CancellationToken cancellationToken)
     {
         var reply = new NwaReply();
         var lineBuilder = new StringBuilder();
 
         while (true)
         {
-            var b = await ReadByteAsync().ConfigureAwait(false);
+            var b = await ReadByteAsync(stream, cancellationToken).ConfigureAwait(false);
             if (b == '\n')
             {
                 var line = lineBuilder.ToString();
@@ -450,14 +448,13 @@ public class NwaDevice(
         {
             Log.Warning("[NWA] Read failed at 0x{Address:X6} ({Length} bytes): {Message}", startAddress, length,
                 ex.Message);
-            HandleConnectionFailure();
             return (false, null);
         }
     }
 
-    void HandleConnectionFailure()
+    void HandleConnectionFailure(NetworkStream stream)
     {
-        if (!IsConnected) { return; }
+        if (!IsConnected || !ReferenceEquals(stream, _stream)) { return; }
 
         Log.Warning("[NWA] Connection to {DisplayName} lost", DisplayName);
         CleanupConnection();
