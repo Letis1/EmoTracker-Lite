@@ -36,13 +36,10 @@ jobs:
       - name: Publish
         run: dotnet publish EmoTracker/EmoTracker.csproj --framework net10.0 --configuration Release --runtime ${{ matrix.rid }} --self-contained --output publish/raw
 
-      - name: Extract version
+      - name: Label development artifacts
         id: version
         shell: bash
-        run: |
-          VER=$(sed -n 's/.*AssemblyFileVersion("\([^"]*\)").*/\1/p' EmoTracker/Properties/AssemblyInfo.cs)
-          echo "app_version=v$VER" >> "$GITHUB_OUTPUT"
-          echo "Detected version: $VER"
+        run: echo "app_version=dev-${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
 
       - name: Create Linux tar.xz
         if: startsWith(matrix.rid, 'linux')
@@ -92,12 +89,10 @@ jobs:
       - name: Publish arm64
         run: dotnet publish EmoTracker/EmoTracker.csproj --framework net10.0 --configuration Release --runtime osx-arm64 --self-contained --output publish/osx-arm64
 
-      - name: Extract version
+      - name: Label development artifacts
         id: version
-        run: |
-          VER=$(sed -n 's/.*AssemblyFileVersion("\([^"]*\)").*/\1/p' EmoTracker/Properties/AssemblyInfo.cs)
-          echo "app_version=v$VER" >> "$GITHUB_OUTPUT"
-          echo "Detected version: $VER"
+        shell: bash
+        run: echo "app_version=dev-${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
 
       - name: Package macOS downloads
         env:

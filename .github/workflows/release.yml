@@ -24,54 +24,65 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      - name: Extract version
-        id: version
+      - name: Read release tag
+        shell: bash
         run: |
-          VER=$(sed -n 's/.*AssemblyFileVersion("\([^"]*\)").*/\1/p' EmoTracker/Properties/AssemblyInfo.cs)
-          echo "app_version=v$VER" >> "$GITHUB_OUTPUT"
-          echo "Detected version: $VER"
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)$ ]]; then
+            echo "Expected a sequential release tag such as v0 or v1" >&2
+            exit 1
+          fi
+          echo "RELEASE_TAG=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
+          echo "RELEASE_VERSION=${GITHUB_REF_NAME#v}.0.0" >> "$GITHUB_ENV"
 
       - name: Publish win-x64
-        run: dotnet publish EmoTracker/EmoTracker.csproj --framework net10.0 --configuration Release --runtime win-x64 --self-contained --output publish/win-x64
+        run: >
+          dotnet publish EmoTracker/EmoTracker.csproj --framework net10.0 --configuration Release
+          --runtime win-x64 --self-contained --output publish/win-x64
+          -p:Version="$RELEASE_VERSION" -p:InformationalVersion="$RELEASE_TAG"
 
       - name: Publish osx-x64
-        run: dotnet publish EmoTracker/EmoTracker.csproj --framework net10.0 --configuration Release --runtime osx-x64 --self-contained --output publish/osx-x64
+        run: >
+          dotnet publish EmoTracker/EmoTracker.csproj --framework net10.0 --configuration Release
+          --runtime osx-x64 --self-contained --output publish/osx-x64
+          -p:Version="$RELEASE_VERSION" -p:InformationalVersion="$RELEASE_TAG"
 
       - name: Publish osx-arm64
-        run: dotnet publish EmoTracker/EmoTracker.csproj --framework net10.0 --configuration Release --runtime osx-arm64 --self-contained --output publish/osx-arm64
+        run: >
+          dotnet publish EmoTracker/EmoTracker.csproj --framework net10.0 --configuration Release
+          --runtime osx-arm64 --self-contained --output publish/osx-arm64
+          -p:Version="$RELEASE_VERSION" -p:InformationalVersion="$RELEASE_TAG"
 
       - name: Publish linux-x64
-        run: dotnet publish EmoTracker/EmoTracker.csproj --framework net10.0 --configuration Release --runtime linux-x64 --self-contained --output publish/linux-x64
+        run: >
+          dotnet publish EmoTracker/EmoTracker.csproj --framework net10.0 --configuration Release
+          --runtime linux-x64 --self-contained --output publish/linux-x64
+          -p:Version="$RELEASE_VERSION" -p:InformationalVersion="$RELEASE_TAG"
 
       - name: Package macOS downloads
-        env:
-          VERSION: ${{ steps.version.outputs.app_version }}
-        run: bash .github/scripts/package-macos.sh "$VERSION"
+        run: bash .github/scripts/package-macos.sh "$RELEASE_TAG" "$RELEASE_VERSION"
 
       - name: Package artifacts
         run: |
-          VER="${{ steps.version.outputs.app_version }}"
           mkdir -p dist
 
           # Windows zip
           cd publish/win-x64
-          zip -r "../../dist/EmoTrackerLite-${VER}-win-x64.zip" .
+          zip -r "../../dist/EmoTrackerLite-${RELEASE_TAG}-win-x64.zip" .
           cd ../..
 
           # Linux tar.xz
           chmod +x publish/linux-x64/EmoTrackerLite
-          tar cJf "dist/EmoTrackerLite-${VER}-linux-x64.tar.xz" -C publish/linux-x64 .
+          tar cJf "dist/EmoTrackerLite-${RELEASE_TAG}-linux-x64.tar.xz" -C publish/linux-x64 .
 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          VER="${{ steps.version.outputs.app_version }}"
-          TAG="${{ github.ref_name }}"
-          gh release create "$TAG" \
-            --title "EmoTracker Lite $VER" \
+          gh release create "$RELEASE_TAG" \
+            --verify-tag \
+            --title "EmoTracker Lite $RELEASE_TAG" \
             --generate-notes \
-            dist/EmoTrackerLite-${VER}-win-x64.zip \
-            dist/EmoTrackerLite-${VER}-osx-x64.tar.gz \
-            dist/EmoTrackerLite-${VER}-osx-arm64.tar.gz \
-            dist/EmoTrackerLite-${VER}-linux-x64.tar.xz
+            "dist/EmoTrackerLite-${RELEASE_TAG}-win-x64.zip" \
+            "dist/EmoTrackerLite-${RELEASE_TAG}-osx-x64.tar.gz" \
+            "dist/EmoTrackerLite-${RELEASE_TAG}-osx-arm64.tar.gz" \
+            "dist/EmoTrackerLite-${RELEASE_TAG}-linux-x64.tar.xz"

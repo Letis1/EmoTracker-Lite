@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-version="${1:?Pass the release version}"
+version="${1:?Pass the archive version}"
+bundle_version="${2:-0.0.0}"
 work_dir="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/emotracker-macos.XXXXXXXX")"
 iconset="$work_dir/EmoTracker.iconset"
 mkdir -p "$iconset" dist
@@ -52,6 +53,8 @@ package_macos() {
     # Copy the entire publish output from the same runtime identifier.
     cp -R "$publish_dir/." "$app/Contents/MacOS/"
     cp EmoTracker/macOS/Info.plist "$app/Contents/"
+    plutil -replace CFBundleVersion -string "$bundle_version" "$app/Contents/Info.plist"
+    plutil -replace CFBundleShortVersionString -string "$bundle_version" "$app/Contents/Info.plist"
     cp "$work_dir/EmoTracker.icns" "$app/Contents/Resources/"
     chmod +x "$app/Contents/MacOS/EmoTrackerLite"
     codesign --force --deep -s - "$app"
