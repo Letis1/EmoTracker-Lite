@@ -23,13 +23,12 @@ jobs:
     env:
       # Allow restoring the net10.0-windows target on non-Windows (skips WPF-specific build)
       EnableWindowsTargeting: true
-      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup .NET 10
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
 
@@ -50,7 +49,7 @@ jobs:
 
       - name: Upload Linux artifact
         if: startsWith(matrix.rid, 'linux')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: EmoTrackerLite-${{ steps.version.outputs.app_version }}-${{ matrix.rid }}
           path: publish/EmoTrackerLite-${{ steps.version.outputs.app_version }}-${{ matrix.rid }}.tar.xz
@@ -63,7 +62,7 @@ jobs:
 
       - name: Upload Windows artifact
         if: startsWith(matrix.rid, 'win')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: EmoTrackerLite-${{ steps.version.outputs.app_version }}-${{ matrix.rid }}
           path: publish/EmoTrackerLite-${{ steps.version.outputs.app_version }}-${{ matrix.rid }}
@@ -73,13 +72,12 @@ jobs:
 
     env:
       EnableWindowsTargeting: true
-      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup .NET 10
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
 
@@ -100,14 +98,14 @@ jobs:
         run: bash .github/scripts/package-macos.sh "$VERSION"
 
       - name: Upload macOS Intel artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: EmoTrackerLite-${{ steps.version.outputs.app_version }}-osx-x64
           path: dist/EmoTrackerLite-${{ steps.version.outputs.app_version }}-osx-x64.tar.gz
           if-no-files-found: error
 
       - name: Upload macOS Apple Silicon artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: EmoTrackerLite-${{ steps.version.outputs.app_version }}-osx-arm64
           path: dist/EmoTrackerLite-${{ steps.version.outputs.app_version }}-osx-arm64.tar.gz
