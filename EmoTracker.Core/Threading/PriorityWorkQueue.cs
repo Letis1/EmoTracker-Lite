@@ -108,6 +108,19 @@ public sealed class PriorityWorkQueue<TKey>(
         }
     }
 
+    public void Promote(TKey key, int priority)
+    {
+        lock (_lock)
+        {
+            if (!_index.TryGetValue(key, out var order) || priority >= order.Priority) { return; }
+
+            var promoted = (priority, order.Order);
+            _queue[promoted] = _queue[order];
+            _queue.Remove(order);
+            _index[key] = promoted;
+        }
+    }
+
     public bool Contains(TKey key)
     {
         if (key == null) { return false; }

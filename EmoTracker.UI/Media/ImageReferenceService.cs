@@ -1,6 +1,7 @@
 using EmoTracker.Core;
 using EmoTracker.Core.Threading;
 using EmoTracker.Data.Media;
+using EmoTracker.Data.Sessions;
 using EmoTracker.UI.Media.Resolvers;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -68,8 +69,13 @@ public class ImageReferenceService : ObservableSingleton<ImageReferenceService>
         }
     }
 
-    readonly Dictionary<ImageReference, List<ImageReference>> _pendingInstances =
-        [];
+    // Equal paths can coexist while a new pack is loading alongside the active one.
+    readonly record struct PendingImage(ImageReference Reference, PackageInstance Package)
+    {
+        public PendingImage(ImageReference reference) : this(reference, reference.PackageInstance) { }
+    }
+
+    readonly Dictionary<PendingImage, List<ImageReference>> _pendingInstances = [];
 
     readonly object _instancesLock = new object();
 
@@ -103,7 +109,7 @@ public class ImageReferenceService : ObservableSingleton<ImageReferenceService>
         return imageRef == null ? GetPlaceholder(1, 1) : GetPlaceholder(imageRef.SourceWidth, imageRef.SourceHeight);
     }
 
-    PriorityWorkQueue<ImageReference> _queue;
+    PriorityWorkQueue<PendingImage> _queue;
 
     public bool SyncMode { get; set; }
 
@@ -120,7 +126,7 @@ public class ImageReferenceService : ObservableSingleton<ImageReferenceService>
             return;
         }
 
-        _queue = new PriorityWorkQueue<ImageReference>(
+        _queue = new PriorityWorkQueue<PendingImage>(
             name: "ImageReferenceService",
             workerCount: -1,
             threadPriority: ThreadPriority.BelowNormal,
@@ -149,10 +155,10 @@ public class ImageReferenceService : ObservableSingleton<ImageReferenceService>
                 }
                 else
                 {
-                    if (!_pendingInstances.TryGetValue(imageRef, out var list))
+                    if (!_pendingInstances.TryGetValue(new PendingImage(imageRef), out var list))
                     {
                         list = [];
-                        _pendingInstances[imageRef] = list;
+                        _pendingInstances[new PendingImage(imageRef)] = list;
                         shouldQueue = true;
                     }
 
@@ -207,7 +213,33 @@ public class ImageReferenceService : ObservableSingleton<ImageReferenceService>
         if (_queue == null) { return; }
 
         var captured = imageRef;
-        _queue.Enqueue(captured, (int)priority, () => ResolveAndPost(captured));
+        _queue.Enqueue(new PendingImage(captured), (int)priority, () => ResolveAndPost(captured));
+    }
+
+    public IImage ImageForDisplay(ImageReference reference, ref IImage lastDecoded, bool prioritize)
+    {
+        if (reference == null)
+        {
+            lastDecoded = null;
+            return null;
+        }
+
+        if (TryGetCached(reference, out var ready))
+        {
+            lastDecoded = ready;
+            return ready;
+        }
+
+        if (reference.ResolutionFailed)
+        {
+            lastDecoded = null;
+        }
+        else if (prioritize)
+        {
+            _queue?.Promote(new PendingImage(reference), (int)ImagePriority.Immediate);
+        }
+
+        return lastDecoded ?? reference.ResolvedImage as IImage;
     }
 
     public IImage GetCachedImage(ImageReference imageRef)
@@ -234,9 +266,10 @@ public class ImageReferenceService : ObservableSingleton<ImageReferenceService>
 
         var result = ResolveAndCache(imageRef);
 
-        if (result != null && SyncMode)
+        if (SyncMode)
         {
             imageRef.ResolvedImage = result;
+            imageRef.ResolutionFailed = result == null;
         }
 
         return result;
@@ -261,27 +294,13 @@ public class ImageReferenceService : ObservableSingleton<ImageReferenceService>
 
     public int CacheCount => _fallbackCache.Count;
 
-    void RegisterPendingInstance(ImageReference imageRef)
-    {
-        lock (_instancesLock)
-        {
-            if (!_pendingInstances.TryGetValue(imageRef, out var list))
-            {
-                list = [];
-                _pendingInstances[imageRef] = list;
-            }
-
-            list.Add(imageRef);
-        }
-    }
-
     List<ImageReference> TakePendingInstances(ImageReference imageRef)
     {
         lock (_instancesLock)
         {
-            if (_pendingInstances.TryGetValue(imageRef, out var list))
+            if (_pendingInstances.TryGetValue(new PendingImage(imageRef), out var list))
             {
-                _pendingInstances.Remove(imageRef);
+                _pendingInstances.Remove(new PendingImage(imageRef));
                 return list;
             }
 
@@ -334,6 +353,7 @@ public class ImageReferenceService : ObservableSingleton<ImageReferenceService>
         }
         catch
         {
+            PostResolvedImage(imageRef, null);
         }
     }
 
@@ -341,11 +361,14 @@ public class ImageReferenceService : ObservableSingleton<ImageReferenceService>
     {
         if (resolved == null)
         {
-            lock (_instancesLock)
+            var failed = TakePendingInstances(imageRef) ?? [imageRef];
+            Dispatcher.UIThread.Post(() =>
             {
-                _pendingInstances.Remove(imageRef);
-            }
-
+                foreach (var instance in failed)
+                {
+                    instance.ResolutionFailed = true;
+                }
+            });
             return;
         }
 
@@ -353,9 +376,9 @@ public class ImageReferenceService : ObservableSingleton<ImageReferenceService>
         lock (_instancesLock)
         {
             StoreCached(imageRef, resolved);
-            if (_pendingInstances.TryGetValue(imageRef, out var list))
+            if (_pendingInstances.TryGetValue(new PendingImage(imageRef), out var list))
             {
-                _pendingInstances.Remove(imageRef);
+                _pendingInstances.Remove(new PendingImage(imageRef));
                 instances = list;
             }
             else
@@ -371,11 +394,13 @@ public class ImageReferenceService : ObservableSingleton<ImageReferenceService>
                 foreach (var instance in instances)
                 {
                     instance.ResolvedImage = resolved;
+                    instance.ResolutionFailed = false;
                 }
             }
             else
             {
                 imageRef.ResolvedImage = resolved;
+                imageRef.ResolutionFailed = false;
             }
         });
     }

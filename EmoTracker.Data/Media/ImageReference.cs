@@ -14,6 +14,12 @@ public abstract class ImageReference : ObservableObject
         set => SetProperty(ref field, value);
     }
 
+    public bool ResolutionFailed
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
+
     public int SourceWidth { get; set; }
 
     public int SourceHeight { get; set; }

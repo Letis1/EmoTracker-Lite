@@ -35,7 +35,7 @@
                 </Button.Template>
                 <Button.ContentTemplate>
                     <DataTemplate>
-                        <controls:PixelArtImage Source="{Binding PotentialIcon.ResolvedImage, FallbackValue={x:Null}}"
+                        <controls:PixelArtImage Reference="{Binding PotentialIcon, FallbackValue={x:Null}}"
                                Width="32" Height="32"/>
                     </DataTemplate>
                 </Button.ContentTemplate>
@@ -47,8 +47,9 @@
             <ToggleButton.Template>
                 <ControlTemplate TargetType="ToggleButton">
                     <Grid Width="32" Height="32">
-                        <controls:PixelArtImage Source="{Binding CapturedItem.PotentialIcon.ResolvedImage, FallbackValue={x:Null}}"
-                               Width="32" Height="32"/>
+                        <controls:PixelArtImage DataContext="{Binding CapturedItem}"
+                                                Reference="{Binding PotentialIcon, FallbackValue={x:Null}}"
+                                                Width="32" Height="32"/>
                         <Grid Name="UnknownControl"
                               IsVisible="{Binding CapturedItem, Converter={x:Static converters:NullToTrueConverter.Instance}}">
                             <Rectangle RadiusX="4" RadiusY="4"

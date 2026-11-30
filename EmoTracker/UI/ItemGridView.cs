@@ -23,6 +23,7 @@ public class ItemGridView : Control, ICustomHitTest
     readonly Dictionary<ItemCopy, ImageReference> _itemIcons =
         [];
 
+    readonly Dictionary<ItemCopy, IImage> _lastDecodedIcons = [];
     readonly Dictionary<ITrackableItem, int> _pendingCounts = [];
     ITrackableItem _pressedItem;
     readonly List<Row> _rows = [];
@@ -109,6 +110,7 @@ public class ItemGridView : Control, ICustomHitTest
         }
 
         _itemIcons.Clear();
+        _lastDecodedIcons.Clear();
     }
 
     void OnItemPropertyChanged(object sender, PropertyChangedEventArgs e)
@@ -246,6 +248,22 @@ public class ItemGridView : Control, ICustomHitTest
         return _outer.Left + Math.Max(0, (band - r.Width) / 2.0);
     }
 
+    IImage DisplayIcon(ItemCopy item)
+    {
+        _lastDecodedIcons.TryGetValue(item, out var lastDecoded);
+        var image = ImageReferenceService.Instance.ImageForDisplay(item.Icon, ref lastDecoded, prioritize: true);
+        if (lastDecoded == null)
+        {
+            _lastDecodedIcons.Remove(item);
+        }
+        else
+        {
+            _lastDecodedIcons[item] = lastDecoded;
+        }
+
+        return image;
+    }
+
     public override void Render(DrawingContext context)
     {
         base.Render(context);
@@ -263,7 +281,7 @@ public class ItemGridView : Control, ICustomHitTest
                 var off = RowOffset(r);
                 foreach (var c in r.Cells)
                 {
-                    if (c.View?.Icon?.ResolvedImage is IImage img)
+                    if (c.View != null && DisplayIcon(c.View) is { } img)
                     {
                         var box = new Rect(off + c.RelX, c.Top, c.W, c.H);
                         if (c.Item != null && ReferenceEquals(c.Item, _pressedItem))

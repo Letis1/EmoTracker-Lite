@@ -48,7 +48,7 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <controls:PixelArtImage Source="{Binding ResolvedImage}"
+                            <controls:PixelArtImage Reference="{Binding}"
                                    Margin="2" Width="32" />
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -71,7 +71,7 @@
                         <Grid Name="MapHost" Margin="25,25"
                               DataContext="{Binding Converter={x:Static copies:TrackerCopies.MapCopyConverter}}">
                             <controls:InputMaskingImage Name="MapImage"
-                                                        Source="{Binding Image.ResolvedImage, FallbackValue={x:Null}}"/>
+                                                        Reference="{Binding Image, FallbackValue={x:Null}}"/>
                             <!-- Custom-drawn pin layer (replaces the per-location ItemsControl;
                                  see MapView.cs). DataContext is the map copy (inherited). -->
                             <local:MapView ClipToBounds="False" />

@@ -1,6 +1,8 @@
 #nullable enable
+using EmoTracker.Data.Media;
 using EmoTracker.UI.Media;
 using System;
+using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -14,6 +16,9 @@ public class PixelArtImage : Control
     public static readonly StyledProperty<IImage?> SourceProperty =
         AvaloniaProperty.Register<PixelArtImage, IImage?>(nameof(Source));
 
+    public static readonly StyledProperty<ImageReference?> ReferenceProperty =
+        AvaloniaProperty.Register<PixelArtImage, ImageReference?>(nameof(Reference));
+
     public static readonly StyledProperty<Stretch> StretchProperty =
         AvaloniaProperty.Register<PixelArtImage, Stretch>(nameof(Stretch), Stretch.Uniform);
 
@@ -21,6 +26,10 @@ public class PixelArtImage : Control
         AvaloniaProperty.Register<PixelArtImage, StretchDirection>(nameof(StretchDirection), StretchDirection.Both);
 
     double _renderedScale;
+    ImageReference? _observedReference;
+    IImage? _lastDecoded;
+    object? _imageOwner;
+    bool _attached;
 
     static PixelArtImage()
     {
@@ -32,6 +41,12 @@ public class PixelArtImage : Control
     {
         get => GetValue(SourceProperty);
         set => SetValue(SourceProperty, value);
+    }
+
+    public ImageReference? Reference
+    {
+        get => GetValue(ReferenceProperty);
+        set => SetValue(ReferenceProperty, value);
     }
 
     public Stretch Stretch
@@ -62,12 +77,64 @@ public class PixelArtImage : Control
     {
         base.OnAttachedToVisualTree(e);
         LayoutUpdated += OnLayoutUpdated;
+        _attached = true;
+        if (Reference != null) { ObserveReference(); }
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
         LayoutUpdated -= OnLayoutUpdated;
+        _attached = false;
+        UnobserveReference();
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == ReferenceProperty)
+        {
+            ObserveReference();
+        }
+        else if (change.Property == IsVisibleProperty && _attached && Reference != null)
+        {
+            RefreshReference();
+        }
+    }
+
+    void ObserveReference()
+    {
+        UnobserveReference();
+        if (_attached && Reference is { } reference)
+        {
+            _observedReference = reference;
+            reference.PropertyChanged += OnReferenceChanged;
+        }
+
+        RefreshReference();
+    }
+
+    void UnobserveReference()
+    {
+        _observedReference?.PropertyChanged -= OnReferenceChanged;
+        _observedReference = null;
+    }
+
+    void OnReferenceChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        RefreshReference();
+    }
+
+    void RefreshReference()
+    {
+        if (!ReferenceEquals(_imageOwner, DataContext))
+        {
+            _imageOwner = DataContext;
+            _lastDecoded = null;
+        }
+
+        Source = ImageReferenceService.Instance.ImageForDisplay(Reference, ref _lastDecoded,
+            prioritize: _attached && IsEffectivelyVisible);
     }
 
     // A zoom or Viewbox above this control rescales its last drawing without asking it to draw again.
