@@ -87,10 +87,10 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Publish x64
-        run: dotnet publish EmoTracker/EmoTracker.csproj --framework net10.0 --configuration Release --runtime osx-x64 --self-contained --output publish/x64
+        run: dotnet publish EmoTracker/EmoTracker.csproj --framework net10.0 --configuration Release --runtime osx-x64 --self-contained --output publish/osx-x64
 
       - name: Publish arm64
-        run: dotnet publish EmoTracker/EmoTracker.csproj --framework net10.0 --configuration Release --runtime osx-arm64 --self-contained --output publish/arm64
+        run: dotnet publish EmoTracker/EmoTracker.csproj --framework net10.0 --configuration Release --runtime osx-arm64 --self-contained --output publish/osx-arm64
 
       - name: Extract version
         id: version
@@ -99,105 +99,21 @@ jobs:
           echo "app_version=v$VER" >> "$GITHUB_OUTPUT"
           echo "Detected version: $VER"
 
-      - name: Create universal binary
-        run: |
-          mkdir -p publish/universal
+      - name: Package macOS downloads
+        env:
+          VERSION: ${{ steps.version.outputs.app_version }}
+        run: bash .github/scripts/package-macos.sh "$VERSION"
 
-          # Copy arm64 as the base (all managed DLLs are identical between architectures)
-          cp -R publish/arm64/* publish/universal/
-
-          # Find all Mach-O binaries and create universal versions with lipo
-          cd publish
-          find arm64 -type f | while read arm64_file; do
-            rel="${arm64_file#arm64/}"
-            x64_file="x64/$rel"
-            universal_file="universal/$rel"
-
-            if [ ! -f "$x64_file" ]; then
-              continue
-            fi
-
-            # Check if the file is a Mach-O binary
-            if file "$arm64_file" | grep -q "Mach-O"; then
-              # Get architectures of each file
-              arm64_archs=$(lipo -archs "$arm64_file" 2>/dev/null || true)
-              x64_archs=$(lipo -archs "$x64_file" 2>/dev/null || true)
-
-              if [ "$arm64_archs" = "$x64_archs" ]; then
-                echo "Skipping $rel (both are $arm64_archs, already identical)"
-              else
-                echo "Creating universal binary: $rel ($arm64_archs + $x64_archs)"
-                lipo -create "$arm64_file" "$x64_file" -output "$universal_file"
-              fi
-            fi
-          done
-
-      - name: Create macOS app bundle
-        run: |
-          APP="publish/EmoTrackerLite-osx-universal/EmoTracker Lite.app"
-          mkdir -p "$APP/Contents/MacOS"
-          mkdir -p "$APP/Contents/Resources"
-
-          # Copy universal output into the bundle
-          cp -R publish/universal/* "$APP/Contents/MacOS/"
-          cp EmoTracker/macOS/Info.plist "$APP/Contents/"
-          chmod +x "$APP/Contents/MacOS/EmoTrackerLite"
-
-          # Convert .ico to .icns for the app icon
-          python3 -m venv .venv
-          source .venv/bin/activate
-          pip install --quiet Pillow
-          python3 -c "
-          from PIL import Image, ImageDraw
-          import os
-
-          ico = Image.open('EmoTracker/emohead_icon_transparent_7h3_icon.ico')
-
-          # Extract the largest frame from the ICO
-          best = None
-          for size in sorted(ico.info.get('sizes', [(ico.width, ico.height)]), reverse=True):
-              ico.size = size
-              candidate = ico.copy().convert('RGBA')
-              if best is None or candidate.width > best.width:
-                  best = candidate
-          src = best
-
-          iconset = 'EmoTracker.iconset'
-          os.makedirs(iconset, exist_ok=True)
-
-          def make_icon(src, s):
-              # Create black rounded-rect background, composite icon on top
-              bg = Image.new('RGBA', (s, s), (0, 0, 0, 0))
-              draw = ImageDraw.Draw(bg)
-              r = max(s // 5, 4)
-              draw.rounded_rectangle([0, 0, s - 1, s - 1], radius=r, fill=(0, 0, 0, 255))
-              resized = src.resize((s, s), Image.LANCZOS)
-              bg.paste(resized, (0, 0), resized)
-              return bg
-
-          sizes = [16, 32, 64, 128, 256, 512]
-          for s in sizes:
-              icon = make_icon(src, s)
-              icon.save(os.path.join(iconset, f'icon_{s}x{s}.png'))
-              if s >= 32:
-                  half = s // 2
-                  icon.save(os.path.join(iconset, f'icon_{half}x{half}@2x.png'))
-
-          icon = make_icon(src, 1024)
-          icon.save(os.path.join(iconset, 'icon_512x512@2x.png'))
-          "
-          iconutil -c icns EmoTracker.iconset -o "$APP/Contents/Resources/EmoTracker.icns"
-
-          # Ad-hoc code sign so macOS doesn't report the bundle as damaged
-          codesign --force --deep -s - "$APP"
-
-      - name: Create macOS tar.gz
-        run: |
-          cd publish/EmoTrackerLite-osx-universal
-          tar czf ../EmoTrackerLite-${{ steps.version.outputs.app_version }}-osx-universal.tar.gz "EmoTracker Lite.app"
-
-      - name: Upload macOS artifact
+      - name: Upload macOS Intel artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EmoTrackerLite-${{ steps.version.outputs.app_version }}-osx-universal
-          path: publish/EmoTrackerLite-${{ steps.version.outputs.app_version }}-osx-universal.tar.gz
+          name: EmoTrackerLite-${{ steps.version.outputs.app_version }}-osx-x64
+          path: dist/EmoTrackerLite-${{ steps.version.outputs.app_version }}-osx-x64.tar.gz
+          if-no-files-found: error
+
+      - name: Upload macOS Apple Silicon artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: EmoTrackerLite-${{ steps.version.outputs.app_version }}-osx-arm64
+          path: dist/EmoTrackerLite-${{ steps.version.outputs.app_version }}-osx-arm64.tar.gz
+          if-no-files-found: error

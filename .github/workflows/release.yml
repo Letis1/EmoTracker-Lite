@@ -43,72 +43,10 @@ jobs:
       - name: Publish linux-x64
         run: dotnet publish EmoTracker/EmoTracker.csproj --framework net10.0 --configuration Release --runtime linux-x64 --self-contained --output publish/linux-x64
 
-      - name: Create universal macOS binary
-        run: |
-          mkdir -p publish/universal
-          cp -R publish/osx-arm64/* publish/universal/
-          cd publish
-          find osx-arm64 -type f | while read arm64_file; do
-            rel="${arm64_file#osx-arm64/}"
-            x64_file="osx-x64/$rel"
-            universal_file="universal/$rel"
-            if [ ! -f "$x64_file" ]; then continue; fi
-            if file "$arm64_file" | grep -q "Mach-O"; then
-              arm64_archs=$(lipo -archs "$arm64_file" 2>/dev/null || true)
-              x64_archs=$(lipo -archs "$x64_file" 2>/dev/null || true)
-              if [ "$arm64_archs" != "$x64_archs" ]; then
-                echo "Creating universal binary: $rel"
-                lipo -create "$arm64_file" "$x64_file" -output "$universal_file"
-              fi
-            fi
-          done
-
-      - name: Create macOS app bundle
-        run: |
-          VER="${{ steps.version.outputs.app_version }}"
-          APP="publish/EmoTracker Lite.app"
-          mkdir -p "$APP/Contents/MacOS"
-          mkdir -p "$APP/Contents/Resources"
-          cp -R publish/universal/* "$APP/Contents/MacOS/"
-          cp EmoTracker/macOS/Info.plist "$APP/Contents/"
-          chmod +x "$APP/Contents/MacOS/EmoTrackerLite"
-
-          python3 -m venv .venv
-          source .venv/bin/activate
-          pip install --quiet Pillow
-          python3 -c "
-          from PIL import Image, ImageDraw
-          import os
-          ico = Image.open('EmoTracker/emohead_icon_transparent_7h3_icon.ico')
-          best = None
-          for size in sorted(ico.info.get('sizes', [(ico.width, ico.height)]), reverse=True):
-              ico.size = size
-              candidate = ico.copy().convert('RGBA')
-              if best is None or candidate.width > best.width:
-                  best = candidate
-          src = best
-          iconset = 'EmoTracker.iconset'
-          os.makedirs(iconset, exist_ok=True)
-          def make_icon(src, s):
-              bg = Image.new('RGBA', (s, s), (0, 0, 0, 0))
-              draw = ImageDraw.Draw(bg)
-              r = max(s // 5, 4)
-              draw.rounded_rectangle([0, 0, s - 1, s - 1], radius=r, fill=(0, 0, 0, 255))
-              resized = src.resize((s, s), Image.LANCZOS)
-              bg.paste(resized, (0, 0), resized)
-              return bg
-          sizes = [16, 32, 64, 128, 256, 512]
-          for s in sizes:
-              icon = make_icon(src, s)
-              icon.save(os.path.join(iconset, f'icon_{s}x{s}.png'))
-              if s >= 32:
-                  half = s // 2
-                  icon.save(os.path.join(iconset, f'icon_{half}x{half}@2x.png'))
-          icon = make_icon(src, 1024)
-          icon.save(os.path.join(iconset, 'icon_512x512@2x.png'))
-          "
-          iconutil -c icns EmoTracker.iconset -o "$APP/Contents/Resources/EmoTracker.icns"
-          codesign --force --deep -s - "$APP"
+      - name: Package macOS downloads
+        env:
+          VERSION: ${{ steps.version.outputs.app_version }}
+        run: bash .github/scripts/package-macos.sh "$VERSION"
 
       - name: Package artifacts
         run: |
@@ -119,9 +57,6 @@ jobs:
           cd publish/win-x64
           zip -r "../../dist/EmoTrackerLite-${VER}-win-x64.zip" .
           cd ../..
-
-          # macOS tar.gz
-          tar czf "dist/EmoTrackerLite-${VER}-osx-universal.tar.gz" -C publish "EmoTracker Lite.app"
 
           # Linux tar.xz
           chmod +x publish/linux-x64/EmoTrackerLite
@@ -137,5 +72,6 @@ jobs:
             --title "EmoTracker Lite $VER" \
             --generate-notes \
             dist/EmoTrackerLite-${VER}-win-x64.zip \
-            dist/EmoTrackerLite-${VER}-osx-universal.tar.gz \
+            dist/EmoTrackerLite-${VER}-osx-x64.tar.gz \
+            dist/EmoTrackerLite-${VER}-osx-arm64.tar.gz \
             dist/EmoTrackerLite-${VER}-linux-x64.tar.xz
