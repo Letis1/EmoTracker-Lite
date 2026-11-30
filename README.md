@@ -1,7 +1,7 @@
 # EmoTracker Lite
 
 A stripped-down fork of [EmoTracker](https://github.com/EmoTracker-Community/EmoTracker) that I vibe coded for my own
-use. It runs the same game packs from the community pack repository, with fewer features, better performance and a
+use. It runs the same game packs from the community pack repository, with fewer features, vastly better performance and a
 number of bug fixes. It is published as is, in case it is useful to someone else. All credit belongs to the original
 authors.
 
