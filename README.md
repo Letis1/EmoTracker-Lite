@@ -5,8 +5,6 @@ use. It runs the same game packs from the community pack repository, with fewer 
 number of bug fixes. It is published as is, in case it is useful to someone else. All credit belongs to the original
 authors.
 
-Builds are on the Releases page.
-
 ## Differences from EmoTracker
 
 Removed:
