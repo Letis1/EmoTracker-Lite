@@ -389,6 +389,7 @@ public class LocationDatabase : ObservableObject, ICodeProvider
         instance.OwnerState = state;
         instance.Name = dto.Name;
         instance.ShortName = dto.ShortName;
+        instance.ItemCaptureLayout = dto.CaptureItemLayout;
         instance.Parent = parent;
 
         if (!string.IsNullOrWhiteSpace(dto.Parent))

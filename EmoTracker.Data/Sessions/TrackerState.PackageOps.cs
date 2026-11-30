@@ -10,6 +10,9 @@ namespace EmoTracker.Data.Sessions;
 
 public sealed partial class TrackerState
 {
+    internal const string StandardItemCaptureLayout = "tracker_capture_item";
+    internal string DefaultItemCaptureLayout { get; set; } = StandardItemCaptureLayout;
+
     public string ActiveVariantUid =>
         PackageInstance?.ActiveVariant != null ? PackageInstance.ActiveVariant.UniqueId : "none";
 

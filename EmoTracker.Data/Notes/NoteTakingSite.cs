@@ -20,10 +20,10 @@ public class NoteTakingSite : ObservableObject, INoteTaking
         OwnerState = state;
     }
 
-    TrackerState OwnerState
+    internal TrackerState OwnerState
     {
         get => field ?? Owner?.OwnerState;
-        set;
+        private set;
     }
 
     readonly ObservableCollection<Note> _notes = [];
@@ -38,6 +38,11 @@ public class NoteTakingSite : ObservableObject, INoteTaking
     {
         if (!_notes.Contains(note))
         {
+            if (note is MarkdownTextWithItemsNote itemNote)
+            {
+                itemNote.Site = this;
+            }
+
             note.PropertyChanged += Note_PropertyChanged;
             _notes.Add(note);
             OwnerState?.RecordChange(note);
@@ -51,7 +56,7 @@ public class NoteTakingSite : ObservableObject, INoteTaking
     {
         if (_notes.Contains(note))
         {
-            note.PropertyChanged -= Note_PropertyChanged;
+            Detach(note);
             _notes.Remove(note);
             return true;
         }
@@ -61,7 +66,21 @@ public class NoteTakingSite : ObservableObject, INoteTaking
 
     public void Clear()
     {
+        foreach (var note in _notes)
+        {
+            Detach(note);
+        }
+
         _notes.Clear();
+    }
+
+    void Detach(Note note)
+    {
+        note.PropertyChanged -= Note_PropertyChanged;
+        if (note is MarkdownTextWithItemsNote itemNote && ReferenceEquals(itemNote.Site, this))
+        {
+            itemNote.Site = null;
+        }
     }
 
     public JArray AsJsonArray()

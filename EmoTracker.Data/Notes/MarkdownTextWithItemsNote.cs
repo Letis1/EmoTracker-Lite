@@ -1,4 +1,6 @@
 using EmoTracker.Data.Abstracts;
+using EmoTracker.Data.Locations;
+using EmoTracker.Data.Sessions;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 
@@ -8,7 +10,12 @@ public class MarkdownTextWithItemsNote : MarkdownTextNote, IItemCollection
 {
     readonly ObservableCollection<ITrackableItem> _items = [];
 
-    public string ItemCaptureLayout => "tracker_capture_item";
+    internal NoteTakingSite Site { get; set; }
+
+    public string ItemCaptureLayout =>
+        (Site?.Owner as Location)?.ResolveItemCaptureLayout()
+        ?? Site?.OwnerState?.DefaultItemCaptureLayout
+        ?? TrackerState.StandardItemCaptureLayout;
 
     public IEnumerable<ITrackableItem> Items => _items;
 

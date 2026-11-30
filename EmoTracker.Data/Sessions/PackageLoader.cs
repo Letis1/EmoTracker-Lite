@@ -101,6 +101,9 @@ public static class PackageLoader
     static void Apply(TrackerState target, PackageSettingsDto settings)
     {
         target.AllowResize = settings.AllowResize ?? true;
+        target.DefaultItemCaptureLayout = string.IsNullOrWhiteSpace(settings.CaptureItemLayoutDefault)
+            ? TrackerState.StandardItemCaptureLayout
+            : settings.CaptureItemLayoutDefault;
 
         if (settings.DisabledImageFilter != null)
         {
@@ -113,6 +116,7 @@ public static class PackageLoader
     static void LoadPackageSettings(TrackerState target, GamePack package)
     {
         if (package == null) { return; }
+        target.DefaultItemCaptureLayout = TrackerState.StandardItemCaptureLayout;
 
         var loadedSettings = false;
         using (var s = package.Open("settings.json", target.PackageInstance?.ActiveVariant))

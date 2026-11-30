@@ -61,6 +61,7 @@ public sealed record LocationDto
     public string? ShortName { get; init; }
     public string? Parent { get; init; }
     public string? Color { get; init; }
+    public string? CaptureItemLayout { get; init; }
     public string[]? AccessRules { get; init; }
     public SectionDto[]? Sections { get; init; }
     public LocationDto[]? Children { get; init; }

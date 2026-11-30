@@ -106,6 +106,18 @@ public class Location : LocationVisualProperties
         }
     }
 
+    internal string ItemCaptureLayout { get; set; }
+
+    internal string ResolveItemCaptureLayout()
+    {
+        for (var location = this; location != null; location = location.Parent)
+        {
+            if (!string.IsNullOrWhiteSpace(location.ItemCaptureLayout)) { return location.ItemCaptureLayout; }
+        }
+
+        return OwnerState?.DefaultItemCaptureLayout;
+    }
+
     public ImageReference Thumbnail
     {
         get;
