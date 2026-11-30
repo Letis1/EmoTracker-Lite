@@ -1,7 +1,6 @@
 #nullable enable
 using EmoTracker.Core.Services;
 using EmoTracker.Data.Layout;
-using EmoTracker.Data.Locations;
 using EmoTracker.Data.Notes;
 using System;
 using System.Collections.Generic;
@@ -23,34 +22,38 @@ public sealed partial class TrackerState
 
         List<object> models = [Settings, AutoTracker];
         AddNotes(models, NoteTakingSite);
-        foreach (ITrackableItem item in Items.Items)
+        foreach (var item in Items.Items)
         {
             if (item == null) { continue; }
 
             models.Add(item);
         }
-        foreach (Location location in Locations.AllLocations)
+
+        foreach (var location in Locations.AllLocations)
         {
             models.Add(location);
             models.AddRange(location.Sections);
             AddNotes(models, location.NoteTakingSite);
         }
-        foreach (Map map in Maps.Maps)
+
+        foreach (var map in Maps.Maps)
         {
             models.Add(map);
             models.AddRange(map.Locations);
         }
-        foreach (LayoutModel layout in Layouts.AllLayouts)
+
+        foreach (var layout in Layouts.AllLayouts)
         {
             AddLayout(models, layout);
         }
+
         return ChangeBatch.Of(models);
     }
 
     internal void RecordChange(object source)
     {
         // Changes made while loading reach the UI through SnapshotAll once the state is published.
-        if (mPackageInstance?.IsPublished != true || !ChangeBatch.IsCopied(source)) { return; }
+        if (PackageInstance?.IsPublished != true || !ChangeBatch.IsCopied(source)) { return; }
 
         _changed.Add(source);
         if (_changeFlushPosted) { return; }
@@ -59,12 +62,13 @@ public sealed partial class TrackerState
         TrackerDispatch.Post(FlushChanges);
     }
 
-    // Layout elements are filled in without change notifications, so a layout loaded after publishing records its whole tree.
+    // Layout elements are filled in without change notifications,
+    // so a layout loaded after publishing records its whole tree.
     internal void RecordLayout(LayoutModel layout)
     {
         List<object> models = [];
         AddLayout(models, layout);
-        foreach (object model in models)
+        foreach (var model in models)
         {
             RecordChange(model);
         }
@@ -92,11 +96,13 @@ public sealed partial class TrackerState
         {
             models.AddRange(tabs.Tabs);
         }
+
         if (item is GroupBox { HeaderContent: not null } group)
         {
             AddLayoutItem(models, group.HeaderContent);
         }
-        foreach (LayoutItem child in item.EnumerateChildren())
+
+        foreach (var child in item.EnumerateChildren())
         {
             AddLayoutItem(models, child);
         }
@@ -107,7 +113,7 @@ public sealed partial class TrackerState
         _changeFlushPosted = false;
         if (_changed.Count == 0) { return; }
 
-        ChangeBatch batch = ChangeBatch.Of(_changed);
+        var batch = ChangeBatch.Of(_changed);
         _changed.Clear();
 
         Changed?.Invoke(batch);

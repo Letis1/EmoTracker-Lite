@@ -1,8 +1,7 @@
-#nullable enable
+using EmoTracker.Data.AutoTracking;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using EmoTracker.Data.AutoTracking;
 using Xunit;
 
 namespace EmoTracker.Data.Tests.AutoTracking;
@@ -14,7 +13,7 @@ public class AutoTrackingDeviceReadsTests
     {
         var device = new ScriptedDevice(true, [0x34, 0x12]);
 
-        Assert.True(device.Read16(0x7E0000, out ushort value));
+        Assert.True(device.Read16(0x7E0000, out var value));
         Assert.Equal(0x1234, value);
     }
 
@@ -23,7 +22,7 @@ public class AutoTrackingDeviceReadsTests
     {
         var device = new ScriptedDevice(true, [0x34]);
 
-        Assert.False(device.Read16(0x7E0000, out ushort value));
+        Assert.False(device.Read16(0x7E0000, out var value));
         Assert.Equal(0, value);
     }
 
@@ -32,7 +31,7 @@ public class AutoTrackingDeviceReadsTests
     {
         var device = new ScriptedDevice(false, [0x01]);
 
-        Assert.False(device.Read8(0x7E0000, out byte value));
+        Assert.False(device.Read8(0x7E0000, out var value));
         Assert.Equal(0, value);
     }
 
@@ -51,16 +50,30 @@ public class AutoTrackingDeviceReadsTests
         public string Id => "scripted";
         public string DisplayName => "Scripted";
         public bool IsConnected => true;
-        public event EventHandler<bool>? ConnectionStatusChanged { add { } remove { } }
+
+        public event EventHandler<bool>? ConnectionStatusChanged
+        {
+            add { }
+            remove { }
+        }
+
         public IReadOnlyList<IProviderOption> Options => [];
         public IReadOnlyList<IProviderOperation> Operations => [];
 
-        public Task ConnectAsync() => Task.CompletedTask;
+        public Task ConnectAsync()
+        {
+            return Task.CompletedTask;
+        }
 
-        public Task DisconnectAsync() => Task.CompletedTask;
+        public Task DisconnectAsync()
+        {
+            return Task.CompletedTask;
+        }
 
-        public Task<(bool success, byte[] data)> ReadAsync(ulong startAddress, int length) =>
-            Task.FromResult((success, data));
+        public Task<(bool success, byte[] data)> ReadAsync(ulong startAddress, int length)
+        {
+            return Task.FromResult((success, data));
+        }
 
         public void Dispose()
         {

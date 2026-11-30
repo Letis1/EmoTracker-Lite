@@ -1,25 +1,18 @@
 using System.Threading.Tasks;
 
-namespace EmoTracker.Providers.NWA.AddressMaps
+namespace EmoTracker.Providers.NWA.AddressMaps;
+
+interface INwaAddressMap
 {
-    internal interface INwaAddressMap
-    {
-        Task InitializeAsync(NwaRawDomainReader readDomain);
+    Task InitializeAsync(NwaRawDomainReader readDomain);
 
-        NwaAddressMapping? MapAddress(ulong busAddress);
-    }
-
-    internal struct NwaAddressMapping
-    {
-        public string Domain;
-        public ulong Offset;
-
-        public NwaAddressMapping(string domain, ulong offset)
-        {
-            Domain = domain;
-            Offset = offset;
-        }
-    }
-
-    internal delegate Task<byte[]> NwaRawDomainReader(string domain, ulong offset, int length);
+    NwaAddressMapping? MapAddress(ulong busAddress);
 }
+
+struct NwaAddressMapping(string domain, ulong offset)
+{
+    public string Domain = domain;
+    public ulong Offset = offset;
+}
+
+delegate Task<byte[]> NwaRawDomainReader(string domain, ulong offset, int length);

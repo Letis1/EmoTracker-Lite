@@ -1,17 +1,17 @@
 using EmoTracker.Data.Packages;
+using System;
 using NLua;
 
-namespace EmoTracker.Data.AutoTracking
+namespace EmoTracker.Data.AutoTracking;
+
+public interface IUpdateWithConnector
 {
-    public interface IUpdateWithConnector
-    {
-        [LuaHide]
-        void MarkDirty();
+    [LuaHide]
+    void MarkDirty();
 
-        [LuaHide]
-        bool ShouldUpdate(System.DateTime now);
+    [LuaHide]
+    bool ShouldUpdate(DateTime now);
 
-        [LuaHide]
-        MemoryUpdateResult UpdateWithConnector(IAutoTrackingProvider provider, PackageManager.Game game);
-    }
+    [LuaHide]
+    MemoryUpdateResult UpdateWithConnector(IAutoTrackingProvider provider, PackageManager.Game game);
 }

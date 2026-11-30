@@ -1,399 +1,388 @@
-using EmoTracker.Core;
+using EmoTracker.Data.Layout;
 using EmoTracker.Data.Media;
+using EmoTracker.Data.Sessions;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 
-namespace EmoTracker.Data.Locations
+namespace EmoTracker.Data.Locations;
+
+public class MapLocation : ModelTypeBase
 {
-    public class MapLocation : ModelTypeBase
+    Location _location;
+    Location _subscribedLocation;
+
+    Thickness _itemMargin = new Thickness(-35, -35, 0, 0);
+    Thickness _badgeMargin = new Thickness(0, 0, 0, 0);
+    Thickness _noteIndicatorMargin = new Thickness(-17.5, -17.5, 0, 0);
+
+    public MapLocation()
     {
-        private AccessibilityRuleSet mRestrictVisibilityRules = new AccessibilityRuleSet();
-        private AccessibilityRuleSet mForceVisibilityRules = new AccessibilityRuleSet();
-        private AccessibilityRuleSet mForceInvisibilityRules = new AccessibilityRuleSet();
+    }
 
-        Location mLocation;
-        Location mSubscribedLocation;
+    public MapLocation(TrackerState state)
+    {
+        OwnerState = state;
+    }
 
-        Thickness mItemMargin = new Thickness(-35, -35, 0, 0);
-        Thickness mBadgeMargin = new Thickness(0, 0, 0, 0);
-        Thickness mNoteIndicatorMargin = new Thickness(-17.5, -17.5, 0, 0);
-        double mNoteIndicatorSize = 35;
+    public double X
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
 
-        public MapLocation()
+    public double Y
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
+
+    public bool AlwaysVisible
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
+
+    public bool OverrideBadgeSize
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
+
+    public bool EnableBadgeHitTest
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
+
+    public double Size
+    {
+        get;
+        set
         {
-        }
+            if (field == value) { return; }
 
-        public MapLocation(Sessions.TrackerState state)
-        {
-            OwnerState = state;
-        }
+            NotifyPropertyChanging();
+            field = value;
 
-        private double _x;
-        public double X
-        {
-            get => _x;
-            set => SetProperty(ref _x, value);
-        }
+            _itemMargin.Top = _itemMargin.Left = -1 * (value / 2);
+            NotifyPropertyChanged("LocationMargin");
 
-        private double _y;
-        public double Y
-        {
-            get => _y;
-            set => SetProperty(ref _y, value);
-        }
+            NoteIndicatorSize = Math.Min(value * 0.75, 50);
+            _noteIndicatorMargin = new Thickness(0, NoteIndicatorSize * -0.5, NoteIndicatorSize * -0.5, 0);
 
-        private bool _alwaysVisible;
-        public bool AlwaysVisible
-        {
-            get => _alwaysVisible;
-            set => SetProperty(ref _alwaysVisible, value);
-        }
+            NotifyPropertyChanged("NoteIndicatorSize");
+            NotifyPropertyChanged("NoteIndicatorMargin");
 
-        private bool _overrideBadgeSize;
-        public bool OverrideBadgeSize
-        {
-            get => _overrideBadgeSize;
-            set => SetProperty(ref _overrideBadgeSize, value);
-        }
-
-        private bool _enableBadgeHitTest;
-        public bool EnableBadgeHitTest
-        {
-            get => _enableBadgeHitTest;
-            set => SetProperty(ref _enableBadgeHitTest, value);
-        }
-
-        private double _size;
-        public double Size
-        {
-            get => _size;
-            set
+            if (!OverrideBadgeSize)
             {
-                if (_size == value) return;
-                NotifyPropertyChanging();
-                _size = value;
-
-                mItemMargin.Top = mItemMargin.Left = -1 * (value / 2);
-                NotifyPropertyChanged("LocationMargin");
-
-                mNoteIndicatorSize = Math.Min(value * 0.75, 50);
-                mNoteIndicatorMargin = new Thickness(0, mNoteIndicatorSize * -0.5, mNoteIndicatorSize * -0.5, 0);
-
-                NotifyPropertyChanged("NoteIndicatorSize");
-                NotifyPropertyChanged("NoteIndicatorMargin");
-
-                if (!OverrideBadgeSize)
-                    BadgeSize = value * 0.75;
-
-                UpdateBadgeMargin();
-
-                NotifyPropertyChanged();
-            }
-        }
-
-        private double _borderThickness = 8.0;
-        public double BorderThickness
-        {
-            get => _borderThickness;
-            set
-            {
-                if (_borderThickness == value) return;
-                NotifyPropertyChanging();
-                _borderThickness = value;
-                NotifyPropertyChanged();
-            }
-        }
-
-        private double _badgeSize = 35.0;
-        public double BadgeSize
-        {
-            get => _badgeSize;
-            set
-            {
-                if (_badgeSize == value) return;
-                NotifyPropertyChanging();
-                _badgeSize = value;
-                UpdateBadgeMargin();
-                NotifyPropertyChanged();
-            }
-        }
-
-        private EmoTracker.Data.Layout.ContentAlignment _badgeAlignment = EmoTracker.Data.Layout.ContentAlignment.BottomRight;
-        public EmoTracker.Data.Layout.ContentAlignment BadgeAlignment
-        {
-            get => _badgeAlignment;
-            set
-            {
-                if (_badgeAlignment == value) return;
-                NotifyPropertyChanging();
-                _badgeAlignment = value;
-                UpdateBadgeMargin();
-                NotifyPropertyChanged();
-            }
-        }
-
-        private double _badgeOffsetX;
-        public double BadgeOffsetX
-        {
-            get => _badgeOffsetX;
-            set
-            {
-                if (_badgeOffsetX == value) return;
-                NotifyPropertyChanging();
-                _badgeOffsetX = value;
-                UpdateBadgeMargin();
-                NotifyPropertyChanged();
-            }
-        }
-
-        private double _badgeOffsetY;
-        public double BadgeOffsetY
-        {
-            get => _badgeOffsetY;
-            set
-            {
-                if (_badgeOffsetY == value) return;
-                NotifyPropertyChanging();
-                _badgeOffsetY = value;
-                UpdateBadgeMargin();
-                NotifyPropertyChanged();
-            }
-        }
-
-        public Thickness Margin
-        {
-            get { return mItemMargin; }
-        }
-
-        public Thickness BadgeMargin
-        {
-            get { return mBadgeMargin; }
-        }
-
-        public double NoteIndicatorSize
-        {
-            get { return mNoteIndicatorSize; }
-        }
-
-        public Thickness NoteIndicatorMargin
-        {
-            get { return mNoteIndicatorMargin; }
-        }
-
-        public AccessibilityRuleSet RestrictVisibilityRules
-        {
-            get { return mRestrictVisibilityRules; }
-        }
-
-        public AccessibilityRuleSet ForceVisibilityRules
-        {
-            get { return mForceVisibilityRules; }
-        }
-
-        public AccessibilityRuleSet ForceInvisibilityRules
-        {
-            get { return mForceInvisibilityRules; }
-        }
-
-        public bool ForceVisible
-        {
-            get
-            {
-                if (AlwaysVisible)
-                    return true;
-
-                var state = this.OwnerState;
-
-                if (!ForceVisibilityRules.Empty && ForceVisibilityRules.GetAccessibilityForVisibility(state) == AccessibilityLevel.Normal)
-                    return true;
-
-                return false;
-            }
-        }
-
-        public bool ForceInvisible
-        {
-            get
-            {
-                if (AlwaysVisible)
-                    return false;
-
-                var state = this.OwnerState;
-
-                if (!ForceInvisibilityRules.Empty && ForceInvisibilityRules.GetAccessibilityForVisibility(state) == AccessibilityLevel.Normal)
-                    return true;
-
-                if (!RestrictVisibilityRules.Empty && RestrictVisibilityRules.GetAccessibilityForVisibility(state) != AccessibilityLevel.Normal)
-                    return true;
-
-                return false;
-            }
-        }
-
-        public Location Location
-        {
-            get { return mLocation; }
-            set
-            {
-                if (ReferenceEquals(mLocation, value)) return;
-                NotifyPropertyChanging();
-                if (mSubscribedLocation != null)
-                {
-                    mSubscribedLocation.PropertyChanged -= MLocation_PropertyChanged;
-                    mSubscribedLocation = null;
-                }
-                mLocation = value;
-                if (value != null)
-                {
-                    value.PropertyChanged += MLocation_PropertyChanged;
-                    mSubscribedLocation = value;
-                }
-                NotifyPropertyChanged();
-            }
-        }
-
-        public override void Dispose()
-        {
-            if (mSubscribedLocation != null)
-            {
-                mSubscribedLocation.PropertyChanged -= MLocation_PropertyChanged;
-                mSubscribedLocation = null;
-            }
-            mLocation = null;
-
-            base.Dispose();
-        }
-
-        private void MLocation_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
-        {
-            MarkVisibilityDirty();
-        }
-
-        bool mbVisibilityDirty = true;
-        internal void MarkVisibilityDirty()
-        {
-            mbVisibilityDirty = true;
-        }
-
-        internal void UpdateVisibilityIfNecessary()
-        {
-            if (mbVisibilityDirty)
-            {
-                try
-                {
-                    NotifyPropertyChanged("ForceVisible");
-                    NotifyPropertyChanged("ForceInvisible");
-                }
-                finally
-                {
-                    mbVisibilityDirty = false;
-                }
-            }
-        }
-
-        private void UpdateBadgeMargin()
-        {
-            double half = BadgeSize / 2.0;
-            double sHalf = Size / 2.0;
-            double left, top;
-
-            switch (BadgeAlignment)
-            {
-                case EmoTracker.Data.Layout.ContentAlignment.TopLeft:    left = -sHalf - half; top = -sHalf - half; break;
-                case EmoTracker.Data.Layout.ContentAlignment.Top:        left = -half;         top = -sHalf - half; break;
-                case EmoTracker.Data.Layout.ContentAlignment.TopRight:   left =  sHalf - half; top = -sHalf - half; break;
-                case EmoTracker.Data.Layout.ContentAlignment.Left:       left = -sHalf - half; top = -half;         break;
-                case EmoTracker.Data.Layout.ContentAlignment.Right:      left =  sHalf - half; top = -half;         break;
-                case EmoTracker.Data.Layout.ContentAlignment.BottomLeft: left = -sHalf - half; top =  sHalf - half; break;
-                case EmoTracker.Data.Layout.ContentAlignment.Bottom:     left = -half;         top =  sHalf - half; break;
-                case EmoTracker.Data.Layout.ContentAlignment.BottomRight:left =  sHalf - half; top =  sHalf - half; break;
-                default: left = -half;         top = -half;         break;
+                BadgeSize = value * 0.75;
             }
 
-            mBadgeMargin = new Thickness(left + BadgeOffsetX, top + BadgeOffsetY, 0, 0);
-            NotifyPropertyChanged("BadgeMargin");
+            UpdateBadgeMargin();
+
+            NotifyPropertyChanged();
         }
     }
 
-    public class Map : ModelTypeBase
+    public double BorderThickness
     {
-        ObservableCollection<MapLocation> mLocations = new ObservableCollection<MapLocation>();
-
-        private string _name;
-        public string Name
+        get;
+        set
         {
-            get => _name;
-            set
+            if (field == value) { return; }
+
+            NotifyPropertyChanging();
+            field = value;
+            NotifyPropertyChanged();
+        }
+    } = 8.0;
+
+    public double BadgeSize
+    {
+        get;
+        set
+        {
+            if (field == value) { return; }
+
+            NotifyPropertyChanging();
+            field = value;
+            UpdateBadgeMargin();
+            NotifyPropertyChanged();
+        }
+    } = 35.0;
+
+    public ContentAlignment BadgeAlignment
+    {
+        get;
+        set
+        {
+            if (field == value) { return; }
+
+            NotifyPropertyChanging();
+            field = value;
+            UpdateBadgeMargin();
+            NotifyPropertyChanged();
+        }
+    } = ContentAlignment.BottomRight;
+
+    public double BadgeOffsetX
+    {
+        get;
+        set
+        {
+            if (field == value) { return; }
+
+            NotifyPropertyChanging();
+            field = value;
+            UpdateBadgeMargin();
+            NotifyPropertyChanged();
+        }
+    }
+
+    public double BadgeOffsetY
+    {
+        get;
+        set
+        {
+            if (field == value) { return; }
+
+            NotifyPropertyChanging();
+            field = value;
+            UpdateBadgeMargin();
+            NotifyPropertyChanged();
+        }
+    }
+
+    public Thickness Margin => _itemMargin;
+
+    public Thickness BadgeMargin => _badgeMargin;
+
+    public double NoteIndicatorSize { get; private set; } = 35;
+
+    public Thickness NoteIndicatorMargin => _noteIndicatorMargin;
+
+    public AccessibilityRuleSet RestrictVisibilityRules { get; } = new AccessibilityRuleSet();
+
+    public AccessibilityRuleSet ForceVisibilityRules { get; } = new AccessibilityRuleSet();
+
+    public AccessibilityRuleSet ForceInvisibilityRules { get; } = new AccessibilityRuleSet();
+
+    public bool ForceVisible
+    {
+        get
+        {
+            if (AlwaysVisible) { return true; }
+
+            var state = OwnerState;
+
+            return !ForceVisibilityRules.Empty &&
+                   ForceVisibilityRules.GetAccessibilityForVisibility(state) == AccessibilityLevel.Normal;
+        }
+    }
+
+    public bool ForceInvisible
+    {
+        get
+        {
+            if (AlwaysVisible) { return false; }
+
+            var state = OwnerState;
+
+            if (!ForceInvisibilityRules.Empty && ForceInvisibilityRules.GetAccessibilityForVisibility(state) ==
+                AccessibilityLevel.Normal)
             {
-                if (_name == value) return;
-                NotifyPropertyChanging();
-                _name = value;
-                NotifyPropertyChanged();
-                if (string.IsNullOrEmpty(_displayName))
-                    NotifyPropertyChanged(nameof(DisplayName));
+                return true;
+            }
+
+            return !RestrictVisibilityRules.Empty && RestrictVisibilityRules.GetAccessibilityForVisibility(state) !=
+                AccessibilityLevel.Normal;
+        }
+    }
+
+    public Location Location
+    {
+        get => _location;
+        set
+        {
+            if (ReferenceEquals(_location, value)) { return; }
+
+            NotifyPropertyChanging();
+            _subscribedLocation?.PropertyChanged -= MLocation_PropertyChanged;
+            _subscribedLocation = null;
+
+            _location = value;
+            if (value != null)
+            {
+                value.PropertyChanged += MLocation_PropertyChanged;
+                _subscribedLocation = value;
+            }
+
+            NotifyPropertyChanged();
+        }
+    }
+
+    public override void Dispose()
+    {
+        _subscribedLocation?.PropertyChanged -= MLocation_PropertyChanged;
+        _subscribedLocation = null;
+
+        _location = null;
+
+        base.Dispose();
+    }
+
+    void MLocation_PropertyChanged(object sender, PropertyChangedEventArgs e)
+    {
+        MarkVisibilityDirty();
+    }
+
+    bool _visibilityDirty = true;
+
+    internal void MarkVisibilityDirty()
+    {
+        _visibilityDirty = true;
+    }
+
+    internal void UpdateVisibilityIfNecessary()
+    {
+        if (_visibilityDirty)
+        {
+            try
+            {
+                NotifyPropertyChanged("ForceVisible");
+                NotifyPropertyChanged("ForceInvisible");
+            }
+            finally
+            {
+                _visibilityDirty = false;
             }
         }
+    }
 
-        private string _displayName;
-        public string DisplayName
+    void UpdateBadgeMargin()
+    {
+        var half = BadgeSize / 2.0;
+        var sizeHalf = Size / 2.0;
+        double left, top;
+
+        switch (BadgeAlignment)
         {
-            get
+            case ContentAlignment.TopLeft:
+                left = -sizeHalf - half;
+                top = -sizeHalf - half;
+                break;
+            case ContentAlignment.Top:
+                left = -half;
+                top = -sizeHalf - half;
+                break;
+            case ContentAlignment.TopRight:
+                left = sizeHalf - half;
+                top = -sizeHalf - half;
+                break;
+            case ContentAlignment.Left:
+                left = -sizeHalf - half;
+                top = -half;
+                break;
+            case ContentAlignment.Right:
+                left = sizeHalf - half;
+                top = -half;
+                break;
+            case ContentAlignment.BottomLeft:
+                left = -sizeHalf - half;
+                top = sizeHalf - half;
+                break;
+            case ContentAlignment.Bottom:
+                left = -half;
+                top = sizeHalf - half;
+                break;
+            case ContentAlignment.BottomRight:
+                left = sizeHalf - half;
+                top = sizeHalf - half;
+                break;
+            default:
+                left = -half;
+                top = -half;
+                break;
+        }
+
+        _badgeMargin = new Thickness(left + BadgeOffsetX, top + BadgeOffsetY, 0, 0);
+        NotifyPropertyChanged("BadgeMargin");
+    }
+}
+
+public class Map : ModelTypeBase
+{
+    readonly ObservableCollection<MapLocation> _locations = [];
+
+    public string Name
+    {
+        get;
+        set
+        {
+            if (field == value) { return; }
+
+            NotifyPropertyChanging();
+            field = value;
+            NotifyPropertyChanged();
+            if (string.IsNullOrEmpty(_displayName))
             {
-                if (!string.IsNullOrEmpty(_displayName)) return _displayName;
-                return Name;
-            }
-            set
-            {
-                if (_displayName == value) return;
-                NotifyPropertyChanging();
-                _displayName = value;
-                NotifyPropertyChanged();
+                NotifyPropertyChanged(nameof(DisplayName));
             }
         }
+    }
 
-        private ImageReference _image;
-        public ImageReference Image
-        {
-            get => _image;
-            set => SetProperty(ref _image, value);
-        }
+    string _displayName;
 
-        private double _locationSize;
-        public double LocationSize
+    public string DisplayName
+    {
+        get { return !string.IsNullOrEmpty(_displayName) ? _displayName : Name; }
+        set
         {
-            get => _locationSize;
-            set => SetProperty(ref _locationSize, value);
-        }
+            if (_displayName == value) { return; }
 
-        private double _locationBorderThickness;
-        public double LocationBorderThickness
-        {
-            get => _locationBorderThickness;
-            set => SetProperty(ref _locationBorderThickness, value);
+            NotifyPropertyChanging();
+            _displayName = value;
+            NotifyPropertyChanged();
         }
+    }
 
-        public IEnumerable<MapLocation> Locations
-        {
-            get { return mLocations; }
-        }
+    public ImageReference Image
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
 
-        public void AddLocation(MapLocation location)
-        {
-            mLocations.Add(location);
-            OwnerState?.RecordChange(this);
-        }
+    public double LocationSize
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
 
-        public override void Dispose()
-        {
-            Reset();
-            base.Dispose();
-        }
+    public double LocationBorderThickness
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
 
-        public void Reset()
-        {
-            DisposeCollection(mLocations);
-            mLocations.Clear();
-        }
+    public IEnumerable<MapLocation> Locations => _locations;
+
+    public void AddLocation(MapLocation location)
+    {
+        _locations.Add(location);
+        OwnerState?.RecordChange(this);
+    }
+
+    public override void Dispose()
+    {
+        Reset();
+        base.Dispose();
+    }
+
+    public void Reset()
+    {
+        DisposeCollection(_locations);
+        _locations.Clear();
     }
 }

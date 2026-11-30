@@ -1,136 +1,144 @@
-using EmoTracker.Core;
+using EmoTracker.Data.Abstracts;
 using EmoTracker.Data.Media;
-using Newtonsoft.Json.Linq;
+using EmoTracker.Data.Sessions;
 using System.Collections.Generic;
+using Newtonsoft.Json.Linq;
 
-namespace EmoTracker.Data.Items
+namespace EmoTracker.Data.Items;
+
+public abstract class ItemBase : ModelTypeBase, ITrackableItem
 {
-    public abstract class ItemBase : ModelTypeBase, ITrackableItem
+    public string Name
     {
-        private string _name;
-        public string Name
-        {
-            get => _name;
-            set => SetProperty(ref _name, value);
-        }
+        get;
+        set => SetProperty(ref field, value);
+    }
 
-        private string _badgeText;
-        public string BadgeText
-        {
-            get => _badgeText;
-            set => SetProperty(ref _badgeText, value);
-        }
+    public string BadgeText
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
 
-        private string _badgeTextColor = "WhiteSmoke";
-        public string BadgeTextColor
-        {
-            get => _badgeTextColor;
-            set => SetProperty(ref _badgeTextColor, value);
-        }
+    public string BadgeTextColor
+    {
+        get;
+        set => SetProperty(ref field, value);
+    } = "WhiteSmoke";
 
-        private bool _capturable = true;
-        public bool Capturable
-        {
-            get => _capturable;
-            set => SetProperty(ref _capturable, value);
-        }
+    public bool Capturable
+    {
+        get;
+        set => SetProperty(ref field, value);
+    } = true;
 
-        private bool _maskInput;
-        public bool MaskInput
-        {
-            get => _maskInput;
-            set => SetProperty(ref _maskInput, value);
-        }
+    public bool MaskInput
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
 
-        private bool _ignoreUserInput;
-        public bool IgnoreUserInput
-        {
-            get => _ignoreUserInput;
-            set => SetProperty(ref _ignoreUserInput, value);
-        }
+    public bool IgnoreUserInput
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
 
-        private string[] _phoneticSubstitutes;
-        public string[] PhoneticSubstitutes
-        {
-            get => _phoneticSubstitutes;
-            set => SetProperty(ref _phoneticSubstitutes, value);
-        }
+    public string[] PhoneticSubstitutes
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
 
-        private ImageReference _icon;
-        public ImageReference Icon
+    public ImageReference Icon
+    {
+        get;
+        set
         {
-            get => _icon;
-            set
+            if (SetProperty(ref field, value))
             {
-                if (SetProperty(ref _icon, value))
-                {
-                    NotifyPropertyChanged("PotentialIcon");
-                    InvalidateAccessibility();
-                }
+                NotifyPropertyChanged("PotentialIcon");
+                InvalidateAccessibility();
             }
         }
+    }
 
-        private string _disabledImageFilterSpec;
-        public string DisabledImageFilterSpec
+    public string DisabledImageFilterSpec
+    {
+        get
         {
-            get
-            {
-                if (_disabledImageFilterSpec != null) return _disabledImageFilterSpec;
-                return this.OwnerState?.DisabledImageFilterSpec
-                    ?? Sessions.ActiveSession.Primary?.DisabledImageFilterSpec
-                    ?? "grayscale, dim";
-            }
-            set
-            {
-                if (!EqualityComparer<string>.Default.Equals(_disabledImageFilterSpec, value))
-                {
-                    NotifyPropertyChanging();
-                    _disabledImageFilterSpec = value;
-                    NotifyPropertyChanged();
-                }
-            }
+            return field != null
+                ? (field)
+                : OwnerState?.DisabledImageFilterSpec
+                  ?? ActiveSession.Primary?.DisabledImageFilterSpec
+                  ?? "grayscale, dim";
         }
-
-        private ImageReference _potentialIcon;
-        public ImageReference PotentialIcon
+        set
         {
-            get => _potentialIcon ?? _icon;
-            set
+            if (!EqualityComparer<string>.Default.Equals(field, value))
             {
-                _potentialIcon = value;
+                NotifyPropertyChanging();
+                field = value;
                 NotifyPropertyChanged();
             }
         }
-
-        public void InvalidateAccessibility()
-        {
-            var locDb = this.OwnerState?.Locations;
-            locDb?.RefreshAccessibility();
-        }
-
-        public abstract void OnLeftClick();
-        public abstract void OnRightClick();
-
-        public abstract uint ProvidesCode(string code);
-        public abstract bool CanProvideCode(string code);
-        public abstract void AdvanceToCode(string code = null);
-
-        public virtual IEnumerable<string> GetAllProvidedCodes() => null;
-
-        public void ReindexProvidedCodes()
-        {
-            var itemDb = this.OwnerState?.Items;
-            itemDb?.ReindexItem(this);
-        }
-
-        #region --- Serialization ---
-
-        protected virtual bool Save(JObject data) => false;
-        protected virtual bool Load(JObject data) => true;
-
-        bool ITrackableItem.Save(JObject data) => Save(data);
-        bool ITrackableItem.Load(JObject data) => Load(data);
-
-        #endregion
     }
+
+    public ImageReference PotentialIcon
+    {
+        get => field ?? Icon;
+        set
+        {
+            field = value;
+            NotifyPropertyChanged();
+        }
+    }
+
+    public void InvalidateAccessibility()
+    {
+        var locDb = OwnerState?.Locations;
+        locDb?.RefreshAccessibility();
+    }
+
+    public abstract void OnLeftClick();
+    public abstract void OnRightClick();
+
+    public abstract uint ProvidesCode(string code);
+    public abstract bool CanProvideCode(string code);
+    public abstract void AdvanceToCode(string code = null);
+
+    public virtual IEnumerable<string> GetAllProvidedCodes()
+    {
+        return null;
+    }
+
+    public void ReindexProvidedCodes()
+    {
+        var itemDb = OwnerState?.Items;
+        itemDb?.ReindexItem(this);
+    }
+
+    #region --- Serialization ---
+
+    protected virtual bool Save(JObject data)
+    {
+        return false;
+    }
+
+    protected virtual bool Load(JObject data)
+    {
+        return true;
+    }
+
+    bool ITrackableItem.Save(JObject data)
+    {
+        return Save(data);
+    }
+
+    bool ITrackableItem.Load(JObject data)
+    {
+        return Load(data);
+    }
+
+    #endregion
 }

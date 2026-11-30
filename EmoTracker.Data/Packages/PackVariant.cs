@@ -6,11 +6,7 @@ namespace EmoTracker.Data.Packages;
 
 public sealed class PackVariant : ObservableObject
 {
-    internal PackVariant(
-        GamePack package,
-        string uniqueId,
-        string displayName,
-        PackFiles files)
+    internal PackVariant(GamePack package, string uniqueId, string displayName, PackFiles files)
     {
         Package = package;
         UniqueId = uniqueId;

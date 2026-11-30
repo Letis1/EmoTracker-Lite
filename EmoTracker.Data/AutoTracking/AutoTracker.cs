@@ -8,7 +8,9 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
+using System.Timers;
 
 namespace EmoTracker.Data.AutoTracking;
 
@@ -16,17 +18,15 @@ namespace EmoTracker.Data.AutoTracking;
 public sealed class AutoTracker : ObservableObject, IDisposable
 {
     volatile int _activeUpdateGeneration;
-    bool _error;
     readonly Queue<IUpdateWithConnector> _pendingUpdates = new Queue<IUpdateWithConnector>();
     volatile bool _reloading;
     volatile bool _updatePending;
-    TrackerState? _state;
-    System.Timers.Timer? _updateTimer;
+    Timer? _updateTimer;
     volatile int _updateGeneration;
 
     internal AutoTracker(TrackerState state)
     {
-        _state = state ?? throw new ArgumentNullException(nameof(state));
+        State = state ?? throw new ArgumentNullException(nameof(state));
         StartCommand = new DelegateCommand(_ => _ = Connection.StartAsync(), _ => CanStart);
         StopCommand = new DelegateCommand(_ => Connection.Stop(), _ => Connection.ActiveProvider != null);
         SetProviderCommand = new DelegateCommand(SetProvider);
@@ -36,7 +36,7 @@ public sealed class AutoTracker : ObservableObject, IDisposable
         state.Scripts.PropertyChanged += OnScriptsPropertyChanged;
         Connection.PropertyChanged += OnConnectionPropertyChanged;
 
-        _updateTimer = new System.Timers.Timer(30);
+        _updateTimer = new Timer(30);
         _updateTimer.Elapsed += (_, _) => UpdateMemoryHooks();
         _updateTimer.AutoReset = true;
         _updateTimer.Start();
@@ -44,29 +44,29 @@ public sealed class AutoTracker : ObservableObject, IDisposable
 
     static AutoTrackerConnection Connection => AutoTrackerConnection.Instance;
 
-    public TrackerState? State => _state;
+    public TrackerState? State { get; private set; }
 
     public bool Active
     {
         get
         {
-            ScriptManager? scripts = _state?.Scripts;
-            if (scripts == null || ApplicableProviders.Count == 0) { return false; }
-            return scripts.MemorySegments.Count > 0 || scripts.MemoryTimers.Count > 0;
+            var scripts = State?.Scripts;
+            return scripts != null && ApplicableProviders.Count != 0 &&
+                   (scripts.MemorySegments.Count > 0 || scripts.MemoryTimers.Count > 0);
         }
     }
 
     public bool Error
     {
-        get => _error;
-        private set => SetProperty(ref _error, value);
+        get;
+        private set => SetProperty(ref field, value);
     }
 
     public bool Connected => Connection.Connected;
 
     // A state learns its pack after this is created, so the list follows the pack instead of being cached.
     public IReadOnlyList<IAutoTrackingProvider> ApplicableProviders =>
-        AutoTrackingProviderRegistry.Instance.GetProvidersForPack(_state?.PackageInstance?.GamePackage);
+        AutoTrackingProviderRegistry.Instance.GetProvidersForPack(State?.PackageInstance?.GamePackage);
 
     public IAutoTrackingProvider? SelectedProvider => Connection.SelectedProvider;
 
@@ -78,7 +78,7 @@ public sealed class AutoTracker : ObservableObject, IDisposable
     {
         get
         {
-            IAutoTrackingProvider? provider = ActiveProvider ?? SelectedProvider;
+            var provider = ActiveProvider ?? SelectedProvider;
             return provider == null ? null : new ConnectorTypeDesc(provider.ConnectorName);
         }
     }
@@ -95,69 +95,80 @@ public sealed class AutoTracker : ObservableObject, IDisposable
 
     bool CanStart => Connection.CanStart && Connection.SelectedProvider is { } provider && Supports(provider);
 
-    public bool Supports(IAutoTrackingProvider provider) => ApplicableProviders.Contains(provider);
+    public bool Supports(IAutoTrackingProvider provider)
+    {
+        return ApplicableProviders.Contains(provider);
+    }
 
     public byte ReadU8(ulong address, byte defaultVal = 0)
     {
         try
         {
-            IAutoTrackingProvider? provider = ActiveProvider;
+            var provider = ActiveProvider;
             if (IsUser && provider != null && Connected)
             {
-                using (_state?.Activity.Begin("Reading memory"))
+                using (State?.Activity.Begin("Reading memory"))
                 {
-                    if (provider.DefaultDevice?.Read8(address, out byte value) == true) { return value; }
+                    if (provider.DefaultDevice?.Read8(address, out var value) == true) { return value; }
                 }
             }
         }
         catch (Exception e)
         {
-            _state?.Scripts?.OutputError("Error occurred during raw byte read via AutoTracker");
-            _state?.Scripts?.OutputException(e);
+            State?.Scripts?.OutputError("Error occurred during raw byte read via AutoTracker");
+            State?.Scripts?.OutputException(e);
         }
+
         return defaultVal;
     }
 
-    public sbyte Read8(ulong address, sbyte defaultVal = 0) =>
-        unchecked((sbyte)ReadU8(address, unchecked((byte)defaultVal)));
+    public sbyte Read8(ulong address, sbyte defaultVal = 0)
+    {
+        return unchecked((sbyte)ReadU8(address, unchecked((byte)defaultVal)));
+    }
 
     public ushort ReadU16(ulong address, ushort defaultVal = 0)
     {
         try
         {
-            IAutoTrackingProvider? provider = ActiveProvider;
+            var provider = ActiveProvider;
             if (IsUser && provider != null && Connected)
             {
-                using (_state?.Activity.Begin("Reading memory"))
+                using (State?.Activity.Begin("Reading memory"))
                 {
-                    if (provider.DefaultDevice?.Read16(address, out ushort value) == true) { return value; }
+                    if (provider.DefaultDevice?.Read16(address, out var value) == true) { return value; }
                 }
             }
         }
         catch (Exception e)
         {
-            _state?.Scripts?.OutputError("Error occurred during raw word read via AutoTracker");
-            _state?.Scripts?.OutputException(e);
+            State?.Scripts?.OutputError("Error occurred during raw word read via AutoTracker");
+            State?.Scripts?.OutputException(e);
         }
+
         return defaultVal;
     }
 
-    public short Read16(ulong address, short defaultVal = 0) =>
-        unchecked((short)ReadU16(address, unchecked((ushort)defaultVal)));
+    public short Read16(ulong address, short defaultVal = 0)
+    {
+        return unchecked((short)ReadU16(address, unchecked((ushort)defaultVal)));
+    }
 
     internal void OnConnectionStarted()
     {
-        ScriptManager? scripts = _state?.Scripts;
+        var scripts = State?.Scripts;
         if (scripts == null) { return; }
 
         foreach (MemorySegment segment in scripts.MemorySegments)
         {
             segment.MarkDirty();
         }
-        foreach (MemoryTimer timer in scripts.MemoryTimers)
+
+        foreach (var timer in scripts.MemoryTimers)
         {
             timer.MarkDirty();
         }
+
         Error = false;
         scripts.InvokeStandardCallback(StandardCallback.AutoTrackerStarted);
     }
@@ -165,7 +176,7 @@ public sealed class AutoTracker : ObservableObject, IDisposable
     internal void OnConnectionStopped()
     {
         ClearPendingUpdates();
-        _state?.Scripts.InvokeStandardCallback(StandardCallback.AutoTrackerStopped);
+        State?.Scripts.InvokeStandardCallback(StandardCallback.AutoTrackerStopped);
     }
 
     void SetProvider(object? parameter)
@@ -208,6 +219,7 @@ public sealed class AutoTracker : ObservableObject, IDisposable
                 NotifyPropertyChanged(nameof(Connected));
                 break;
         }
+
         InvalidateCommandAvailability();
     }
 
@@ -230,7 +242,7 @@ public sealed class AutoTracker : ObservableObject, IDisposable
         TrackerDispatch.Post(() =>
         {
             _reloading = false;
-            if (_state == null) { return; }
+            if (State == null) { return; }
 
             NotifyApplicableProvidersChanged();
             if (!IsUser) { return; }
@@ -255,15 +267,18 @@ public sealed class AutoTracker : ObservableObject, IDisposable
     }
 
     protected override void NotifyPropertyChanged(
-        [System.Runtime.CompilerServices.CallerMemberName] string? propertyName = null)
+        [CallerMemberName] string? propertyName = null)
     {
-        _state?.RecordChange(this);
+        State?.RecordChange(this);
         base.NotifyPropertyChanged(propertyName);
     }
 
     // Set before the read starts and cleared on the tracker thread after the read's script callbacks,
     // so polling waits for the scripts instead of queueing the same callbacks again.
-    bool HasPendingMemoryUpdate() => _updatePending && _activeUpdateGeneration == _updateGeneration;
+    bool HasPendingMemoryUpdate()
+    {
+        return _updatePending && _activeUpdateGeneration == _updateGeneration;
+    }
 
     // A read on an unresponsive device finishes whenever the device gives up. Waiting for it would
     // block the tracker, so the read is left running and its result is dropped.
@@ -286,23 +301,24 @@ public sealed class AutoTracker : ObservableObject, IDisposable
 
     void UpdateMemoryHooks()
     {
-        DateTime now = DateTime.Now;
+        var now = DateTime.Now;
         if (HasPendingMemoryUpdate()) { return; }
 
-        IAutoTrackingProvider? provider = Connection.ActiveProvider;
+        var provider = Connection.ActiveProvider;
         if (_reloading || !IsUser || provider == null || !Connection.Connected) { return; }
 
-        ScriptManager? scripts = _state?.Scripts;
+        var scripts = State?.Scripts;
         if (scripts != null)
         {
-            foreach (MemorySegment segment in scripts.MemorySegments)
+            foreach (var segment in scripts.MemorySegments)
             {
                 if (segment.ShouldUpdate(now))
                 {
                     PushPendingUpdate(segment);
                 }
             }
-            foreach (MemoryTimer timer in scripts.MemoryTimers)
+
+            foreach (var timer in scripts.MemoryTimers)
             {
                 if (timer.ShouldUpdate(now))
                 {
@@ -312,10 +328,10 @@ public sealed class AutoTracker : ObservableObject, IDisposable
         }
 
         PackageManager.Game? game = null;
-        GamePack? pack = _state?.PackageInstance?.GamePackage;
+        var pack = State?.PackageInstance?.GamePackage;
         if (pack != null)
         {
-            PackageManager.Game found = PackageManager.Instance.FindGame(pack.Game);
+            var found = PackageManager.Instance.FindGame(pack.Game);
             if (found != PackageManager.Instance.DefaultGame)
             {
                 game = found;
@@ -335,26 +351,27 @@ public sealed class AutoTracker : ObservableObject, IDisposable
             return;
         }
 
-        int generation = _updateGeneration;
+        var generation = _updateGeneration;
         _activeUpdateGeneration = generation;
         _updatePending = true;
         _ = Task.Run(() =>
         {
-            bool error = false;
+            var error = false;
             try
             {
-                int countAtStart = GetPendingUpdateCount();
-                Stopwatch stopwatch = Stopwatch.StartNew();
-                int count = 0;
+                var countAtStart = GetPendingUpdateCount();
+                var stopwatch = Stopwatch.StartNew();
+                var count = 0;
                 while (count < countAtStart && stopwatch.ElapsedMilliseconds < 30)
                 {
-                    IUpdateWithConnector? update = PopPendingUpdate();
+                    var update = PopPendingUpdate();
                     if (update == null) { break; }
 
                     if (update.UpdateWithConnector(provider, game) != MemoryUpdateResult.Success)
                     {
                         error = true;
                     }
+
                     ++count;
                 }
             }
@@ -400,17 +417,18 @@ public sealed class AutoTracker : ObservableObject, IDisposable
 
     public override void Dispose()
     {
-        if (_state != null)
+        if (State != null)
         {
             Connection.PropertyChanged -= OnConnectionPropertyChanged;
-            _state.Scripts.PropertyChanged -= OnScriptsPropertyChanged;
+            State.Scripts.PropertyChanged -= OnScriptsPropertyChanged;
             Connection.Release(this);
             ClearPendingUpdates();
             _updateTimer?.Stop();
             _updateTimer?.Dispose();
             _updateTimer = null;
-            _state = null;
+            State = null;
         }
+
         base.Dispose();
     }
 }

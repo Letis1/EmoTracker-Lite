@@ -1,9 +1,9 @@
 #nullable enable
+using EmoTracker.Data.Items.Schema;
+using EmoTracker.Data.JSON;
 using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using EmoTracker.Data.Items.Schema;
-using EmoTracker.Data.JSON;
 
 namespace EmoTracker.Data.Locations.Schema;
 
@@ -25,5 +25,7 @@ public static class LocationSchema
     }
 
     public static IReadOnlyList<LocationDto> ParseLocationList(string json)
-        => JsonSerializer.Deserialize<List<LocationDto>>(TolerantJson.ToStrict(json).Span, Options) ?? [];
+    {
+        return JsonSerializer.Deserialize<List<LocationDto>>(TolerantJson.ToStrict(json).Span, Options) ?? [];
+    }
 }

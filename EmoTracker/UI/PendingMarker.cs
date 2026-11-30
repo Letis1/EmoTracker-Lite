@@ -1,11 +1,12 @@
 #nullable enable
+using EmoTracker.UI.Requests;
+using System;
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using Avalonia.Threading;
-using System;
-using System.Globalization;
 
 namespace EmoTracker.UI;
 
@@ -15,18 +16,18 @@ public sealed class PendingMarker : Control
     public static readonly StyledProperty<object?> TargetProperty =
         AvaloniaProperty.Register<PendingMarker, object?>(nameof(Target));
 
-    static readonly IBrush _fill = new ImmutableSolidColorBrush(Color.FromRgb(r: 0xF0, g: 0xB0, b: 0x30));
-    static readonly TimeSpan _showAfter = TimeSpan.FromMilliseconds(150);
-    static readonly IBrush _textBrush = new ImmutableSolidColorBrush(Colors.Black);
-    static readonly DispatcherTimer _ticker = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
-    static readonly Typeface _typeface = new Typeface("Arial", FontStyle.Normal, FontWeight.Bold);
+    static readonly IBrush Fill = new ImmutableSolidColorBrush(Color.FromRgb(r: 0xF0, g: 0xB0, b: 0x30));
+    static readonly TimeSpan ShowAfter = TimeSpan.FromMilliseconds(150);
+    static readonly IBrush TextBrush = new ImmutableSolidColorBrush(Colors.Black);
+    static readonly DispatcherTimer Ticker = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+    static readonly Typeface CountTypeface = new Typeface("Arial", FontStyle.Normal, FontWeight.Bold);
 
     int _count;
 
     static PendingMarker()
     {
         IsHitTestVisibleProperty.OverrideDefaultValue<PendingMarker>(false);
-        _ticker.Tick += (_, _) => Refresh?.Invoke();
+        Ticker.Tick += (_, _) => Refresh?.Invoke();
         TrackerRequests.Changed += OnRequestsChanged;
     }
 
@@ -43,27 +44,30 @@ public sealed class PendingMarker : Control
     {
         if (target == null) { return 0; }
 
-        int count = TrackerRequests.PendingCount(target, out TimeSpan oldestAge);
-        return oldestAge >= _showAfter ? count : 0;
+        var count = TrackerRequests.PendingCount(target, out var oldestAge);
+        return oldestAge >= ShowAfter ? count : 0;
     }
 
     internal static void Draw(DrawingContext context, Rect bounds, int count)
     {
-        const double SIZE = 10;
+        const double size = 10;
 
         if (count <= 0) { return; }
 
-        FormattedText? text = count > 1 ? CountText(count) : null;
-        double width = Math.Max(SIZE, (text?.Width ?? 0) + 4);
-        var badge = new Rect(bounds.Left + 1, bounds.Top + 1, width, SIZE);
-        context.DrawRectangle(_fill, pen: null, new RoundedRect(badge, SIZE / 2));
+        var text = count > 1 ? CountText(count) : null;
+        var width = Math.Max(size, (text?.Width ?? 0) + 4);
+        var badge = new Rect(bounds.Left + 1, bounds.Top + 1, width, size);
+        context.DrawRectangle(Fill, pen: null, new RoundedRect(badge, size / 2));
         if (text == null) { return; }
 
         var origin = new Point(badge.Center.X - text.Width / 2, badge.Center.Y - text.Height / 2);
         context.DrawText(text, origin);
     }
 
-    public override void Render(DrawingContext context) => Draw(context, new Rect(Bounds.Size), _count);
+    public override void Render(DrawingContext context)
+    {
+        Draw(context, new Rect(Bounds.Size), _count);
+    }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
@@ -90,9 +94,9 @@ public sealed class PendingMarker : Control
             count.ToString(CultureInfo.InvariantCulture),
             CultureInfo.InvariantCulture,
             FlowDirection.LeftToRight,
-            _typeface,
+            CountTypeface,
             emSize: 9,
-            _textBrush
+            TextBrush
         );
     }
 
@@ -100,18 +104,19 @@ public sealed class PendingMarker : Control
     {
         if (TrackerRequests.Pending.Count == 0)
         {
-            _ticker.Stop();
+            Ticker.Stop();
         }
-        else if (!_ticker.IsEnabled)
+        else if (!Ticker.IsEnabled)
         {
-            _ticker.Start();
+            Ticker.Start();
         }
+
         Refresh?.Invoke();
     }
 
     void Update()
     {
-        int count = CountFor(Target);
+        var count = CountFor(Target);
         if (count == _count) { return; }
 
         _count = count;

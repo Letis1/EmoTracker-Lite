@@ -1,13 +1,12 @@
-#nullable enable
+using EmoTracker.Data.Layout;
+using EmoTracker.Data.Layout.Schema;
+using EmoTracker.Data.Packages;
+using EmoTracker.Data.Sessions;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using EmoTracker.Data.Layout;
-using EmoTracker.Data.Layout.Schema;
-using EmoTracker.Data.Packages;
-using EmoTracker.Data.Sessions;
 using Xunit;
 
 namespace EmoTracker.Data.Tests.Layout;
@@ -22,12 +21,15 @@ public sealed class LayoutMaterializerTests : IDisposable
     }
 
     static LayoutItem? Materialize(string json, TrackerState? state = null)
-        => LayoutMaterializer.Materialize(LayoutSchema.ParseLayouts(json)["t"], null, state);
+    {
+        return LayoutMaterializer.Materialize(LayoutSchema.ParseLayouts(json)["t"], null, state);
+    }
 
     [Fact]
     public void Unrecognised_alignment_falls_to_the_zero_member()
     {
-        LayoutItem? item = Materialize("""{ "t": { "type": "dock", "h_alignment": "horizontal", "v_alignment": "up" } }""");
+        var item =
+            Materialize("""{ "t": { "type": "dock", "h_alignment": "horizontal", "v_alignment": "up" } }""");
 
         Assert.Equal(HorizontalAlignment.Left, item!.HorizontalAlignment);
         Assert.Equal(VerticalAlignment.Top, item.VerticalAlignment);
@@ -36,11 +38,11 @@ public sealed class LayoutMaterializerTests : IDisposable
     [Fact]
     public void Numbers_in_text_properties_keep_their_invariant_form()
     {
-        CultureInfo previous = CultureInfo.CurrentCulture;
+        var previous = CultureInfo.CurrentCulture;
         CultureInfo.CurrentCulture = new CultureInfo("de-DE");
         try
         {
-            LayoutItem? item = Materialize("""{ "t": { "type": "dock", "margin": 2.5, "min_width": 1.5 } }""");
+            var item = Materialize("""{ "t": { "type": "dock", "margin": 2.5, "min_width": 1.5 } }""");
 
             Assert.Equal("2.5", item!.Margin);
             Assert.Equal(1.5, item.MinWidth);
@@ -61,7 +63,7 @@ public sealed class LayoutMaterializerTests : IDisposable
     [Fact]
     public void Values_that_are_not_layouts_are_skipped()
     {
-        IReadOnlyDictionary<string, LayoutElementDto> layouts = LayoutSchema.ParseLayouts(
+        var layouts = LayoutSchema.ParseLayouts(
             """{ "map_enabled": true, "t": { "type": "array", "content": [ "stray", null, { "type": "array" } ] } }""");
 
         Assert.Null(layouts["map_enabled"]);
@@ -100,11 +102,11 @@ public sealed class LayoutMaterializerTests : IDisposable
             Path.Combine(_root, "manifest.json"),
             """{"package_uid":"test","package_version":"1.0","name":"Test"}""");
         File.WriteAllText(Path.Combine(_root, "maps.json"), """[{ "name": "light" }, { "name": "dark" }]""");
-        GamePack? package = GamePack.TryLoad(new PackDirectory(_root));
+        var package = GamePack.TryLoad(new PackDirectory(_root));
         Assert.NotNull(package);
 
-        using TrackerState state = new TrackerState("test");
-        using PackageInstance instance = PackageInstance.Adopt(state, package, null);
+        using var state = new TrackerState("test");
+        using var instance = PackageInstance.Adopt(state, package, null);
         Assert.True(state.Maps.IncrementalLoad("maps.json", package, state));
 
         var every = Assert.IsType<MapPanel>(Materialize("""{ "t": { "type": "map" } }""", state));
@@ -117,14 +119,14 @@ public sealed class LayoutMaterializerTests : IDisposable
     [Fact]
     public void Swapping_left_and_right_mirrors_the_dock_side_and_horizontal_margins()
     {
-        using TrackerState state = new TrackerState("test");
+        using var state = new TrackerState("test");
         state.Settings.SwapLeftRight = true;
 
-        LayoutItem? docked = Materialize("""{ "t": { "type": "dock", "dock": "left", "margin": "1,2,3,4" } }""", state);
+        var docked = Materialize("""{ "t": { "type": "dock", "dock": "left", "margin": "1,2,3,4" } }""", state);
         Assert.Equal("right", docked!.DockLocation);
         Assert.Equal("3,2,1,4", docked.Margin);
 
-        LayoutItem? top = Materialize("""{ "t": { "type": "dock", "dock": "top", "margin": "1,2,3,4" } }""", state);
+        var top = Materialize("""{ "t": { "type": "dock", "dock": "top", "margin": "1,2,3,4" } }""", state);
         Assert.Equal("top", top!.DockLocation);
         Assert.Equal("1,2,3,4", top.Margin);
     }
@@ -134,14 +136,14 @@ public sealed class LayoutMaterializerTests : IDisposable
     {
         Assert.Null(Materialize("""{ "t": { "type": "map", "maps": ["light"] } }"""));
 
-        LayoutItem? parent = Materialize("""
-                                         {
-                                             "t": {
-                                                 "type": "dock",
-                                                 "content": [{ "type": "map" }, { "type": "text", "text": "x" }]
-                                             }
-                                         }
-                                         """);
+        var parent = Materialize("""
+                                 {
+                                     "t": {
+                                         "type": "dock",
+                                         "content": [{ "type": "map" }, { "type": "text", "text": "x" }]
+                                     }
+                                 }
+                                 """);
 
         Assert.IsType<TextBlock>(Assert.Single(Assert.IsType<DockPanel>(parent).Children));
     }
@@ -149,17 +151,15 @@ public sealed class LayoutMaterializerTests : IDisposable
     [Fact]
     public void Every_real_layout_materializes()
     {
-        string[] files = LayoutCorpus.Files();
-        if (files.Length == 0)
-            return;
+        var files = LayoutCorpus.Files();
+        if (files.Length == 0) { return; }
 
-        int roots = 0;
+        var roots = 0;
         var failures = new List<string>();
-        foreach (string file in files)
+        foreach (var file in files)
         {
-            string json = File.ReadAllText(file);
-            if (json.TrimStart().FirstOrDefault() != '{')
-                continue;
+            var json = File.ReadAllText(file);
+            if (json.TrimStart().FirstOrDefault() != '{') { continue; }
 
             IReadOnlyDictionary<string, LayoutElementDto> layouts;
             try
@@ -176,7 +176,9 @@ public sealed class LayoutMaterializerTests : IDisposable
                 try
                 {
                     if (LayoutMaterializer.Materialize(entry.Value, null, null) != null)
+                    {
                         roots++;
+                    }
                 }
                 catch (Exception e)
                 {

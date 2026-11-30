@@ -1,13 +1,10 @@
-#nullable enable
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Text.RegularExpressions;
+using EmoTracker.Data.Abstracts;
 using EmoTracker.Data.Items;
-using EmoTracker.Data.Items.Schema.V1;
 using EmoTracker.Data.Packages;
 using EmoTracker.Data.Sessions;
+using System;
+using System.IO;
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace EmoTracker.Data.Tests.Items;
@@ -39,7 +36,7 @@ public class V1ItemLoadingTests : IDisposable
             File.WriteAllBytes(Path.Combine(_root, match.Groups[1].Value), OnePixelPng);
         }
 
-        GamePack? pack = GamePack.TryLoad(new PackDirectory(_root));
+        var pack = GamePack.TryLoad(new PackDirectory(_root));
         Assert.NotNull(pack);
         return pack;
     }
@@ -47,13 +44,14 @@ public class V1ItemLoadingTests : IDisposable
     [Fact]
     public void An_item_loaded_after_a_code_lookup_is_found_by_its_code()
     {
-        GamePack package = LoadPackWithItems("""[{ "name": "Left", "type": "toggle", "codes": "left", "img": "left.png" }]""");
+        var package =
+            LoadPackWithItems("""[{ "name": "Left", "type": "toggle", "codes": "left", "img": "left.png" }]""");
         File.WriteAllText(
             Path.Combine(_root, "more_items.json"),
             """[{ "name": "Right", "type": "toggle", "codes": "right", "img": "right.png" }]""");
         File.WriteAllBytes(Path.Combine(_root, "right.png"), OnePixelPng);
         var state = new TrackerState("test");
-        using PackageInstance packageInstance = PackageInstance.Adopt(state, package, null);
+        using var packageInstance = PackageInstance.Adopt(state, package, null);
 
         Assert.True(state.Items.IncrementalLoad("items.json", package, state: state));
         Assert.Equal("Left", Assert.IsAssignableFrom<ITrackableItem>(state.Items.FindObjectForCode("left")).Name);
@@ -87,13 +85,13 @@ public class V1ItemLoadingTests : IDisposable
                               { "name": "Blank", "type": "blank" }
                             ]
                             """;
-        GamePack package = LoadPackWithItems(json);
+        var package = LoadPackWithItems(json);
         var state = new TrackerState("test");
-        using PackageInstance packageInstance = PackageInstance.Adopt(state, package, null);
+        using var packageInstance = PackageInstance.Adopt(state, package, null);
 
         Assert.True(state.Items.IncrementalLoad("items.json", package, state: state));
 
-        ITrackableItem[] items = state.Items.Items.ToArray();
+        ITrackableItem[] items = [.. state.Items.Items];
         Assert.Collection(
             items,
             item => Assert.IsType<ToggleItem>(item),

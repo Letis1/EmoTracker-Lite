@@ -1,14 +1,18 @@
-#nullable enable
-using System.Text.Json;
 using EmoTracker.Data.Items.Schema.V1;
 using EmoTracker.Data.JSON;
+using System;
+using System.Text;
+using System.Text.Json;
 using Xunit;
 
 namespace EmoTracker.Data.Tests.JSON;
 
 public class TolerantJsonTests
 {
-    static string Strict(string json) => System.Text.Encoding.UTF8.GetString(TolerantJson.ToStrict(json).Span);
+    static string Strict(string json)
+    {
+        return Encoding.UTF8.GetString(TolerantJson.ToStrict(json).Span);
+    }
 
     [Theory]
     [InlineData("{ \"a\": 1 } }", "{\"a\":1}")]
@@ -26,17 +30,17 @@ public class TolerantJsonTests
     [Fact]
     public void Strings_keep_their_text()
     {
-        string strict = Strict("[ \"Candle\tShop\", \"2020-01-01\", \"1.50\" ]");
+        var strict = Strict("[ \"Candle\tShop\", \"2020-01-01\", \"1.50\" ]");
 
-        string[] values = JsonSerializer.Deserialize<string[]>(strict)!;
+        var values = JsonSerializer.Deserialize<string[]>(strict)!;
         Assert.Equal(["Candle\tShop", "2020-01-01", "1.50"], values);
     }
 
     [Fact]
     public void Text_without_a_value_is_rejected()
     {
-        Assert.ThrowsAny<System.Exception>(() => TolerantJson.ToStrict("// nothing here"));
-        Assert.ThrowsAny<System.Exception>(() => TolerantJson.ToStrict("{ \"a\": "));
+        Assert.ThrowsAny<Exception>(() => TolerantJson.ToStrict("// nothing here"));
+        Assert.ThrowsAny<Exception>(() => TolerantJson.ToStrict("{ \"a\": "));
     }
 
     [Fact]

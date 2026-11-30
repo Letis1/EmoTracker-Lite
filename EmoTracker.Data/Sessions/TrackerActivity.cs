@@ -19,6 +19,9 @@ public sealed class TrackerActivity
 
     public readonly struct Scope(TrackerActivity activity, string? previous) : IDisposable
     {
-        public void Dispose() => activity._current = previous;
+        public void Dispose()
+        {
+            activity._current = previous;
+        }
     }
 }

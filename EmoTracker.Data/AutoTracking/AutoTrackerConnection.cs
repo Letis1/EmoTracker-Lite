@@ -10,40 +10,38 @@ namespace EmoTracker.Data.AutoTracking;
 // Only the tracker state that uses it reads memory through it. All members run on the tracker thread.
 public sealed class AutoTrackerConnection : ObservableObject
 {
-    IAutoTrackingProvider? _activeProvider;
-    bool _connected;
-    IAutoTrackingProvider? _selectedProvider;
-    AutoTracker? _user;
-
     public static AutoTrackerConnection Instance { get; } = new AutoTrackerConnection();
 
-    public IAutoTrackingProvider? ActiveProvider => _activeProvider;
+    public IAutoTrackingProvider? ActiveProvider { get; private set; }
 
-    public bool Connected => _connected;
+    public bool Connected { get; private set; }
 
-    public IAutoTrackingProvider? SelectedProvider => _selectedProvider;
+    public IAutoTrackingProvider? SelectedProvider { get; private set; }
 
-    public AutoTracker? User => _user;
+    public AutoTracker? User { get; private set; }
 
-    public bool CanStart => _activeProvider == null && _selectedProvider?.DefaultDevice != null;
+    public bool CanStart => ActiveProvider == null && SelectedProvider?.DefaultDevice != null;
 
     public void Use(AutoTracker autoTracker)
     {
-        if (ReferenceEquals(_user, autoTracker)) { return; }
+        if (ReferenceEquals(User, autoTracker)) { return; }
 
-        _user = autoTracker;
-        if (_activeProvider != null && !autoTracker.Supports(_activeProvider))
+        User = autoTracker;
+        if (ActiveProvider != null && !autoTracker.Supports(ActiveProvider))
         {
             Stop();
         }
-        if (_selectedProvider != null && !autoTracker.Supports(_selectedProvider))
+
+        if (SelectedProvider != null && !autoTracker.Supports(SelectedProvider))
         {
             SetSelectedProvider(null);
         }
-        if (_activeProvider != null)
+
+        if (ActiveProvider != null)
         {
             autoTracker.OnConnectionStarted();
         }
+
         NotifyPropertyChanged(nameof(User));
     }
 
@@ -51,11 +49,11 @@ public sealed class AutoTrackerConnection : ObservableObject
     // as after uninstalling the open pack. Nothing reads memory then, so the connection and the device scan stop.
     public void Release(AutoTracker autoTracker)
     {
-        if (!ReferenceEquals(_user, autoTracker)) { return; }
+        if (!ReferenceEquals(User, autoTracker)) { return; }
 
         Stop();
         SetSelectedProvider(null);
-        _user = null;
+        User = null;
         NotifyPropertyChanged(nameof(User));
     }
 
@@ -67,14 +65,15 @@ public sealed class AutoTrackerConnection : ObservableObject
         {
             provider.DefaultDevice = provider.AvailableDevices[0];
         }
+
         NotifySelectionChanged();
     }
 
     public void SelectDevice(IAutoTrackingDevice device)
     {
-        if (_selectedProvider == null) { return; }
+        if (SelectedProvider == null) { return; }
 
-        _selectedProvider.DefaultDevice = device;
+        SelectedProvider.DefaultDevice = device;
         NotifySelectionChanged();
         if (CanStart)
         {
@@ -86,7 +85,7 @@ public sealed class AutoTrackerConnection : ObservableObject
     {
         if (!CanStart) { return; }
 
-        IAutoTrackingProvider provider = _selectedProvider!;
+        var provider = SelectedProvider!;
         try
         {
             await provider.ConnectAsync();
@@ -96,24 +95,25 @@ public sealed class AutoTrackerConnection : ObservableObject
             Log.Warn(e, "Connecting to {0} failed", provider.DisplayName);
             return;
         }
-        if (_activeProvider != null || !ReferenceEquals(_selectedProvider, provider)) { return; }
+
+        if (ActiveProvider != null || !ReferenceEquals(SelectedProvider, provider)) { return; }
 
         SetActiveProvider(provider);
-        _user?.OnConnectionStarted();
+        User?.OnConnectionStarted();
     }
 
     public void Stop()
     {
-        if (_activeProvider == null) { return; }
+        if (ActiveProvider == null) { return; }
 
         SetActiveProvider(null);
-        _user?.OnConnectionStopped();
+        User?.OnConnectionStopped();
     }
 
     public void Shutdown()
     {
         Stop();
-        foreach (IAutoTrackingProvider provider in AutoTrackingProviderRegistry.Instance.Providers)
+        foreach (var provider in AutoTrackingProviderRegistry.Instance.Providers)
         {
             try
             {
@@ -128,20 +128,19 @@ public sealed class AutoTrackerConnection : ObservableObject
 
     void SetActiveProvider(IAutoTrackingProvider? provider)
     {
-        IAutoTrackingProvider? previous = _activeProvider;
+        var previous = ActiveProvider;
         if (ReferenceEquals(previous, provider)) { return; }
 
-        _activeProvider = provider;
+        ActiveProvider = provider;
         if (previous != null)
         {
             previous.ConnectionStatusChanged -= OnConnectionStatusChanged;
             DisconnectInBackground(previous);
             StopScanningIfUnused(previous);
         }
-        if (provider != null)
-        {
-            provider.ConnectionStatusChanged += OnConnectionStatusChanged;
-        }
+
+        provider?.ConnectionStatusChanged += OnConnectionStatusChanged;
+
         SetConnected(provider?.IsConnected ?? false);
         NotifyPropertyChanged(nameof(ActiveProvider));
         NotifyPropertyChanged(nameof(CanStart));
@@ -149,25 +148,24 @@ public sealed class AutoTrackerConnection : ObservableObject
 
     void SetSelectedProvider(IAutoTrackingProvider? provider)
     {
-        IAutoTrackingProvider? previous = _selectedProvider;
+        var previous = SelectedProvider;
         if (ReferenceEquals(previous, provider)) { return; }
 
-        _selectedProvider = provider;
+        SelectedProvider = provider;
         if (previous != null)
         {
             previous.AvailableDevicesChanged -= OnAvailableDevicesChanged;
             StopScanningIfUnused(previous);
         }
-        if (provider != null)
-        {
-            provider.AvailableDevicesChanged += OnAvailableDevicesChanged;
-        }
+
+        provider?.AvailableDevicesChanged += OnAvailableDevicesChanged;
+
         NotifySelectionChanged();
     }
 
     void StopScanningIfUnused(IAutoTrackingProvider provider)
     {
-        if (ReferenceEquals(provider, _selectedProvider) || ReferenceEquals(provider, _activeProvider)) { return; }
+        if (ReferenceEquals(provider, SelectedProvider) || ReferenceEquals(provider, ActiveProvider)) { return; }
 
         provider.StopScanning();
     }
@@ -180,31 +178,36 @@ public sealed class AutoTrackerConnection : ObservableObject
 
     void SetConnected(bool connected)
     {
-        if (_connected == connected) { return; }
+        if (Connected == connected) { return; }
 
-        _connected = connected;
+        Connected = connected;
         NotifyPropertyChanged(nameof(Connected));
     }
 
-    void OnConnectionStatusChanged(object? sender, bool connected) =>
+    void OnConnectionStatusChanged(object? sender, bool connected)
+    {
         TrackerDispatch.Post(() =>
         {
-            if (_activeProvider != null)
+            if (ActiveProvider != null)
             {
                 SetConnected(connected);
             }
         });
+    }
 
-    void OnAvailableDevicesChanged(object? sender, EventArgs e) =>
+    void OnAvailableDevicesChanged(object? sender, EventArgs e)
+    {
         TrackerDispatch.Post(() =>
         {
-            IAutoTrackingProvider? provider = _selectedProvider;
+            var provider = SelectedProvider;
             if (provider != null && provider.DefaultDevice == null && provider.AvailableDevices.Count > 0)
             {
                 provider.DefaultDevice = provider.AvailableDevices[0];
             }
+
             NotifySelectionChanged();
         });
+    }
 
     static void DisconnectInBackground(IAutoTrackingProvider provider)
     {

@@ -1,7 +1,7 @@
 #nullable enable
+using EmoTracker.Data.Items.Schema;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using EmoTracker.Data.Items.Schema;
 
 namespace EmoTracker.Data.Layout.Schema;
 
@@ -13,21 +13,28 @@ public abstract record LayoutElementDto
     public string? Background { get; init; }
     public string? Foreground { get; init; }
     public string? Dock { get; init; }
+
     [JsonConverter(typeof(FlexibleStringConverter))]
     public string? Margin { get; init; }
+
     public string? HAlignment { get; init; }
     public string? VAlignment { get; init; }
     public double? Scale { get; init; }
     public double? Width { get; init; }
     public double? Height { get; init; }
+
     [JsonConverter(typeof(FlexibleStringConverter))]
     public string? MinWidth { get; init; }
+
     [JsonConverter(typeof(FlexibleStringConverter))]
     public string? MinHeight { get; init; }
+
     [JsonConverter(typeof(FlexibleStringConverter))]
     public string? MaxWidth { get; init; }
+
     [JsonConverter(typeof(FlexibleStringConverter))]
     public string? MaxHeight { get; init; }
+
     public double? CanvasLeft { get; init; }
     public double? CanvasTop { get; init; }
     public double? CanvasDepth { get; init; }
@@ -41,6 +48,7 @@ public sealed record ArrayLayoutDto : LayoutElementDto
     public const string Key = "array";
     public string? Orientation { get; init; }
     public string? Style { get; init; }
+
     [JsonConverter(typeof(LayoutContentConverter))]
     public LayoutElementDto[] Content { get; init; } = [];
 }
@@ -59,6 +67,7 @@ public sealed record ButtonPopupLayoutDto : LayoutElementDto
 public sealed record CanvasLayoutDto : LayoutElementDto
 {
     public const string Key = "canvas";
+
     [JsonConverter(typeof(LayoutContentConverter))]
     public LayoutElementDto[] Content { get; init; } = [];
 }
@@ -67,6 +76,7 @@ public sealed record ContainerLayoutDto : LayoutElementDto
 {
     public const string Key = "container";
     public const string GridKey = "grid";
+
     [JsonConverter(typeof(LayoutContentConverter))]
     public LayoutElementDto[] Content { get; init; } = [];
 }
@@ -74,6 +84,7 @@ public sealed record ContainerLayoutDto : LayoutElementDto
 public sealed record DockLayoutDto : LayoutElementDto
 {
     public const string Key = "dock";
+
     [JsonConverter(typeof(LayoutContentConverter))]
     public LayoutElementDto[] Content { get; init; } = [];
 }
@@ -84,6 +95,7 @@ public sealed record GroupLayoutDto : LayoutElementDto
     public string? Header { get; init; }
     public string? HeaderBackground { get; init; }
     public LayoutElementDto? HeaderContent { get; init; }
+
     [JsonConverter(typeof(LayoutContentConverter))]
     public LayoutElementDto[] Content { get; init; } = [];
 }
@@ -104,8 +116,10 @@ public sealed record ItemLayoutDto : LayoutElementDto
 public sealed record ItemGridLayoutDto : LayoutElementDto
 {
     public const string Key = "itemgrid";
+
     [JsonConverter(typeof(FlexibleStringConverter))]
     public string? ItemMargin { get; init; }
+
     public double? ItemSize { get; init; }
     public double? ItemWidth { get; init; }
     public double? ItemHeight { get; init; }
@@ -122,8 +136,7 @@ public sealed record LastClearedLocationDto : LayoutElementDto
 public sealed record LayoutReferenceDto : LayoutElementDto
 {
     public const string Key = "layout";
-    [JsonPropertyName("key")]
-    public string? LayoutKey { get; init; }
+    [JsonPropertyName("key")] public string? LayoutKey { get; init; }
 }
 
 public sealed record MapLayoutDto : LayoutElementDto
@@ -141,6 +154,7 @@ public sealed record RecentPinsLayoutDto : LayoutElementDto
     public int? NumItems { get; init; }
     public string? Orientation { get; init; }
     public string? Style { get; init; }
+
     [JsonConverter(typeof(LayoutContentConverter))]
     public LayoutElementDto[] Content { get; init; } = [];
 }
@@ -148,8 +162,10 @@ public sealed record RecentPinsLayoutDto : LayoutElementDto
 public sealed record ScrollLayoutDto : LayoutElementDto
 {
     public const string Key = "scroll";
+
     [JsonConverter(typeof(LayoutContentConverter))]
     public LayoutElementDto[] Content { get; init; } = [];
+
     public string? HorizontalScrollbarVisibility { get; init; }
     public string? VerticalScrollbarVisibility { get; init; }
 }
@@ -173,6 +189,7 @@ public sealed record TextLayoutDto : LayoutElementDto
 public sealed record ViewBoxLayoutDto : LayoutElementDto
 {
     public const string Key = "viewbox";
+
     [JsonConverter(typeof(LayoutContentConverter))]
     public LayoutElementDto[] Content { get; init; } = [];
 }

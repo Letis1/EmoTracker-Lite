@@ -2,121 +2,113 @@ using EmoTracker.Core;
 using EmoTracker.Data.Locations;
 using EmoTracker.Data.Locations.Schema;
 using EmoTracker.Data.Media;
+using EmoTracker.Data.Packages;
+using EmoTracker.Data.Sessions;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
-using EmoTracker.Data.Packages;
 
-namespace EmoTracker.Data
+namespace EmoTracker.Data;
+
+public class MapDatabase : ObservableObject
 {
-    public class MapDatabase : ObservableObject
+    internal TrackerState State { get; set; }
+
+    readonly ObservableCollection<Map> _maps = [];
+
+    public IEnumerable<Map> Maps => _maps;
+
+    public MapDatabase()
     {
-        internal Sessions.TrackerState State { get; set; }
+    }
 
-        ObservableCollection<Map> mMaps = new ObservableCollection<Map>();
+    public void Reset()
+    {
+        DisposeCollection(_maps);
+        _maps.Clear();
+    }
 
-        public IEnumerable<Map> Maps
+    public bool LegacyLoad(GamePack package, TrackerState state)
+    {
+        if (_maps.Count > 0) { return true; }
+
+        State?.Scripts.OutputWarning("Loading Legacy Maps");
+        using (new LoggingBlock(state?.Scripts))
         {
-            get { return mMaps; }
+            return IncrementalLoad("maps.json", package, state);
         }
+    }
 
-        public MapDatabase()
+    internal bool IncrementalLoad(string path, GamePack package, TrackerState state = null)
+    {
+        State?.Scripts.Output("Loading Maps: {0}", path);
+        using (new LoggingBlock(state?.Scripts))
         {
-        }
-
-        public void Reset()
-        {
-            DisposeCollection(mMaps);
-            mMaps.Clear();
-        }
-
-        public bool LegacyLoad(GamePack package, Sessions.TrackerState state)
-        {
-            if (mMaps.Count > 0)
-                return true;
-
-            this.State?.Scripts.OutputWarning("Loading Legacy Maps");
-            using (new LoggingBlock(state?.Scripts))
+            try
             {
-                return IncrementalLoad("maps.json", package, state);
-            }
-        }
-
-        internal bool IncrementalLoad(string path, GamePack package, Sessions.TrackerState state = null)
-        {
-            this.State?.Scripts.Output("Loading Maps: {0}", path);
-            using (new LoggingBlock(state?.Scripts))
-            {
-                try
+                using var s = package.Open(path, state?.PackageInstance?.ActiveVariant);
+                if (s != null)
                 {
-                    using (Stream s = package.Open(path, state?.PackageInstance?.ActiveVariant))
+                    using var reader = new StreamReader(s);
+                    foreach (var dto in MapSchema.ParseMapList(reader.ReadToEnd()))
                     {
-                        if (s != null)
-                        {
-                            using (StreamReader reader = new StreamReader(s))
-                            {
-                                foreach (MapDto dto in MapSchema.ParseMapList(reader.ReadToEnd()))
-                                {
-                                    Map map = new Map();
-                                    map.OwnerState = state;
-                                    map.Name = dto.Name;
-                                    map.LocationSize = dto.LocationSize ?? 70.0;
-                                    map.LocationBorderThickness = dto.LocationBorderThickness ?? 8.0;
-                                    map.Image = ImageReference.FromPackRelativePath(state?.PackageInstance, dto.Img, dto.ImgMods);
-                                    mMaps.Add(map);
-                                }
-                            }
-                        }
-                        else
-                        {
-                            this.State?.Scripts.Output("File not found");
-                        }
+                        var map = new Map();
+                        map.OwnerState = state;
+                        map.Name = dto.Name;
+                        map.LocationSize = dto.LocationSize ?? 70.0;
+                        map.LocationBorderThickness = dto.LocationBorderThickness ?? 8.0;
+                        map.Image = ImageReference.FromPackRelativePath(state?.PackageInstance, dto.Img,
+                            dto.ImgMods);
+                        _maps.Add(map);
                     }
-
-                    return true;
                 }
-                catch (Exception e)
+                else
                 {
-                    this.State?.Scripts.OutputException(e);
-                    return false;
+                    State?.Scripts.Output("File not found");
                 }
+
+                return true;
+            }
+            catch (Exception e)
+            {
+                State?.Scripts.OutputException(e);
+                return false;
+            }
+        }
+    }
+
+    public Map FindMap(string name)
+    {
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            foreach (var m in _maps)
+            {
+                if (name.Equals(m.Name, StringComparison.OrdinalIgnoreCase)) { return m; }
             }
         }
 
-        public Map FindMap(string name)
-        {
-            if (!string.IsNullOrWhiteSpace(name))
-            {
-                foreach (Map m in mMaps)
-                {
-                    if (name.Equals(m.Name, StringComparison.OrdinalIgnoreCase))
-                        return m;
-                }
-            }
+        return null;
+    }
 
-            return null;
-        }
-
-        internal void MarkVisibilityDirty()
+    internal void MarkVisibilityDirty()
+    {
+        foreach (var m in _maps)
         {
-            foreach (Map m in mMaps)
+            foreach (var l in m.Locations)
             {
-                foreach (MapLocation l in m.Locations)
-                {
-                    l.MarkVisibilityDirty();
-                }
+                l.MarkVisibilityDirty();
             }
         }
+    }
 
-        internal void UpdateVisibilityIfNecessary()
+    internal void UpdateVisibilityIfNecessary()
+    {
+        foreach (var m in _maps)
         {
-            foreach (Map m in mMaps)
+            foreach (var l in m.Locations)
             {
-                foreach (MapLocation l in m.Locations)
-                {
-                    l.UpdateVisibilityIfNecessary();
-                }
+                l.UpdateVisibilityIfNecessary();
             }
         }
     }

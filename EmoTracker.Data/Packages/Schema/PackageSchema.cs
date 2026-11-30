@@ -1,8 +1,8 @@
 #nullable enable
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using EmoTracker.Data.Items.Schema;
 using EmoTracker.Data.JSON;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace EmoTracker.Data.Packages.Schema;
 
@@ -24,8 +24,12 @@ public static class PackageSchema
     }
 
     public static ManifestDto? ParseManifest(string json)
-        => JsonSerializer.Deserialize<ManifestDto>(TolerantJson.ToStrict(json).Span, Options);
+    {
+        return JsonSerializer.Deserialize<ManifestDto>(TolerantJson.ToStrict(json).Span, Options);
+    }
 
     public static PackageSettingsDto? ParsePackageSettings(string json)
-        => JsonSerializer.Deserialize<PackageSettingsDto>(TolerantJson.ToStrict(json).Span, Options);
+    {
+        return JsonSerializer.Deserialize<PackageSettingsDto>(TolerantJson.ToStrict(json).Span, Options);
+    }
 }

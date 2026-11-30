@@ -1,46 +1,43 @@
 using EmoTracker.Core;
 using EmoTracker.Data.Layout;
-using EmoTracker.Data.Sessions;
 using System;
 using System.Globalization;
-
 using Avalonia.Data.Converters;
 
-namespace EmoTracker.UI.Converters
+namespace EmoTracker.UI.Converters;
+
+public class LayoutReferenceConverter : Singleton<LayoutReferenceConverter>, IValueConverter
 {
-    public class LayoutReferenceConverter : Singleton<LayoutReferenceConverter>, IValueConverter
+    public static Func<LayoutManager> ActiveLayoutsResolver { get; set; }
+
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        public static Func<LayoutManager> ActiveLayoutsResolver { get; set; }
+        var layouts = ActiveLayoutsResolver?.Invoke();
+        if (layouts == null) { return null; }
 
-        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        if (value != null)
         {
-            var layouts = ActiveLayoutsResolver?.Invoke();
-            if (layouts == null) return null;
-
-            if (value != null)
+            try
             {
-                try
-                {
-                    return layouts.FindLayout(value.ToString());
-                }
-                catch { }
+                return layouts.FindLayout(value.ToString());
             }
-
-            if (parameter != null)
-            {
-                try
-                {
-                    return layouts.FindLayout(parameter.ToString());
-                }
-                catch { }
-            }
-
-            return null;
+            catch { }
         }
 
-        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        if (parameter != null)
         {
-            throw new NotImplementedException();
+            try
+            {
+                return layouts.FindLayout(parameter.ToString());
+            }
+            catch { }
         }
+
+        return null;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        throw new NotImplementedException();
     }
 }

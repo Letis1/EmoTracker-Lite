@@ -1,157 +1,163 @@
-using System.Collections.Generic;
-using EmoTracker.Core;
 using EmoTracker.Data.Locations;
+using EmoTracker.Data.Sessions;
+using System.Collections.Generic;
+using System.ComponentModel;
 
-namespace EmoTracker.Data.Items
+namespace EmoTracker.Data.Items;
+
+public class SectionChestsProxyItem : ItemBase
 {
-    public class SectionChestsProxyItem : ItemBase
+    readonly CodeProvider _codeProvider = new CodeProvider();
+    Section _subscribedSection;
+
+    public SectionChestsProxyItem()
     {
-        CodeProvider mCodeProvider = new CodeProvider();
+    }
 
-        Section mSection;
-        Section mSubscribedSection;
+    SessionSettings _subscribedSettings;
 
-        public SectionChestsProxyItem()
+    void RewireSettingsSubscription()
+    {
+        _subscribedSettings?.PropertyChanged -= Settings_PropertyChanged;
+        _subscribedSettings = null;
+
+        var settings = OwnerState?.Settings;
+        if (settings != null)
         {
+            settings.PropertyChanged += Settings_PropertyChanged;
+            _subscribedSettings = settings;
         }
+    }
 
-        Sessions.SessionSettings mSubscribedSettings;
-        void RewireSettingsSubscription()
-        {
-            if (mSubscribedSettings != null)
-            {
-                mSubscribedSettings.PropertyChanged -= Settings_PropertyChanged;
-                mSubscribedSettings = null;
-            }
-            var settings = this.OwnerState?.Settings;
-            if (settings != null)
-            {
-                settings.PropertyChanged += Settings_PropertyChanged;
-                mSubscribedSettings = settings;
-            }
-        }
-
-        private void Settings_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
-        {
-            if (e.PropertyName == nameof(Sessions.SessionSettings.AlwaysAllowClearing))
-                RefreshState();
-        }
-
-        public Section Section
-        {
-            get { return mSection; }
-            protected set
-            {
-                if (ReferenceEquals(mSection, value)) return;
-                NotifyPropertyChanging();
-                if (mSubscribedSection != null)
-                {
-                    mSubscribedSection.PropertyChanged -= Section_PropertyChanged;
-                    mSubscribedSection = null;
-                }
-                mSection = value;
-                if (value != null)
-                {
-                    value.PropertyChanged += Section_PropertyChanged;
-                    mSubscribedSection = value;
-                }
-                NotifyPropertyChanged();
-                RefreshState();
-            }
-        }
-
-        private void Section_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
+    void Settings_PropertyChanged(object sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SessionSettings.AlwaysAllowClearing))
         {
             RefreshState();
         }
+    }
 
-        public uint Count
+    public Section Section
+    {
+        get;
+        protected set
         {
-            get
+            if (ReferenceEquals(field, value)) { return; }
+
+            NotifyPropertyChanging();
+            _subscribedSection?.PropertyChanged -= Section_PropertyChanged;
+            _subscribedSection = null;
+
+            field = value;
+            if (value != null)
             {
-                var s = Section;
-                if (s != null)
-                    return s.AvailableChestCount;
-
-                return 0;
+                value.PropertyChanged += Section_PropertyChanged;
+                _subscribedSection = value;
             }
+
+            NotifyPropertyChanged();
+            RefreshState();
         }
+    }
 
-        bool AllowManipulation
-        {
-            get
-            {
-                var s = Section;
-                if (s != null && s.Visible)
-                {
-                    bool alwaysAllow = this.OwnerState?.Settings?.AlwaysAllowClearing
-                                       ?? ApplicationSettings.Instance.AlwaysAllowClearing;
-                    if (alwaysAllow || s.AccessibilityLevel != AccessibilityLevel.None)
-                        return true;
-                }
+    void Section_PropertyChanged(object sender, PropertyChangedEventArgs e)
+    {
+        RefreshState();
+    }
 
-                return false;
-            }
-        }
-
-        public override void AdvanceToCode(string code = null)
-        {
-        }
-
-        public override bool CanProvideCode(string code)
-        {
-            return mCodeProvider.ProvidesCode(code);
-        }
-
-        public override IEnumerable<string> GetAllProvidedCodes() => mCodeProvider.ProvidedCodes;
-
-        public override void OnLeftClick()
+    public uint Count
+    {
+        get
         {
             var s = Section;
-            if (AllowManipulation && s.AvailableChestCount > 0)
-                --s.AvailableChestCount;
+            return s != null ? s.AvailableChestCount : 0;
         }
+    }
 
-        public override void OnRightClick()
+    bool AllowManipulation
+    {
+        get
         {
             var s = Section;
-            if (AllowManipulation && s.AvailableChestCount < s.ChestCount)
-                ++s.AvailableChestCount;
-        }
-
-        public override uint ProvidesCode(string code)
-        {
-            if (CanProvideCode(code))
-                return Count;
-
-            return 0;
-        }
-
-        private void RefreshState()
-        {
-            var s = Section;
-            if (s != null)
+            if (s != null && s.Visible)
             {
-                BadgeText = Count.ToString();
+                var alwaysAllow = OwnerState?.Settings?.AlwaysAllowClearing
+                                  ?? ApplicationSettings.Instance.AlwaysAllowClearing;
+                if (alwaysAllow || s.AccessibilityLevel != AccessibilityLevel.None) { return true; }
+            }
 
-                if (Count >= s.ChestCount)
-                    BadgeTextColor = "#00ff00";
-                else
-                    BadgeTextColor = "WhiteSmoke";
+            return false;
+        }
+    }
 
-                if (Count == 0)
-                    Icon = AllowManipulation ? s.OpenChestImage : s.UnavailableOpenChestImage;
-                else
-                    Icon = AllowManipulation ? s.ClosedChestImage : s.UnavailableClosedChestImage;
+    public override void AdvanceToCode(string code = null)
+    {
+    }
+
+    public override bool CanProvideCode(string code)
+    {
+        return _codeProvider.ProvidesCode(code);
+    }
+
+    public override IEnumerable<string> GetAllProvidedCodes()
+    {
+        return _codeProvider.ProvidedCodes;
+    }
+
+    public override void OnLeftClick()
+    {
+        var s = Section;
+        if (AllowManipulation && s.AvailableChestCount > 0)
+        {
+            --s.AvailableChestCount;
+        }
+    }
+
+    public override void OnRightClick()
+    {
+        var s = Section;
+        if (AllowManipulation && s.AvailableChestCount < s.ChestCount)
+        {
+            ++s.AvailableChestCount;
+        }
+    }
+
+    public override uint ProvidesCode(string code)
+    {
+        return CanProvideCode(code) ? Count : 0;
+    }
+
+    void RefreshState()
+    {
+        var s = Section;
+        if (s != null)
+        {
+            BadgeText = Count.ToString();
+
+            if (Count >= s.ChestCount)
+            {
+                BadgeTextColor = "#00ff00";
+            }
+            else
+            {
+                BadgeTextColor = "WhiteSmoke";
+            }
+
+            if (Count == 0)
+            {
+                Icon = AllowManipulation ? s.OpenChestImage : s.UnavailableOpenChestImage;
+            }
+            else
+            {
+                Icon = AllowManipulation ? s.ClosedChestImage : s.UnavailableClosedChestImage;
             }
         }
+    }
 
-        internal void InitializePack(string codes, Section section)
-        {
-            mCodeProvider.AddCodes(codes);
-            Section = section;
-            RewireSettingsSubscription();
-        }
-
+    internal void InitializePack(string codes, Section section)
+    {
+        _codeProvider.AddCodes(codes);
+        Section = section;
+        RewireSettingsSubscription();
     }
 }

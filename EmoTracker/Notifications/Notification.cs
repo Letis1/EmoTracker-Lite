@@ -2,55 +2,54 @@ using EmoTracker.Core;
 using EmoTracker.Data.Scripting;
 using System;
 
-namespace EmoTracker.Notifications
+namespace EmoTracker.Notifications;
+
+public abstract class Notification : ObservableObject
 {
-    public abstract class Notification : ObservableObject
+    public NotificationType Type
     {
-        NotificationType mType = NotificationType.Message;
-        public NotificationType Type
+        get;
+        set => SetProperty(ref field, value);
+    } = NotificationType.Message;
+
+    public DateTime ExpirationTime
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
+
+    public bool Expired
+    {
+        get;
+        set => SetProperty(ref field, value);
+    } = false;
+
+    public DelegateCommand ForceExpireCommand { get; }
+
+    protected Notification(int timeout)
+    {
+        if (timeout < 0)
         {
-            get { return mType; }
-            set { SetProperty(ref mType, value); }
+            ExpirationTime = DateTime.Now.AddSeconds(10);
+        }
+        else if (timeout > 0)
+        {
+            ExpirationTime = DateTime.Now.AddMilliseconds(timeout);
+        }
+        else
+        {
+            ExpirationTime = DateTime.MaxValue;
         }
 
-        DateTime mExpirationTime;
-        public DateTime ExpirationTime
-        {
-            get { return mExpirationTime; }
-            set { SetProperty(ref mExpirationTime, value); }
-        }
+        ForceExpireCommand = new DelegateCommand(ForceExpireNotification);
+    }
 
-        bool mbExpired = false;
-        public bool Expired
-        {
-            get { return mbExpired; }
-            set { SetProperty(ref mbExpired, value); }
-        }
+    public event EventHandler ForceExpired;
 
-        DelegateCommand mForceExpireCommand;
-        public DelegateCommand ForceExpireCommand
-        {
-            get { return mForceExpireCommand; }
-        }
-
-        protected Notification(int timeout)
-        {
-            if (timeout < 0)
-                ExpirationTime = DateTime.Now.AddSeconds(10);
-            else if (timeout > 0)
-                ExpirationTime = DateTime.Now.AddMilliseconds(timeout);
-            else
-                ExpirationTime = DateTime.MaxValue;
-
-            mForceExpireCommand = new DelegateCommand(ForceExpireNotification);
-        }
-        public event EventHandler ForceExpired;
-
-        private void ForceExpireNotification(object obj)
-        {
-            ExpirationTime = DateTime.Now;
-            Expired = true;
-            ForceExpired?.Invoke(this, EventArgs.Empty);
-        }
+    void ForceExpireNotification(object obj)
+    {
+        ExpirationTime = DateTime.Now;
+        Expired = true;
+        ForceExpired?.Invoke(this, EventArgs.Empty);
     }
 }

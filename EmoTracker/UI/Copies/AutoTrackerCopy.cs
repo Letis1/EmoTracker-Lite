@@ -2,7 +2,7 @@
 using EmoTracker.Data.AutoTracking;
 using System.Collections.Generic;
 
-namespace EmoTracker.UI;
+namespace EmoTracker.UI.Copies;
 
 public sealed class AutoTrackerCopy(AutoTracker model) : CopyBase
 {

@@ -1,158 +1,149 @@
-#nullable enable annotations
-using Avalonia.Controls;
-using Avalonia.Data.Converters;
-using Avalonia.Interactivity;
-using Avalonia.Media;
-using Avalonia.Threading;
+#nullable enable
 using EmoTracker.Core;
-using EmoTracker.Data;
 using EmoTracker.UI.Media.Utility;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Avalonia.Controls;
+using Avalonia.Data.Converters;
+using Avalonia.Interactivity;
+using Avalonia.Media;
 
-namespace EmoTracker.UI
+namespace EmoTracker.UI;
+
+public partial class OverrideExportDialog : Window
 {
-    public partial class OverrideExportDialog : Window
+    public class FileRecord(string path) : ObservableObject
     {
-        public class FileRecord : EmoTracker.Core.ObservableObject
+        public bool ExportOverride
         {
-            string mPath;
-            bool mbExportOverride = false;
-            IImage? mPreviewSource;
-            string? mToolTip;
+            get;
+            set => SetProperty(ref field, value);
+        } = false;
 
-            public bool ExportOverride
+        public string Path { get; } = path;
+
+        public IImage? PreviewSource
+        {
+            get;
+            set => SetProperty(ref field, value);
+        }
+
+        public string? ToolTip
+        {
+            get;
+            set => SetProperty(ref field, value);
+        }
+    }
+
+    public static readonly IValueConverter ExportOverrideToBackgroundConverter =
+        new FuncValueConverter<bool, IBrush>(v =>
+            v ? new SolidColorBrush(Color.Parse("#353535")) : Brushes.Transparent);
+
+    public static readonly IValueConverter ExportOverrideToForegroundConverter =
+        new FuncValueConverter<bool, IBrush>(v =>
+            v ? new SolidColorBrush(Color.Parse("#00ff00")) : Brushes.WhiteSmoke);
+
+    readonly List<FileRecord> _fileRecords;
+
+    public ObservableCollection<FileRecord> Records { get; }
+
+    public string? FilterText
+    {
+        get;
+        set
+        {
+            field = value;
+            RefreshFilter();
+        }
+    }
+
+    public OverrideExportDialog()
+    {
+        _fileRecords = [];
+
+        if (ApplicationModel.Instance.ActiveGamePackage != null)
+        {
+            foreach (var file in ApplicationModel.Instance.ActiveGamePackage.ContentFiles)
             {
-                get => mbExportOverride;
-                set => SetProperty(ref mbExportOverride, value);
-            }
-
-            public string Path => mPath;
-
-            public FileRecord(string path)
-            {
-                mPath = path;
-            }
-
-            public IImage? PreviewSource
-            {
-                get => mPreviewSource;
-                set => SetProperty(ref mPreviewSource, value);
-            }
-
-            public string? ToolTip
-            {
-                get => mToolTip;
-                set => SetProperty(ref mToolTip, value);
+                _fileRecords.Add(new FileRecord(file));
             }
         }
 
-        public static readonly IValueConverter ExportOverrideToBackgroundConverter =
-            new FuncValueConverter<bool, IBrush>(v =>
-                v ? new SolidColorBrush(Color.Parse("#353535")) : Brushes.Transparent);
+        Records = new ObservableCollection<FileRecord>(_fileRecords);
 
-        public static readonly IValueConverter ExportOverrideToForegroundConverter =
-            new FuncValueConverter<bool, IBrush>(v =>
-                v ? new SolidColorBrush(Color.Parse("#00ff00")) : Brushes.WhiteSmoke);
+        InitializeComponent();
+        DataContext = this;
 
-        private readonly List<FileRecord> mFileRecords;
-        private readonly ObservableCollection<FileRecord> mFilteredRecords;
+        _ = LoadFileIconsAsync();
+    }
 
-        private string? mFilterText;
+    async Task LoadFileIconsAsync()
+    {
+        var package = ApplicationModel.Instance.ActiveGamePackage;
+        if (package == null) { return; }
 
-        public ObservableCollection<FileRecord> Records => mFilteredRecords;
-
-        public string? FilterText
+        foreach (var record in _fileRecords)
         {
-            get => mFilterText;
-            set
-            {
-                mFilterText = value;
-                RefreshFilter();
-            }
-        }
+            var file = record.Path;
+            IImage? img = null;
+            var isImagePreview = false;
 
-        public OverrideExportDialog()
-        {
-            mFileRecords = new List<FileRecord>();
-
-            if (ApplicationModel.Instance.ActiveGamePackage != null)
+            await Task.Run(() =>
             {
-                foreach (string file in ApplicationModel.Instance.ActiveGamePackage.ContentFiles)
+                img = IconUtility.GetImage(
+                    package.OpenContent(file));
+                isImagePreview = img != null;
+
+                if (img == null)
                 {
-                    mFileRecords.Add(new FileRecord(file));
-                }
-            }
-
-            mFilteredRecords = new ObservableCollection<FileRecord>(mFileRecords);
-
-            InitializeComponent();
-            DataContext = this;
-
-            _ = LoadFileIconsAsync();
-        }
-
-        private async Task LoadFileIconsAsync()
-        {
-            var package = ApplicationModel.Instance.ActiveGamePackage;
-            if (package == null) return;
-
-            foreach (var record in mFileRecords)
-            {
-                var file = record.Path;
-                IImage? img = null;
-                bool isImagePreview = false;
-
-                await Task.Run(() =>
-                {
+                    var ext = Path.GetExtension(file)
+                        .TrimStart('.')
+                        .ToLowerInvariant();
                     img = IconUtility.GetImage(
-                        package.OpenContent(file));
-                    isImagePreview = img != null;
+                        new Uri($"avares://EmoTrackerLite/Resources/filetype_{ext}.png"));
+                }
+            });
 
-                    if (img == null)
-                    {
-                        string ext = System.IO.Path.GetExtension(file)
-                            .TrimStart('.')
-                            .ToLowerInvariant();
-                        img = IconUtility.GetImage(
-                            new Uri($"avares://EmoTrackerLite/Resources/filetype_{ext}.png"));
-                    }
-                });
-
-                if (img != null)
+            if (img != null)
+            {
+                record.PreviewSource = img;
+                if (isImagePreview)
                 {
-                    record.PreviewSource = img;
-                    if (isImagePreview)
-                        record.ToolTip = file;
+                    record.ToolTip = file;
                 }
             }
         }
+    }
 
-        private void RefreshFilter()
+    void RefreshFilter()
+    {
+        var filtered = string.IsNullOrWhiteSpace(FilterText)
+            ? _fileRecords
+            :
+            [
+                .. _fileRecords.Where(r =>
+                    r.Path.Contains(FilterText, StringComparison.OrdinalIgnoreCase)),
+            ];
+
+        Records.Clear();
+        foreach (var record in filtered)
         {
-            var filtered = string.IsNullOrWhiteSpace(mFilterText)
-                ? mFileRecords
-                : mFileRecords.Where(r =>
-                    r.Path.Contains(mFilterText, StringComparison.OrdinalIgnoreCase))
-                    .ToList();
-
-            mFilteredRecords.Clear();
-            foreach (var record in filtered)
-                mFilteredRecords.Add(record);
+            Records.Add(record);
         }
+    }
 
-        private void ExportOverridesButton_Click(object? sender, RoutedEventArgs e)
+    void ExportOverridesButton_Click(object? sender, RoutedEventArgs e)
+    {
+        foreach (var record in _fileRecords)
         {
-            foreach (FileRecord record in mFileRecords)
+            if (record.ExportOverride)
             {
-                if (record.ExportOverride)
-                {
-                    ApplicationModel.Instance.ActiveGamePackage?.ExportUserOverride(record.Path);
-                    Close();
-                }
+                ApplicationModel.Instance.ActiveGamePackage?.ExportUserOverride(record.Path);
+                Close();
             }
         }
     }

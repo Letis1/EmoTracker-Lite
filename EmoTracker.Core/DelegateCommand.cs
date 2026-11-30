@@ -2,105 +2,84 @@ using System;
 using System.Threading.Tasks;
 using System.Windows.Input;
 
-namespace EmoTracker.Core
+namespace EmoTracker.Core;
+
+public abstract class DelegateCommandBase(Predicate<object> predicate) : ICommand
 {
-    public abstract class DelegateCommandBase : ICommand
+    readonly Predicate<object> _predicate = predicate;
+
+    public bool IsExecuting { get; private set; }
+
+    public event EventHandler CanExecuteChanged;
+
+    public abstract void Execute(object parameter);
+
+    public bool CanExecute(object parameter)
     {
-        private readonly Predicate<object> m_predicate;
-        private bool m_isExecuting;
+        if (IsExecuting) { return false; }
 
-        public bool IsExecuting { get { return m_isExecuting; } }
-
-        public event EventHandler CanExecuteChanged;
-
-        protected DelegateCommandBase(Predicate<object> predicate)
-        {
-            m_predicate = predicate;
-        }
-
-        public abstract void Execute(object parameter);
-
-        public bool CanExecute(object parameter)
-        {
-            if (m_isExecuting)
-                return false;
-
-            if (m_predicate == null)
-                return true;
-
-            return m_predicate(parameter);
-        }
-
-        public void RaiseCanExecuteChanged()
-        {
-            CanExecuteChanged?.Invoke(this, EventArgs.Empty);
-        }
-
-        protected void SetExecuting(bool value)
-        {
-            m_isExecuting = value;
-            RaiseCanExecuteChanged();
-        }
+        return _predicate == null || _predicate(parameter);
     }
 
-    public class DelegateCommand : DelegateCommandBase
+    public void RaiseCanExecuteChanged()
     {
-        private readonly Action<object> m_action;
-
-        public DelegateCommand(Action<object> action)
-            : this(action, null)
-        {
-        }
-
-        public DelegateCommand(Action<object> action, Predicate<object> predicate)
-            : base(predicate)
-        {
-            m_action = action;
-        }
-
-        public override void Execute(object parameter)
-        {
-            SetExecuting(true);
-            try
-            {
-                m_action(parameter);
-            }
-            finally
-            {
-                SetExecuting(false);
-            }
-        }
+        CanExecuteChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    public class AsyncDelegateCommand : DelegateCommandBase
+    protected void SetExecuting(bool value)
     {
-        private readonly Func<object, Task> m_action;
-        private readonly Action<Exception> m_onFailure;
+        IsExecuting = value;
+        RaiseCanExecuteChanged();
+    }
+}
 
-        public AsyncDelegateCommand(Func<object, Task> action, Action<Exception> onFailure, Predicate<object> predicate = null)
-            : base(predicate)
+public class DelegateCommand(Action<object> action, Predicate<object> predicate) : DelegateCommandBase(predicate)
+{
+    readonly Action<object> _action = action;
+
+    public DelegateCommand(Action<object> action)
+        : this(action, null)
+    {
+    }
+
+    public override void Execute(object parameter)
+    {
+        SetExecuting(true);
+        try
         {
-            m_action = action;
-            m_onFailure = onFailure;
+            _action(parameter);
         }
-
-        // ICommand.Execute returns void, so this is where the task ends. A failure goes to the callback
-        // instead of escaping into the dispatcher, where it would take the app down.
-        public override async void Execute(object parameter)
+        finally
         {
-            SetExecuting(true);
-            try
-            {
-                await m_action(parameter);
-            }
-            catch (Exception e)
-            {
-                m_onFailure(e);
-            }
-            finally
-            {
-                SetExecuting(false);
-            }
+            SetExecuting(false);
+        }
+    }
+}
+
+public class AsyncDelegateCommand(
+    Func<object, Task> action,
+    Action<Exception> onFailure,
+    Predicate<object> predicate = null) : DelegateCommandBase(predicate)
+{
+    readonly Func<object, Task> _action = action;
+    readonly Action<Exception> _onFailure = onFailure;
+
+    // ICommand.Execute returns void, so this is where the task ends. A failure goes to the callback
+    // instead of escaping into the dispatcher, where it would take the app down.
+    public override async void Execute(object parameter)
+    {
+        SetExecuting(true);
+        try
+        {
+            await _action(parameter);
+        }
+        catch (Exception e)
+        {
+            _onFailure(e);
+        }
+        finally
+        {
+            SetExecuting(false);
         }
     }
 }

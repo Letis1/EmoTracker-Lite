@@ -21,18 +21,23 @@ public sealed class PackDirectory(string root)
 
     public Stream? Open(string path)
     {
-        string? resolved = Resolve(path);
+        var resolved = Resolve(path);
         return resolved == null ? null : File.OpenRead(resolved);
     }
 
-    public bool Exists(string path) => Resolve(path) != null;
+    public bool Exists(string path)
+    {
+        return Resolve(path) != null;
+    }
 
-    public string? Locate(string path) =>
-        string.IsNullOrWhiteSpace(path) ? null : PackagePath.ResolveWithinRoot(Root, path);
+    public string? Locate(string path)
+    {
+        return string.IsNullOrWhiteSpace(path) ? null : PackagePath.ResolveWithinRoot(Root, path);
+    }
 
     string? Resolve(string path)
     {
-        string? resolved = Locate(path);
+        var resolved = Locate(path);
         return resolved != null && File.Exists(resolved) ? resolved : null;
     }
 
@@ -40,12 +45,12 @@ public sealed class PackDirectory(string root)
     {
         try
         {
-            foreach (string child in Directory.EnumerateDirectories(directory))
+            foreach (var child in Directory.EnumerateDirectories(directory))
             {
                 Collect(child, files);
             }
 
-            foreach (string file in Directory.EnumerateFiles(directory))
+            foreach (var file in Directory.EnumerateFiles(directory))
             {
                 files.Add(Path.GetRelativePath(Root, file).Replace(Path.DirectorySeparatorChar, '/'));
             }

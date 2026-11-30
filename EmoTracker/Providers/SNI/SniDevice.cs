@@ -1,219 +1,231 @@
 using EmoTracker.Data.AutoTracking;
-using Google.Protobuf;
-using Grpc.Net.Client;
-using Serilog;
-using SNI;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Grpc.Core;
+using Serilog;
+using SNI;
 
-namespace EmoTracker.Providers.SNI
+namespace EmoTracker.Providers.SNI;
+
+public class SniDevice : IAutoTrackingDevice
 {
-    public class SniDevice : IAutoTrackingDevice
+    readonly SniProvider _parentProvider;
+    readonly List<IProviderOperation> _operations;
+    MemoryMapping _detectedMapping = MemoryMapping.Unknown;
+    DeviceMemory.DeviceMemoryClient _memoryClient;
+    DeviceControl.DeviceControlClient _controlClient;
+
+    public SniDevice(string uri, string displayName, IEnumerable<DeviceCapability> capabilities,
+        SniProvider parentProvider)
     {
-        readonly string mUri;
-        readonly string mDisplayName;
-        readonly SniProvider mParentProvider;
-        readonly List<IProviderOperation> mOperations;
+        Id = uri;
+        DisplayName = displayName;
+        _parentProvider = parentProvider;
 
-        bool mConnected;
-        MemoryMapping mDetectedMapping = MemoryMapping.Unknown;
-        DeviceMemory.DeviceMemoryClient mMemoryClient;
-        DeviceControl.DeviceControlClient mControlClient;
+        _operations = [];
 
-        public SniDevice(string uri, string displayName, IEnumerable<DeviceCapability> capabilities, SniProvider parentProvider)
+        if (capabilities.Contains(DeviceCapability.ResetSystem))
         {
-            mUri = uri;
-            mDisplayName = displayName;
-            mParentProvider = parentProvider;
-
-            mOperations = new List<IProviderOperation>();
-
-            if (capabilities.Contains(DeviceCapability.ResetSystem))
-                mOperations.Add(new SniProviderOperation("reset_system", "Reset System", () => mConnected, async () =>
-                {
-                    if (mControlClient != null)
-                        await mControlClient.ResetSystemAsync(new ResetSystemRequest { Uri = mUri }, SniProvider.Deadline()).ConfigureAwait(false);
-                }));
-
-            if (capabilities.Contains(DeviceCapability.ResetToMenu))
-                mOperations.Add(new SniProviderOperation("reset_to_menu", "Reset to Menu", () => mConnected, async () =>
-                {
-                    if (mControlClient != null)
-                        await mControlClient.ResetToMenuAsync(new ResetToMenuRequest { Uri = mUri }, SniProvider.Deadline()).ConfigureAwait(false);
-                }));
-        }
-
-        public string Id => mUri;
-        public string DisplayName => mDisplayName;
-        public bool IsConnected => mConnected;
-
-        static readonly IReadOnlyList<IProviderOption> EmptyOptions = Array.Empty<IProviderOption>();
-        public IReadOnlyList<IProviderOption> Options => EmptyOptions;
-        public IReadOnlyList<IProviderOperation> Operations => mOperations;
-
-        public event EventHandler<bool> ConnectionStatusChanged;
-
-        public async Task ConnectAsync()
-        {
-            if (mConnected)
-                return;
-
-            Log.Debug("[SNI] Connecting to device {DisplayName} ({Uri})...", mDisplayName, mUri);
-
-            try
+            _operations.Add(new SniProviderOperation("reset_system", "Reset System", () => IsConnected, async () =>
             {
-                GrpcChannel channel = mParentProvider.Channel;
-                if (channel == null)
+                if (_controlClient != null)
                 {
-                    Log.Warning("[SNI] Cannot connect — gRPC channel is null");
-                    return;
+                    await _controlClient.ResetSystemAsync(new ResetSystemRequest { Uri = Id }, SniProvider.Deadline())
+                        .ConfigureAwait(false);
                 }
-
-                mMemoryClient = new DeviceMemory.DeviceMemoryClient(channel);
-                mControlClient = new DeviceControl.DeviceControlClient(channel);
-
-                var detectResponse = await mMemoryClient.MappingDetectAsync(new DetectMemoryMappingRequest
-                {
-                    Uri = mUri,
-                    FallbackMemoryMapping = MemoryMapping.Unknown
-                }, SniProvider.Deadline()).ConfigureAwait(false);
-
-                mDetectedMapping = detectResponse.MemoryMapping;
-                Log.Debug("[SNI] Connected to {DisplayName}, detected mapping: {Mapping}", mDisplayName, mDetectedMapping);
-                mConnected = true;
-                ConnectionStatusChanged?.Invoke(this, true);
-            }
-            catch (Exception ex)
-            {
-                Log.Warning("[SNI] Failed to connect to {DisplayName}: {Message}", mDisplayName, ex.Message);
-                mConnected = false;
-                ConnectionStatusChanged?.Invoke(this, false);
-            }
+            }));
         }
 
-        public Task DisconnectAsync()
+        if (capabilities.Contains(DeviceCapability.ResetToMenu))
         {
-            Log.Debug("[SNI] Disconnecting from device {DisplayName}", mDisplayName);
-            mMemoryClient = null;
-            mControlClient = null;
-            mConnected = false;
-            mDetectedMapping = MemoryMapping.Unknown;
+            _operations.Add(new SniProviderOperation("reset_to_menu", "Reset to Menu", () => IsConnected, async () =>
+            {
+                if (_controlClient != null)
+                {
+                    await _controlClient.ResetToMenuAsync(new ResetToMenuRequest { Uri = Id }, SniProvider.Deadline())
+                        .ConfigureAwait(false);
+                }
+            }));
+        }
+    }
+
+    public string Id { get; }
+    public string DisplayName { get; }
+    public bool IsConnected { get; private set; }
+
+    static readonly IReadOnlyList<IProviderOption> EmptyOptions = [];
+    public IReadOnlyList<IProviderOption> Options => EmptyOptions;
+    public IReadOnlyList<IProviderOperation> Operations => _operations;
+
+    public event EventHandler<bool> ConnectionStatusChanged;
+
+    public async Task ConnectAsync()
+    {
+        if (IsConnected) { return; }
+
+        Log.Debug("[SNI] Connecting to device {DisplayName} ({Uri})...", DisplayName, Id);
+
+        try
+        {
+            var channel = _parentProvider.Channel;
+            if (channel == null)
+            {
+                Log.Warning("[SNI] Cannot connect — gRPC channel is null");
+                return;
+            }
+
+            _memoryClient = new DeviceMemory.DeviceMemoryClient(channel);
+            _controlClient = new DeviceControl.DeviceControlClient(channel);
+
+            var detectResponse = await _memoryClient.MappingDetectAsync(new DetectMemoryMappingRequest
+            {
+                Uri = Id,
+                FallbackMemoryMapping = MemoryMapping.Unknown,
+            }, SniProvider.Deadline()).ConfigureAwait(false);
+
+            _detectedMapping = detectResponse.MemoryMapping;
+            Log.Debug("[SNI] Connected to {DisplayName}, detected mapping: {Mapping}", DisplayName, _detectedMapping);
+            IsConnected = true;
+            ConnectionStatusChanged?.Invoke(this, true);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning("[SNI] Failed to connect to {DisplayName}: {Message}", DisplayName, ex.Message);
+            IsConnected = false;
             ConnectionStatusChanged?.Invoke(this, false);
-            return Task.CompletedTask;
+        }
+    }
+
+    public Task DisconnectAsync()
+    {
+        Log.Debug("[SNI] Disconnecting from device {DisplayName}", DisplayName);
+        _memoryClient = null;
+        _controlClient = null;
+        IsConnected = false;
+        _detectedMapping = MemoryMapping.Unknown;
+        ConnectionStatusChanged?.Invoke(this, false);
+        return Task.CompletedTask;
+    }
+
+    AddressSpace GetAddressSpace()
+    {
+        var option = _parentProvider.Options.FirstOrDefault(o => o.Key == "address_space");
+        if (option?.Value is string val)
+        {
+            if (val == "SnesABus") { return AddressSpace.SnesAbus; }
+
+            if (val == "Raw") { return AddressSpace.Raw; }
         }
 
-        AddressSpace GetAddressSpace()
+        return AddressSpace.FxPakPro;
+    }
+
+    MemoryMapping GetMemoryMapping()
+    {
+        var option = _parentProvider.Options.FirstOrDefault(o => o.Key == "memory_mapping");
+        if (option?.Value is string val)
         {
-            var option = mParentProvider.Options.FirstOrDefault(o => o.Key == "address_space");
-            if (option?.Value is string val)
+            switch (val)
             {
-                if (val == "SnesABus") return AddressSpace.SnesAbus;
-                if (val == "Raw") return AddressSpace.Raw;
+                case "HiROM": return MemoryMapping.HiRom;
+                case "LoROM": return MemoryMapping.LoRom;
+                case "ExHiROM": return MemoryMapping.ExHiRom;
+                case "SA1": return MemoryMapping.Sa1;
             }
-            return AddressSpace.FxPakPro;
         }
 
-        MemoryMapping GetMemoryMapping()
+        return _detectedMapping;
+    }
+
+    async Task DetectMappingAsync()
+    {
+        if (_memoryClient == null) { return; }
+
+        try
         {
-            var option = mParentProvider.Options.FirstOrDefault(o => o.Key == "memory_mapping");
-            if (option?.Value is string val)
+            var response = await _memoryClient.MappingDetectAsync(new DetectMemoryMappingRequest
             {
-                switch (val)
-                {
-                    case "HiROM": return MemoryMapping.HiRom;
-                    case "LoROM": return MemoryMapping.LoRom;
-                    case "ExHiROM": return MemoryMapping.ExHiRom;
-                    case "SA1": return MemoryMapping.Sa1;
-                }
-            }
-            return mDetectedMapping;
+                Uri = Id,
+                FallbackMemoryMapping = MemoryMapping.Unknown,
+            }, SniProvider.Deadline()).ConfigureAwait(false);
+
+            _detectedMapping = response.MemoryMapping;
+            Log.Debug("[SNI] Re-detected mapping: {Mapping}", _detectedMapping);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning("[SNI] MappingDetect failed: {Message}", ex.Message);
+        }
+    }
+
+    public async Task<(bool success, byte[] data)> ReadAsync(ulong startAddress, int length)
+    {
+        if (_memoryClient == null || !IsConnected)
+        {
+            return (false, null);
         }
 
-        async Task DetectMappingAsync()
+        try
         {
-            if (mMemoryClient == null)
-                return;
+            var addressSpace = GetAddressSpace();
+            var memoryMapping = GetMemoryMapping();
 
             try
             {
-                var response = await mMemoryClient.MappingDetectAsync(new DetectMemoryMappingRequest
+                var response = await _memoryClient.SingleReadAsync(new SingleReadMemoryRequest
                 {
-                    Uri = mUri,
-                    FallbackMemoryMapping = MemoryMapping.Unknown
+                    Uri = Id,
+                    Request = new ReadMemoryRequest
+                    {
+                        RequestAddress = (uint)startAddress,
+                        RequestAddressSpace = addressSpace,
+                        RequestMemoryMapping = memoryMapping,
+                        Size = (uint)length,
+                    },
                 }, SniProvider.Deadline()).ConfigureAwait(false);
 
-                mDetectedMapping = response.MemoryMapping;
-                Log.Debug("[SNI] Re-detected mapping: {Mapping}", mDetectedMapping);
+                var data = response.Response.Data.ToByteArray();
+                Log.Debug("[SNI] Read {Length} bytes from 0x{Address:X6} (space={Space}, mapping={Mapping})", length,
+                    startAddress, addressSpace, memoryMapping);
+                return (true, data);
             }
-            catch (Exception ex)
+            catch (RpcException ex) when (
+                ex.Status.Detail.Contains("Unknown memory mapping"))
             {
-                Log.Warning("[SNI] MappingDetect failed: {Message}", ex.Message);
-            }
-        }
+                Log.Debug("[SNI] Unknown mapping during read, running MappingDetect...");
+                await DetectMappingAsync().ConfigureAwait(false);
+                memoryMapping = GetMemoryMapping();
 
-        public async Task<(bool success, byte[] data)> ReadAsync(ulong startAddress, int length)
-        {
-            if (mMemoryClient == null || !mConnected)
-                return (false, null);
-
-            try
-            {
-                var addressSpace = GetAddressSpace();
-                var memoryMapping = GetMemoryMapping();
-
-                try
+                var response = await _memoryClient.SingleReadAsync(new SingleReadMemoryRequest
                 {
-                    var response = await mMemoryClient.SingleReadAsync(new SingleReadMemoryRequest
+                    Uri = Id,
+                    Request = new ReadMemoryRequest
                     {
-                        Uri = mUri,
-                        Request = new ReadMemoryRequest
-                        {
-                            RequestAddress = (uint)startAddress,
-                            RequestAddressSpace = addressSpace,
-                            RequestMemoryMapping = memoryMapping,
-                            Size = (uint)length
-                        }
-                    }, SniProvider.Deadline()).ConfigureAwait(false);
+                        RequestAddress = (uint)startAddress,
+                        RequestAddressSpace = addressSpace,
+                        RequestMemoryMapping = memoryMapping,
+                        Size = (uint)length,
+                    },
+                }, SniProvider.Deadline()).ConfigureAwait(false);
 
-                    byte[] data = response.Response.Data.ToByteArray();
-                    Log.Debug("[SNI] Read {Length} bytes from 0x{Address:X6} (space={Space}, mapping={Mapping})", length, startAddress, addressSpace, memoryMapping);
-                    return (true, data);
-                }
-                catch (Grpc.Core.RpcException ex) when (ex.Status.Detail != null && ex.Status.Detail.Contains("Unknown memory mapping"))
-                {
-                    Log.Debug("[SNI] Unknown mapping during read, running MappingDetect...");
-                    await DetectMappingAsync().ConfigureAwait(false);
-                    memoryMapping = GetMemoryMapping();
-
-                    var response = await mMemoryClient.SingleReadAsync(new SingleReadMemoryRequest
-                    {
-                        Uri = mUri,
-                        Request = new ReadMemoryRequest
-                        {
-                            RequestAddress = (uint)startAddress,
-                            RequestAddressSpace = addressSpace,
-                            RequestMemoryMapping = memoryMapping,
-                            Size = (uint)length
-                        }
-                    }, SniProvider.Deadline()).ConfigureAwait(false);
-
-                    byte[] data = response.Response.Data.ToByteArray();
-                    Log.Debug("[SNI] Read {Length} bytes from 0x{Address:X6} after re-detect (mapping={Mapping})", length, startAddress, memoryMapping);
-                    return (true, data);
-                }
-            }
-            catch (Exception ex)
-            {
-                Log.Warning("[SNI] Read failed at 0x{Address:X6} ({Length} bytes): {Message}", startAddress, length, ex.Message);
-                return (false, null);
+                var data = response.Response.Data.ToByteArray();
+                Log.Debug("[SNI] Read {Length} bytes from 0x{Address:X6} after re-detect (mapping={Mapping})", length,
+                    startAddress, memoryMapping);
+                return (true, data);
             }
         }
-
-        public void Dispose()
+        catch (Exception ex)
         {
-            DisconnectAsync().GetAwaiter().GetResult();
+            Log.Warning("[SNI] Read failed at 0x{Address:X6} ({Length} bytes): {Message}", startAddress, length,
+                ex.Message);
+            return (false, null);
         }
+    }
+
+    public void Dispose()
+    {
+        DisconnectAsync().GetAwaiter().GetResult();
     }
 }

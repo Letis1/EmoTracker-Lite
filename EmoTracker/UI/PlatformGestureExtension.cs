@@ -1,35 +1,38 @@
+using System;
 using Avalonia;
 using Avalonia.Input;
 using Avalonia.Markup.Xaml;
 using Avalonia.Metadata;
-using System;
 
-namespace EmoTracker.UI
+namespace EmoTracker.UI;
+
+public sealed class PlatformGestureExtension : MarkupExtension
 {
-    public sealed class PlatformGestureExtension : MarkupExtension
+    public PlatformGestureExtension()
     {
-        public PlatformGestureExtension() { }
-        public PlatformGestureExtension(string keys) { Keys = keys; }
+    }
 
-        [ConstructorArgument("keys")]
-        public string Keys { get; set; } = string.Empty;
+    public PlatformGestureExtension(string keys)
+    {
+        Keys = keys;
+    }
 
-        public override object ProvideValue(IServiceProvider serviceProvider)
-        {
-            var commandModifier = Application.Current?
-                .PlatformSettings?
-                .HotkeyConfiguration?
-                .CommandModifiers
-                ?? KeyModifiers.Control;
+    [ConstructorArgument("keys")] public string Keys { get; set; } = string.Empty;
 
-            string modifierToken = commandModifier == KeyModifiers.Meta ? "Cmd" : "Ctrl";
+    public override object ProvideValue(IServiceProvider serviceProvider)
+    {
+        var commandModifier = Application.Current?
+                                  .PlatformSettings?
+                                  .HotkeyConfiguration
+                                  .CommandModifiers
+                              ?? KeyModifiers.Control;
 
-            string keys = Keys?.Trim() ?? string.Empty;
-            if (keys.Length == 0)
-                throw new InvalidOperationException(
-                    "PlatformGestureExtension requires a Keys value (e.g. \"S\" or \"Shift+S\").");
+        var modifierToken = commandModifier == KeyModifiers.Meta ? "Cmd" : "Ctrl";
 
-            return KeyGesture.Parse(modifierToken + "+" + keys);
-        }
+        var keys = Keys?.Trim() ?? string.Empty;
+        return keys.Length == 0
+            ? throw new InvalidOperationException(
+                "PlatformGestureExtension requires a Keys value (e.g. \"S\" or \"Shift+S\").")
+            : (object)KeyGesture.Parse(modifierToken + "+" + keys);
     }
 }

@@ -1,44 +1,41 @@
-using EmoTracker.Core;
 using EmoTracker.Data.Locations;
 using System.Collections.Generic;
-using System.Linq;
 
-namespace EmoTracker.Data.Layout
+namespace EmoTracker.Data.Layout;
+
+public class MapPanel : LayoutItem
 {
-    public class MapPanel : LayoutItem
+    public enum MapOrientation
     {
-        public enum MapOrientation
-        {
-            Auto,
-            Horizontal,
-            Vertical
-        };
+        Auto,
+        Horizontal,
+        Vertical,
+    };
 
-        private MapOrientation _orientation = MapOrientation.Auto;
-        public MapOrientation Orientation
+    MapOrientation _orientation = MapOrientation.Auto;
+
+    public MapOrientation Orientation
+    {
+        get => _orientation;
+        set => SetProperty(ref _orientation, value);
+    }
+
+    List<Map> _maps;
+
+    public IEnumerable<Map> Maps
+    {
+        get
         {
-            get => _orientation;
-            set => SetProperty(ref _orientation, value);
+            if (_maps != null) { return _maps; }
+
+            var stateMaps = OwnerState?.Maps;
+            return stateMaps?.Maps ?? [];
         }
+    }
 
-        List<Map> mMaps;
-
-        public IEnumerable<Map> Maps
-        {
-            get
-            {
-                if (mMaps != null)
-                    return mMaps;
-
-                var stateMaps = this.OwnerState?.Maps;
-                return stateMaps?.Maps ?? Enumerable.Empty<Map>();
-            }
-        }
-
-        internal void InitializePack(MapOrientation orientation, List<Map> maps)
-        {
-            _orientation = orientation;
-            mMaps = maps;
-        }
+    internal void InitializePack(MapOrientation orientation, List<Map> maps)
+    {
+        _orientation = orientation;
+        _maps = maps;
     }
 }

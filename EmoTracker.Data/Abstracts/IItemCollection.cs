@@ -1,16 +1,11 @@
-using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
-namespace EmoTracker.Data
+namespace EmoTracker.Data.Abstracts;
+
+public interface IItemCollection
 {
-    public interface IItemCollection
-    {
-        IEnumerable<ITrackableItem> Items { get; }
+    IEnumerable<ITrackableItem> Items { get; }
 
-        bool AddItem(ITrackableItem item);
-        bool RemoveItem(ITrackableItem item);
-    }
+    bool AddItem(ITrackableItem item);
+    bool RemoveItem(ITrackableItem item);
 }

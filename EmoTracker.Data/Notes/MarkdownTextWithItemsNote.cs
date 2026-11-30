@@ -1,44 +1,38 @@
+using EmoTracker.Data.Abstracts;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 
-namespace EmoTracker.Data.Notes
+namespace EmoTracker.Data.Notes;
+
+public class MarkdownTextWithItemsNote : MarkdownTextNote, IItemCollection
 {
-    public class MarkdownTextWithItemsNote : MarkdownTextNote, IItemCollection
+    readonly ObservableCollection<ITrackableItem> _items = [];
+
+    public string ItemCaptureLayout => "tracker_capture_item";
+
+    public IEnumerable<ITrackableItem> Items => _items;
+
+    public bool AddItem(ITrackableItem item)
     {
-        ObservableCollection<ITrackableItem> mItems = new ObservableCollection<ITrackableItem>();
-
-        public string ItemCaptureLayout
+        if (!_items.Contains(item))
         {
-            get { return "tracker_capture_item"; }
+            _items.Add(item);
+            NotifyPropertyChanged(nameof(Items));
+            return true;
         }
 
-        public IEnumerable<ITrackableItem> Items
+        return false;
+    }
+
+    public bool RemoveItem(ITrackableItem item)
+    {
+        if (_items.Contains(item))
         {
-            get { return mItems; }
+            _items.Remove(item);
+            NotifyPropertyChanged(nameof(Items));
+            return true;
         }
 
-        public bool AddItem(ITrackableItem item)
-        {
-            if (!mItems.Contains(item))
-            {
-                mItems.Add(item);
-                NotifyPropertyChanged(nameof(Items));
-                return true;
-            }
-
-            return false;
-        }
-
-        public bool RemoveItem(ITrackableItem item)
-        {
-            if (mItems.Contains(item))
-            {
-                mItems.Remove(item);
-                NotifyPropertyChanged(nameof(Items));
-                return true;
-            }
-
-            return false;
-        }
+        return false;
     }
 }

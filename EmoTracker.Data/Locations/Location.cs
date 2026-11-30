@@ -1,579 +1,593 @@
 using EmoTracker.Core;
+using EmoTracker.Data.Abstracts;
 using EmoTracker.Data.Media;
 using EmoTracker.Data.Notes;
+using EmoTracker.Data.Sessions;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.Linq;
 
-namespace EmoTracker.Data.Locations
+namespace EmoTracker.Data.Locations;
+
+public class Location : LocationVisualProperties
 {
-    public class Location : LocationVisualProperties
+    public const string DefaultBadgeKey = "";
+
+    static AccessibilityLevel Min(AccessibilityLevel a, AccessibilityLevel b)
     {
-        public const string DefaultBadgeKey = "";
+        return (a < b) ? a : b;
+    }
 
-        private static AccessibilityLevel Min(AccessibilityLevel a, AccessibilityLevel b)
+    static AccessibilityLevel Max(AccessibilityLevel a, AccessibilityLevel b)
+    {
+        return (a > b) ? a : b;
+    }
+
+    readonly ObservableCollection<Location> _children = [];
+    readonly ObservableCollection<Section> _sections = [];
+
+    public Location()
+    {
+        Badges.CollectionChanged += Badges_CollectionChanged;
+        NoteTakingSite = new NoteTakingSite();
+        NoteTakingSite.Owner = this;
+    }
+
+    public Location(TrackerState state)
+    {
+        Badges.CollectionChanged += Badges_CollectionChanged;
+        OwnerState = state;
+        NoteTakingSite = new NoteTakingSite();
+        NoteTakingSite.Owner = this;
+    }
+
+    public string Name
+    {
+        get;
+        set
         {
-            return (a < b) ? a : b;
-        }
-
-        private static AccessibilityLevel Max(AccessibilityLevel a, AccessibilityLevel b)
-        {
-            return (a > b) ? a : b;
-        }
-
-        ObservableCollection<Location> mChildren = new ObservableCollection<Location>();
-        ObservableCollection<Section> mSections = new ObservableCollection<Section>();
-        ObservableDictionary<string, BadgeEntry> mBadges = new ObservableDictionary<string, BadgeEntry>();
-        ObservableCollection<BadgeEntry> mBadgeItems = new ObservableCollection<BadgeEntry>();
-
-        AccessibilityRuleSet mAccessibility = new AccessibilityRuleSet();
-
-        Location mParent;
-
-        AccessibilityLevel mCachedAccessibility = AccessibilityLevel.None;
-        AccessibilityLevel mCachedBaseAccessibility = AccessibilityLevel.None;
-
-        NoteTakingSite mNoteTakingSite;
-
-        public Location()
-        {
-            mBadges.CollectionChanged += Badges_CollectionChanged;
-            mNoteTakingSite = new NoteTakingSite();
-            mNoteTakingSite.Owner = this;
-        }
-
-        public Location(Sessions.TrackerState state)
-        {
-            mBadges.CollectionChanged += Badges_CollectionChanged;
-            OwnerState = state;
-            mNoteTakingSite = new NoteTakingSite();
-            mNoteTakingSite.Owner = this;
-        }
-
-        private string _name;
-        public string Name
-        {
-            get => _name;
-            set
+            if (SetProperty(ref field, value))
             {
-                if (SetProperty(ref _name, value))
-                    OnNameChanged();
+                OnNameChanged();
             }
         }
+    }
 
-        void OnNameChanged()
+    void OnNameChanged()
+    {
+        NotifyPropertyChanged("ShortName");
+    }
+
+    string ShortNameRaw
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
+
+    public string ShortName
+    {
+        get
         {
-            NotifyPropertyChanged("ShortName");
+            var raw = ShortNameRaw;
+            return raw != null ? raw : Name;
         }
 
-        private string _shortNameRaw;
-        private string ShortNameRaw
-        {
-            get => _shortNameRaw;
-            set => SetProperty(ref _shortNameRaw, value);
-        }
+        set => ShortNameRaw = value;
+    }
 
-        public string ShortName
+    public bool ModifiedByUser
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
+
+    string ColorRaw
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
+
+    public string Color
+    {
+        get
         {
-            get
+            var raw = ColorRaw;
+            if (raw != null) { return raw; }
+
+            var parent = Parent;
+            return parent != null ? parent.Color : null;
+        }
+        set
+        {
+            ColorRaw = value;
+            NotifyPropertyChanged();
+        }
+    }
+
+    public ImageReference Thumbnail
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
+
+    public bool HasAvailableItems
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
+
+    public bool HasVisibleSections
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
+
+    public bool Pinned
+    {
+        get;
+        set
+        {
+            field = value;
+            NotifyPropertyChanged();
+            var locDb = OwnerState?.Locations;
+            if (value)
             {
-                var raw = ShortNameRaw;
-                if (raw != null) return raw;
-                return Name;
+                locDb?.PinLocation(this);
             }
-            set { ShortNameRaw = value; }
-        }
-
-        private bool _modifiedByUser;
-        public bool ModifiedByUser
-        {
-            get => _modifiedByUser;
-            set => SetProperty(ref _modifiedByUser, value);
-        }
-
-        private string _colorRaw;
-        private string ColorRaw
-        {
-            get => _colorRaw;
-            set => SetProperty(ref _colorRaw, value);
-        }
-
-        public string Color
-        {
-            get
+            else
             {
-                var raw = ColorRaw;
-                if (raw != null) return raw;
-
-                var parent = Parent;
-                if (parent != null) return parent.Color;
-
-                return null;
-            }
-            set { ColorRaw = value; NotifyPropertyChanged(); }
-        }
-
-        private ImageReference _thumbnail;
-        public ImageReference Thumbnail
-        {
-            get => _thumbnail;
-            set => SetProperty(ref _thumbnail, value);
-        }
-
-        private bool _hasAvailableItems;
-        public bool HasAvailableItems
-        {
-            get => _hasAvailableItems;
-            set => SetProperty(ref _hasAvailableItems, value);
-        }
-
-        private bool _hasVisibleSections;
-        public bool HasVisibleSections
-        {
-            get => _hasVisibleSections;
-            set => SetProperty(ref _hasVisibleSections, value);
-        }
-
-        private bool _pinned;
-        public bool Pinned
-        {
-            get => _pinned;
-            set
-            {
-                _pinned = value;
-                NotifyPropertyChanged();
-                var locDb = this.OwnerState?.Locations;
-                if (value)
-                    locDb?.PinLocation(this);
-                else
-                    locDb?.UnpinLocation(this);
-            }
-        }
-
-        public Location Parent
-        {
-            get { return mParent; }
-            set
-            {
-                if (ReferenceEquals(mParent, value)) return;
-                NotifyPropertyChanging();
-                mParent = value;
-                VisualParent = value;
-                NotifyPropertyChanged();
+                locDb?.UnpinLocation(this);
             }
         }
+    }
 
-        public IEnumerable<Location> Children
+    public Location Parent
+    {
+        get;
+        set
         {
-            get { return mChildren; }
+            if (ReferenceEquals(field, value)) { return; }
+
+            NotifyPropertyChanging();
+            field = value;
+            VisualParent = value;
+            NotifyPropertyChanged();
+        }
+    }
+
+    public IEnumerable<Location> Children => _children;
+
+    public IEnumerable<Section> Sections => _sections;
+
+    public bool HasLocalItems => _sections.Count > 0;
+
+    public Section FindSection(string name)
+    {
+        foreach (var s in Sections)
+        {
+            if (name.Equals(s.Name, StringComparison.OrdinalIgnoreCase)) { return s; }
         }
 
-        public IEnumerable<Section> Sections
+        return null;
+    }
+
+    public bool AddChild(Location child)
+    {
+        if (child != null && !_children.Contains(child))
         {
-            get { return mSections; }
+            _children.Add(child);
+            return true;
         }
 
-        public bool HasLocalItems
+        return false;
+    }
+
+    public bool AddSection(Section section)
+    {
+        if (section != null && !_sections.Contains(section))
         {
-            get { return mSections.Count > 0; }
+            _sections.Add(section);
+            return true;
         }
 
-        public Section FindSection(string name)
+        return false;
+    }
+
+    public AccessibilityRuleSet AccessibilityRules { get; } = new AccessibilityRuleSet();
+
+    public AccessibilityLevel BaseAccessibilityLevel { get; private set; } = AccessibilityLevel.None;
+    public AccessibilityLevel AccessibilityLevel { get; private set; } = AccessibilityLevel.None;
+
+    public uint AvailableItemCount
+    {
+        get
         {
-            foreach (Section s in Sections)
+            uint count = 0;
+            foreach (var s in Sections)
             {
-                if (name.Equals(s.Name, StringComparison.OrdinalIgnoreCase))
-                    return s;
-            }
+                count += s.AvailableChestCount;
 
-            return null;
-        }
-
-        public bool AddChild(Location child)
-        {
-            if (child != null && !mChildren.Contains(child))
-            {
-                mChildren.Add(child);
-                return true;
-            }
-
-            return false;
-        }
-
-        public bool AddSection(Section section)
-        {
-            if (section != null && !mSections.Contains(section))
-            {
-                mSections.Add(section);
-                return true;
-            }
-
-            return false;
-        }
-
-        public AccessibilityRuleSet AccessibilityRules { get { return mAccessibility; } }
-
-        public AccessibilityLevel BaseAccessibilityLevel { get { return mCachedBaseAccessibility; } }
-        public AccessibilityLevel AccessibilityLevel { get { return mCachedAccessibility; } }
-
-        public uint AvailableItemCount
-        {
-            get
-            {
-                uint count = 0;
-                foreach (Section s in Sections)
+                if (s.HostedItem != null && 0 == s.HostedItem.ProvidesCode(s.HostedItemCode))
                 {
-                    count += s.AvailableChestCount;
-
-                    if (s.HostedItem != null && 0 == s.HostedItem.ProvidesCode(s.HostedItemCode))
-                        ++count;
+                    ++count;
                 }
-
-                return count;
             }
-        }
 
-        public void FullClearAllPossible()
+            return count;
+        }
+    }
+
+    public void FullClearAllPossible()
+    {
+        var numClearedSections = 0;
+        foreach (var s in Sections)
         {
-            int numClearedSections = 0;
-            foreach (Section s in Sections)
+            var alwaysAllow = OwnerState?.Settings?.AlwaysAllowClearing
+                              ?? ApplicationSettings.Instance.AlwaysAllowClearing;
+            if (AlwaysAllowChestManipulation || s.AccessibilityLevel >= AccessibilityLevel.Unlockable || alwaysAllow)
             {
-                bool alwaysAllow = this.OwnerState?.Settings?.AlwaysAllowClearing
-                                   ?? ApplicationSettings.Instance.AlwaysAllowClearing;
-                if (AlwaysAllowChestManipulation || s.AccessibilityLevel >= AccessibilityLevel.Unlockable || alwaysAllow)
+                if (s.Visible)
                 {
-                    if (s.Visible)
+                    s.HostedItem?.AdvanceToCode(s.HostedItemCode);
+
+                    s.AvailableChestCount = 0;
+
+                    if (s.CapturedItem != null && s.CaptureBadge)
                     {
-                        if (s.HostedItem != null)
-                            s.HostedItem.AdvanceToCode(s.HostedItemCode);
-
-                        s.AvailableChestCount = 0;
-
-                        if (s.CapturedItem != null && s.CaptureBadge)
-                            s.CapturedItem = null;
-
-                        ++numClearedSections;
+                        s.CapturedItem = null;
                     }
+
+                    ++numClearedSections;
                 }
             }
-
-            if (numClearedSections >= Sections.Count() && AutoUnpinOnClear)
-                Pinned = false;
         }
 
-        public void AutoUnpinIfAppropriate()
+        if (numClearedSections >= Sections.Count() && AutoUnpinOnClear)
         {
-            if (!AutoUnpinOnClear)
-                return;
-
-            if (!Pinned)
-                return;
-
-            foreach (Section section in Sections)
-            {
-                if (section.Visible && section.HasUnclaimedItems)
-                    return;
-            }
-
             Pinned = false;
         }
+    }
 
-        public void RefreshAccessibility()
+    public void AutoUnpinIfAppropriate()
+    {
+        if (!AutoUnpinOnClear) { return; }
+
+        if (!Pinned) { return; }
+
+        foreach (var section in Sections)
         {
-            AccessibilityLevel prevBaseAccessibility = mCachedBaseAccessibility;
-            AccessibilityLevel prevAccessibility = mCachedAccessibility;
+            if (section.Visible && section.HasUnclaimedItems) { return; }
+        }
 
-            var __ruleState = this.OwnerState;
-            mCachedBaseAccessibility = AccessibilityRules.GetAccessibility(__ruleState);
-            if (Parent != null)
-                mCachedBaseAccessibility = Min(mCachedBaseAccessibility, Parent.BaseAccessibilityLevel);
+        Pinned = false;
+    }
 
-            AccessibilityLevel localAccessibility = AccessibilityLevel.None;
-            AccessibilityLevel localMinCompletableAccessibility = AccessibilityLevel.Normal;
-            HasAvailableItems = false;
-            HasVisibleSections = false;
+    public void RefreshAccessibility()
+    {
+        var prevBaseAccessibility = BaseAccessibilityLevel;
+        var prevAccessibility = AccessibilityLevel;
 
-            if (mSections.Count > 0)
+        var ruleState = OwnerState;
+        BaseAccessibilityLevel = AccessibilityRules.GetAccessibility(ruleState);
+        if (Parent != null)
+        {
+            BaseAccessibilityLevel = Min(BaseAccessibilityLevel, Parent.BaseAccessibilityLevel);
+        }
+
+        var localAccessibility = AccessibilityLevel.None;
+        var localMinCompletableAccessibility = AccessibilityLevel.Normal;
+        HasAvailableItems = false;
+        HasVisibleSections = false;
+
+        if (_sections.Count > 0)
+        {
+            Dictionary<string, uint> aggregateGateRequirements = [];
+            HashSet<IConsumingItem> processedGateItems = [];
+
+            var numAccessibleSections = 0;
+            var numAccessibleSectionsWithItems = 0;
+            var numAccessibleSectionsWithInspectableItems = 0;
+            var numSectionsWithItems = 0;
+            uint numAccessibleItems = 0;
+            uint numInspectableItems = 0;
+
+            foreach (var section in Sections)
             {
-                Dictionary<string, uint> aggregateGateRequirements = new Dictionary<string, uint>();
-                HashSet<IConsumingItem> processedGateItems = new HashSet<IConsumingItem>();
+                section.RefreshAccessibility();
 
-                int numAccessibleSections = 0;
-                int numAccessibleSectionsWithItems = 0;
-                int numAccessibleSectionsWithInspectableItems = 0;
-                int numSectionsWithItems = 0;
-                uint numAccessibleItems = 0;
-                uint numInspectableItems = 0;
-
-                foreach (Section section in Sections)
+                if (section.Visible)
                 {
-                    section.RefreshAccessibility();
+                    HasVisibleSections = true;
+                }
+                else
+                {
+                    continue;
+                }
 
-                    if (section.Visible)
-                        HasVisibleSections = true;
-                    else
-                        continue;
+                if (section.HasUnclaimedItems)
+                {
+                    ++numSectionsWithItems;
 
-                    if (section.HasUnclaimedItems)
+                    if (section.AccessibilityLevel >= AccessibilityLevel.SequenceBreak)
                     {
-                        ++numSectionsWithItems;
+                        localMinCompletableAccessibility =
+                            Min(localMinCompletableAccessibility, section.AccessibilityLevel);
+                    }
 
-                        if (section.AccessibilityLevel >= AccessibilityLevel.SequenceBreak)
+                    if (section.AccessibilityLevel >= AccessibilityLevel.Unlockable)
+                    {
+                        localAccessibility = Max(localAccessibility, section.AccessibilityLevel);
+
+                        ++numAccessibleSections;
+
+                        if (section.HasUnclaimedItems)
                         {
-                            localMinCompletableAccessibility = Min(localMinCompletableAccessibility, section.AccessibilityLevel);
+                            ++numAccessibleSectionsWithItems;
+
+                            if (section.AccessibilityLevel == AccessibilityLevel.Inspect)
+                            {
+                                ++numAccessibleSectionsWithInspectableItems;
+                                numInspectableItems += section.AvailableChestCount;
+                            }
                         }
 
-                        if (section.AccessibilityLevel >= AccessibilityLevel.Unlockable)
+                        numAccessibleItems += section.AvailableChestCount;
+
+                        if (section.HostedItem != null && 0 == section.HostedItem.ProvidesCode(section.HostedItemCode))
                         {
-                            localAccessibility = Max(localAccessibility, section.AccessibilityLevel);
+                            ++numAccessibleItems;
+                        }
 
-                            ++numAccessibleSections;
-
-                            if (section.HasUnclaimedItems)
+                        if (section.AccessibilityLevel == AccessibilityLevel.Unlockable)
+                        {
+                            var consumer = section.GateItem as IConsumingItem;
+                            if (consumer != null)
                             {
-                                ++numAccessibleSectionsWithItems;
-
-                                if (section.AccessibilityLevel == AccessibilityLevel.Inspect)
+                                if (!processedGateItems.Contains(consumer))
                                 {
-                                    ++numAccessibleSectionsWithInspectableItems;
-                                    numInspectableItems += section.AvailableChestCount;
-                                }
-                            }
-
-                            numAccessibleItems += section.AvailableChestCount;
-
-                            if (section.HostedItem != null && 0 == section.HostedItem.ProvidesCode(section.HostedItemCode))
-                                ++numAccessibleItems;
-
-                            if (section.AccessibilityLevel == AccessibilityLevel.Unlockable)
-                            {
-                                IConsumingItem consumer = section.GateItem as IConsumingItem;
-                                if (consumer != null)
-                                {
-                                    if (!processedGateItems.Contains(consumer))
+                                    if (consumer.GetPotentialConsumedItem(out var code, out var count))
                                     {
-                                        if (consumer.GetPotentialConsumedItem(out string code, out uint count))
+                                        if (count > 0 && !string.IsNullOrWhiteSpace(code))
                                         {
-                                            if (count > 0 && !string.IsNullOrWhiteSpace(code))
+                                            if (aggregateGateRequirements.ContainsKey(code))
                                             {
-                                                if (aggregateGateRequirements.ContainsKey(code))
-                                                    aggregateGateRequirements[code] = count + aggregateGateRequirements[code];
-                                                else
-                                                    aggregateGateRequirements[code] = count;
+                                                aggregateGateRequirements[code] =
+                                                    count + aggregateGateRequirements[code];
+                                            }
+                                            else
+                                            {
+                                                aggregateGateRequirements[code] = count;
                                             }
                                         }
-
-                                        processedGateItems.Add(consumer);
                                     }
+
+                                    processedGateItems.Add(consumer);
                                 }
                             }
                         }
                     }
                 }
+            }
 
-                mCachedAccessibility = mCachedBaseAccessibility;
+            AccessibilityLevel = BaseAccessibilityLevel;
 
-                if (numAccessibleItems > 0)
+            if (numAccessibleItems > 0)
+            {
+                HasAvailableItems = true;
+
+                if (numAccessibleSectionsWithItems < numSectionsWithItems ||
+                    (numInspectableItems > 0 && numInspectableItems < numAccessibleItems))
                 {
-                    HasAvailableItems = true;
+                    AccessibilityLevel = AccessibilityLevel.Partial;
+                }
+                else if (localAccessibility >= AccessibilityLevel.SequenceBreak)
+                {
+                    AccessibilityLevel = localMinCompletableAccessibility;
+                }
+                else
+                {
+                    AccessibilityLevel = localAccessibility;
+                }
 
-                    if (numAccessibleSectionsWithItems < numSectionsWithItems || (numInspectableItems > 0 && numInspectableItems < numAccessibleItems))
-                        mCachedAccessibility = AccessibilityLevel.Partial;
-                    else if (localAccessibility >= AccessibilityLevel.SequenceBreak)
-                        mCachedAccessibility = localMinCompletableAccessibility;
-                    else
-                        mCachedAccessibility = localAccessibility;
-
-                    var itemDbForGates = this.OwnerState?.Items;
-                    if (itemDbForGates != null)
+                var itemDbForGates = OwnerState?.Items;
+                if (itemDbForGates != null)
+                {
+                    foreach (var entry in aggregateGateRequirements)
                     {
-                        foreach (var entry in aggregateGateRequirements)
+                        AccessibilityLevel unused;
+                        if (itemDbForGates.ProviderCountForCode(entry.Key, out unused) < entry.Value)
                         {
-                            AccessibilityLevel _unused;
-                            if (itemDbForGates.ProviderCountForCode(entry.Key, out _unused) < entry.Value)
-                            {
-                                mCachedAccessibility = AccessibilityLevel.Partial;
-                                break;
-                            }
+                            AccessibilityLevel = AccessibilityLevel.Partial;
+                            break;
                         }
                     }
                 }
-                else if (numSectionsWithItems > 0)
+            }
+            else if (numSectionsWithItems > 0)
+            {
+                AccessibilityLevel = AccessibilityLevel.None;
+            }
+            else if (numSectionsWithItems == 0)
+            {
+                AccessibilityLevel = AccessibilityLevel.Cleared;
+
+                if (AutoUnpinOnClear)
                 {
-                    mCachedAccessibility = AccessibilityLevel.None;
+                    Pinned = false;
                 }
-                else if (numSectionsWithItems == 0)
+
+                if (BaseAccessibilityLevel != prevBaseAccessibility)
                 {
-                    mCachedAccessibility = AccessibilityLevel.Cleared;
-
-                    if (AutoUnpinOnClear)
-                        Pinned = false;
-
-                    if (mCachedBaseAccessibility != prevBaseAccessibility)
-                    {
-                        var locDbForClear = this.OwnerState?.Locations;
-                        if (locDbForClear != null)
-                            locDbForClear.LastClearedLocation = this;
-                    }
+                    var locDbForClear = OwnerState?.Locations;
+                    locDbForClear?.LastClearedLocation = this;
                 }
             }
-            else
-            {
-                mCachedAccessibility = mCachedBaseAccessibility;
-            }
-
-            NotifyPropertyChanged("BaseAccessibilityLevel");
-            NotifyPropertyChanged("AccessibilityLevel");
-
-            foreach (Location child in Children)
-            {
-                child.RefreshAccessibility();
-            }
+        }
+        else
+        {
+            AccessibilityLevel = BaseAccessibilityLevel;
         }
 
-        public string GetPersistableSectionReference(Section section)
+        NotifyPropertyChanged("BaseAccessibilityLevel");
+        NotifyPropertyChanged("AccessibilityLevel");
+
+        foreach (var child in Children)
         {
-            int idx = mSections.IndexOf(section);
+            child.RefreshAccessibility();
+        }
+    }
 
-            if (idx < 0)
-                throw new InvalidOperationException("Cannot generate persistable reference for section that is not in the parent location");
+    public string GetPersistableSectionReference(Section section)
+    {
+        var idx = _sections.IndexOf(section);
 
-            if (!string.IsNullOrWhiteSpace(section.Name))
-                return string.Format("{0}:{1}", idx, Uri.EscapeDataString(section.Name));
-            else
-                return string.Format("{0}", idx);
+        if (idx < 0)
+        {
+            throw new InvalidOperationException(
+                "Cannot generate persistable reference for section that is not in the parent location");
         }
 
-        public Section ResolvePersistableSectionReference(string reference)
+        return !string.IsNullOrWhiteSpace(section.Name) ? $"{idx}:{Uri.EscapeDataString(section.Name)}" : $"{idx}";
+    }
+
+    public Section ResolvePersistableSectionReference(string reference)
+    {
+        if (string.IsNullOrWhiteSpace(reference)) { return null; }
+
+        var tokens = reference.Split([':'], StringSplitOptions.RemoveEmptyEntries);
+        if (tokens.Length < 1) { return null; }
+
+        var idx = -1;
+        if (!int.TryParse(tokens[0], out idx) || idx < 0 || idx > (_sections.Count - 1)) { return null; }
+
+        var section = _sections[idx];
+
+        if (tokens.Length >= 2)
         {
-            if (string.IsNullOrWhiteSpace(reference))
-                return null;
+            var name = Uri.UnescapeDataString(tokens[1]);
 
-            string[] tokens = reference.Split(new char[] { ':' }, StringSplitOptions.RemoveEmptyEntries);
-            if (tokens.Length < 1)
-                return null;
-
-            int idx = -1;
-            if (!int.TryParse(tokens[0], out idx) || idx < 0 || idx > (mSections.Count - 1))
-                return null;
-
-            Section section = mSections[idx];
-
-            if (tokens.Length >= 2)
-            {
-                string name = Uri.UnescapeDataString(tokens[1]);
-
-                if (!string.Equals(name, section.Name, StringComparison.OrdinalIgnoreCase))
-                    return null;
-            }
-
-            return section;
+            if (!string.Equals(name, section.Name, StringComparison.OrdinalIgnoreCase)) { return null; }
         }
 
-        public NoteTakingSite NoteTakingSite { get { return mNoteTakingSite; } }
+        return section;
+    }
 
-        public ObservableDictionary<string, BadgeEntry> Badges { get { return mBadges; } }
-        public ObservableCollection<BadgeEntry> BadgeItems { get { return mBadgeItems; } }
-        public bool HasBadges { get { return mBadges.Count > 0; } }
+    public NoteTakingSite NoteTakingSite { get; }
 
-        public ImageReference AddBadge(string imageRef, string filterSpec = null)
+    public ObservableDictionary<string, BadgeEntry> Badges { get; } = [];
+    public ObservableCollection<BadgeEntry> BadgeItems { get; } = [];
+    public bool HasBadges => Badges.Count > 0;
+
+    public ImageReference AddBadge(string imageRef, string filterSpec = null)
+    {
+        try
         {
-            try
-            {
-                var pi = this.OwnerState?.PackageInstance
-                    ?? Sessions.ActiveSession.Primary?.PackageInstance;
-                ImageReference badge = ImageReference.FromPackRelativePath(pi, imageRef, filterSpec);
-                if (badge == null) return null;
-                mBadges[DefaultBadgeKey] = new BadgeEntry(DefaultBadgeKey, badge);
-                return badge;
-            }
-            catch
-            {
-                return null;
-            }
+            var pi = OwnerState?.PackageInstance
+                     ?? ActiveSession.Primary?.PackageInstance;
+            var badge = ImageReference.FromPackRelativePath(pi, imageRef, filterSpec);
+            if (badge == null) { return null; }
+
+            Badges[DefaultBadgeKey] = new BadgeEntry(DefaultBadgeKey, badge);
+            return badge;
         }
-
-        public ImageReference AddBadge(ImageReference imageRef, string filter = null)
+        catch
         {
-            try
-            {
-                ImageReference badge = ImageReference.FromImageReference(imageRef, filter);
-                if (badge == null) return null;
-                mBadges[DefaultBadgeKey] = new BadgeEntry(DefaultBadgeKey, badge);
-                return badge;
-            }
-            catch
-            {
-                return null;
-            }
+            return null;
         }
+    }
 
-        public ImageReference AddBadge(string key, ImageReference imageRef, string filter = null, double offsetX = 0, double offsetY = 0)
+    public ImageReference AddBadge(ImageReference imageRef, string filter = null)
+    {
+        try
         {
-            try
-            {
-                ImageReference badge = ImageReference.FromImageReference(imageRef, filter);
-                if (badge == null) return null;
-                mBadges[key] = new BadgeEntry(key, badge, offsetX, offsetY);
-                return badge;
-            }
-            catch
-            {
-                return null;
-            }
+            var badge = ImageReference.FromImageReference(imageRef, filter);
+            if (badge == null) { return null; }
+
+            Badges[DefaultBadgeKey] = new BadgeEntry(DefaultBadgeKey, badge);
+            return badge;
         }
-
-        public void RemoveBadge(ImageReference badge)
+        catch
         {
-            try
+            return null;
+        }
+    }
+
+    public ImageReference AddBadge(string key, ImageReference imageRef, string filter = null,
+        double offsetX = 0, double offsetY = 0)
+    {
+        try
+        {
+            var badge = ImageReference.FromImageReference(imageRef, filter);
+            if (badge == null) { return null; }
+
+            Badges[key] = new BadgeEntry(key, badge, offsetX, offsetY);
+            return badge;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public void RemoveBadge(ImageReference badge)
+    {
+        try
+        {
+            if (badge == null) { return; }
+
+            string keyToRemove = null;
+            foreach (var kvp in Badges)
             {
-                if (badge == null) return;
-                string keyToRemove = null;
-                foreach (var kvp in mBadges)
+                if (kvp.Value.Image == badge || (kvp.Value.Image != null && kvp.Value.Image.Equals(badge)))
                 {
-                    if (kvp.Value.Image == badge || (kvp.Value.Image != null && kvp.Value.Image.Equals(badge)))
-                    {
-                        keyToRemove = kvp.Key;
-                        break;
-                    }
+                    keyToRemove = kvp.Key;
+                    break;
                 }
-                if (keyToRemove != null)
-                    mBadges.Remove(keyToRemove);
             }
-            catch
+
+            if (keyToRemove != null)
             {
+                Badges.Remove(keyToRemove);
             }
         }
-
-        public void RemoveBadge(string key)
+        catch
         {
-            try
+        }
+    }
+
+    public void RemoveBadge(string key)
+    {
+        try
+        {
+            if (key != null)
             {
-                if (key != null)
-                    mBadges.Remove(key);
-            }
-            catch
-            {
+                Badges.Remove(key);
             }
         }
-
-        public void ClearBadges()
+        catch
         {
-            mBadges.Clear();
         }
+    }
 
-        private void SyncBadgeItems()
-        {
-            mBadgeItems.Clear();
-            foreach (var kvp in mBadges)
-                mBadgeItems.Add(kvp.Value);
-        }
+    public void ClearBadges()
+    {
+        Badges.Clear();
+    }
 
-        private void Badges_CollectionChanged(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    void SyncBadgeItems()
+    {
+        BadgeItems.Clear();
+        foreach (var kvp in Badges)
         {
-            SyncBadgeItems();
-            NotifyPropertyChanged("HasBadges");
+            BadgeItems.Add(kvp.Value);
         }
+    }
+
+    void Badges_CollectionChanged(object sender, NotifyCollectionChangedEventArgs e)
+    {
+        SyncBadgeItems();
+        NotifyPropertyChanged("HasBadges");
     }
 }

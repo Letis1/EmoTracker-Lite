@@ -1,9 +1,8 @@
-namespace EmoTracker.UI
+namespace EmoTracker.UI;
+
+public enum PreserveDimension
 {
-    public enum PreserveDimension
-    {
-        None,
-        Width,
-        Height
-    }
+    None,
+    Width,
+    Height,
 }

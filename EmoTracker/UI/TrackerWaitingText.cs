@@ -1,16 +1,16 @@
 #nullable enable
+using EmoTracker.UI.Requests;
+using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
-using EmoTracker.Data.Sessions;
-using System;
 
 namespace EmoTracker.UI;
 
 // Says what the UI is waiting for once the oldest request has waited long enough to feel slow.
 public sealed class TrackerWaitingText : TextBlock
 {
-    static readonly TimeSpan _showAfter = TimeSpan.FromMilliseconds(500);
+    static readonly TimeSpan ShowAfter = TimeSpan.FromMilliseconds(500);
 
     readonly DispatcherTimer _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
 
@@ -47,16 +47,16 @@ public sealed class TrackerWaitingText : TextBlock
 
         if (!_timer.IsEnabled) { _timer.Start(); }
 
-        TrackerRequest oldest = TrackerRequests.Pending[0];
-        TimeSpan age = oldest.Age;
-        IsVisible = age >= _showAfter;
+        var oldest = TrackerRequests.Pending[0];
+        var age = oldest.Age;
+        IsVisible = age >= ShowAfter;
         if (!IsVisible) { return; }
 
-        TrackerState? state = ApplicationModel.Instance.PrimaryState;
-        string? activity = state?.Activity.Current;
-        string waitingFor = activity == null ? oldest.Description : $"{oldest.Description}: {activity}";
-        int queued = TrackerRequests.Pending.Count - 1;
-        string more = queued > 0 ? $" (+{queued} queued)" : "";
+        var state = ApplicationModel.Instance.PrimaryState;
+        var activity = state?.Activity.Current;
+        var waitingFor = activity == null ? oldest.Description : $"{oldest.Description}: {activity}";
+        var queued = TrackerRequests.Pending.Count - 1;
+        var more = queued > 0 ? $" (+{queued} queued)" : "";
         Text = $"{waitingFor}{more}, {age.TotalSeconds:0.0}s";
     }
 }

@@ -1,4 +1,3 @@
-#nullable enable
 using EmoTracker.Data.Sessions;
 using Xunit;
 
@@ -17,8 +16,10 @@ public sealed class TrackerActivityTests
             {
                 Assert.Equal("Reading memory", activity.Current);
             }
+
             Assert.Equal("Running pack scripts", activity.Current);
         }
+
         Assert.Null(activity.Current);
     }
 }

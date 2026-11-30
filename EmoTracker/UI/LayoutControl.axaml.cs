@@ -1,7 +1,8 @@
 #nullable enable
-using Avalonia.Controls;
 using EmoTracker.Data.Layout;
+using EmoTracker.UI.Copies;
 using System;
+using Avalonia.Controls;
 
 namespace EmoTracker.UI;
 

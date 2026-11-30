@@ -1,17 +1,17 @@
 #nullable enable
+using EmoTracker.Data.Layout.Schema;
+using EmoTracker.Data.Locations;
+using EmoTracker.Data.Media;
+using EmoTracker.Data.Packages;
+using EmoTracker.Data.Sessions;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using EmoTracker.Data.Layout.Schema;
-using EmoTracker.Data.Locations;
-using EmoTracker.Data.Media;
-using EmoTracker.Data.Sessions;
-using EmoTracker.Data.Packages;
 
 namespace EmoTracker.Data.Layout;
 
-internal static class LayoutMaterializer
+static class LayoutMaterializer
 {
     // Null for an element the engine does not build, and for a map panel while maps are disabled.
     public static LayoutItem? Materialize(LayoutElementDto dto, GamePack? package, TrackerState? state)
@@ -91,8 +91,8 @@ internal static class LayoutMaterializer
             case ItemGridLayoutDto element:
             {
                 // An item grid pads itself when "margin" is absent, unlike every other element.
-                string legacyMargin = element.Margin ?? "5";
-                double size = element.ItemSize ?? 32.0;
+                var legacyMargin = element.Margin ?? "5";
+                var size = element.ItemSize ?? 32.0;
 
                 var grid = Create<ItemGrid>(element, state);
                 var data = new Items.ItemGrid();
@@ -101,7 +101,8 @@ internal static class LayoutMaterializer
                     element.ItemWidth ?? size,
                     element.ItemHeight ?? size,
                     element.BadgeFontSize ?? 12.0,
-                    (element.Rows ?? []).Select(row => row.Select(code => state?.Items?.FindProvidingItemForCode(code))));
+                    (element.Rows ?? []).Select(row =>
+                        row.Select(code => state?.Items?.FindProvidingItemForCode(code))));
                 grid.InitializePack(data, UsesLegacyGridMargin(package) ? legacyMargin : null);
                 return grid;
             }
@@ -122,8 +123,7 @@ internal static class LayoutMaterializer
 
             case MapLayoutDto element:
             {
-                if (!(state?.Settings.MapEnabled ?? false))
-                    return null;
+                if (!(state?.Settings.MapEnabled ?? false)) { return null; }
 
                 var panel = Create<MapPanel>(element, state);
                 panel.InitializePack(
@@ -190,12 +190,14 @@ internal static class LayoutMaterializer
     {
         var instance = new T();
         if (state != null)
+        {
             instance.OwnerState = state;
+        }
 
-        string? background = defaultBackground != null && string.IsNullOrEmpty(dto.Background)
+        var background = defaultBackground != null && string.IsNullOrEmpty(dto.Background)
             ? defaultBackground
             : dto.Background;
-        (string? dock, string margin) = SwapLeftRight(dto.Dock, dto.Margin ?? "0", state);
+        var (dock, margin) = SwapLeftRight(dto.Dock, dto.Margin ?? "0", state);
         instance.InitializePack(dto, background, dock, margin);
         return instance;
     }
@@ -203,23 +205,25 @@ internal static class LayoutMaterializer
     static List<LayoutItem> MaterializeAll(IEnumerable<LayoutElementDto?> dtos, GamePack? package, TrackerState? state)
     {
         var result = new List<LayoutItem>();
-        foreach (LayoutElementDto? dto in dtos)
+        foreach (var dto in dtos)
         {
-            LayoutItem? item = dto != null ? Materialize(dto, package, state) : null;
+            var item = dto != null ? Materialize(dto, package, state) : null;
             if (item != null)
+            {
                 result.Add(item);
+            }
         }
+
         return result;
     }
 
     static List<TabPanel.Tab> MaterializeTabs(IEnumerable<TabDto> dtos, GamePack? package, TrackerState? state)
     {
         var result = new List<TabPanel.Tab>();
-        foreach (TabDto dto in dtos)
+        foreach (var dto in dtos)
         {
-            LayoutItem? content = dto.Content != null ? Materialize(dto.Content, package, state) : null;
-            if (content == null)
-                continue;
+            var content = dto.Content != null ? Materialize(dto.Content, package, state) : null;
+            if (content == null) { continue; }
 
             var tab = new TabPanel.Tab { OwnerState = state };
             tab.SeedDefinition(
@@ -228,62 +232,86 @@ internal static class LayoutMaterializer
                 content);
             result.Add(tab);
         }
+
         return result;
     }
 
     static List<Map>? ResolveMaps(string[]? names, TrackerState? state)
     {
-        MapDatabase? maps = state?.Maps;
-        if (names == null || maps == null)
-            return null;
+        var maps = state?.Maps;
+        if (names == null || maps == null) { return null; }
 
         var result = new List<Map>();
-        foreach (string name in names)
+        foreach (var name in names)
         {
-            Map instance = maps.FindMap(name);
+            var instance = maps.FindMap(name);
             if (instance != null)
+            {
                 result.Add(instance);
+            }
         }
+
         return result;
     }
 
     static bool UsesLegacyGridMargin(GamePack? package)
-        => package == null || package.LayoutEngineVersion == null || package.LayoutEngineVersion < ItemGrid.MarginFixVersion;
+    {
+        return package == null || package.LayoutEngineVersion == null ||
+               package.LayoutEngineVersion < ItemGrid.MarginFixVersion;
+    }
 
     static (string? Dock, string Margin) SwapLeftRight(string? dock, string margin, TrackerState? state)
     {
         if (!(state?.Settings.SwapLeftRight ?? false))
+        {
             return (dock, margin);
+        }
 
         if (string.Equals(dock, "left", StringComparison.OrdinalIgnoreCase))
+        {
             dock = "right";
+        }
         else if (string.Equals(dock, "right", StringComparison.OrdinalIgnoreCase))
+        {
             dock = "left";
+        }
         else
+        {
             return (dock, margin);
+        }
 
-        string[] tokens = margin.Split(',');
+        var tokens = margin.Split(',');
         if (tokens.Length == 4)
-            margin = string.Format("{0},{1},{2},{3}", tokens[2], tokens[1], tokens[0], tokens[3]);
+        {
+            margin = $"{tokens[2]},{tokens[1]},{tokens[0]},{tokens[3]}";
+        }
 
         return (dock, margin);
     }
 
     internal static double ParseLength(string? raw)
-        => double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) ? value : -1.0;
+    {
+        return double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : -1.0;
+    }
 
     static Orientation ParseOrientation(string? raw)
-        => string.Equals(raw, "horizontal", StringComparison.OrdinalIgnoreCase)
+    {
+        return string.Equals(raw, "horizontal", StringComparison.OrdinalIgnoreCase)
             ? Orientation.Horizontal
             : Orientation.Vertical;
+    }
 
     static PanelStyle ParsePanelStyle(string? raw)
-        => string.Equals(raw, "wrap", StringComparison.OrdinalIgnoreCase)
+    {
+        return string.Equals(raw, "wrap", StringComparison.OrdinalIgnoreCase)
             ? PanelStyle.Wrap
             : PanelStyle.Stack;
+    }
 
     // Packs rely on an unrecognised value landing on the enum's zero member, not on the
     // default used when the property is absent.
     internal static T ParseEnum<T>(string? raw, T whenAbsent) where T : struct
-        => raw == null ? whenAbsent : Enum.TryParse(raw, true, out T parsed) ? parsed : default;
+    {
+        return raw == null ? whenAbsent : Enum.TryParse(raw, true, out T parsed) ? parsed : default;
+    }
 }

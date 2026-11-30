@@ -1,4 +1,4 @@
-#nullable enable annotations
+#nullable enable
 using EmoTracker.Core;
 using EmoTracker.Data.Locations;
 using EmoTracker.Data.Scripting;
@@ -6,127 +6,138 @@ using EmoTracker.Data.Settings;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-
 using Avalonia.Data.Converters;
 using Avalonia.Media;
 
-namespace EmoTracker.UI.Converters
+namespace EmoTracker.UI.Converters;
+
+public class StringToBrushConverter : Singleton<StringToBrushConverter>, IValueConverter
 {
-    public class StringToBrushConverter : Singleton<StringToBrushConverter>, IValueConverter
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        if (value is not string s || string.IsNullOrWhiteSpace(s)) { return null; }
+
+        try
         {
-            if (value is string s && !string.IsNullOrWhiteSpace(s))
-            {
-                try
-                {
-                    return Brush.Parse(s);
-                }
-                catch { }
-            }
-            return null;
+            return Brush.Parse(s);
         }
+        catch { }
 
-        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-            => throw new NotSupportedException();
+        return null;
     }
 
-    public class AccessibilityLevelToBrushConverter : Singleton<AccessibilityLevelToBrushConverter>, IValueConverter
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
-        {
-            string colorStr = "#333333";
-            if (value is AccessibilityLevel level)
-            {
-                var c = ApplicationColors.Instance;
-                colorStr = level switch
-                {
-                    AccessibilityLevel.Normal        => c.AccessibilityColor_Normal,
-                    AccessibilityLevel.Cleared       => c.AccessibilityColor_Cleared,
-                    AccessibilityLevel.None          => c.AccessibilityColor_None,
-                    AccessibilityLevel.Partial       => c.AccessibilityColor_Partial,
-                    AccessibilityLevel.Inspect       => c.AccessibilityColor_Inspect,
-                    AccessibilityLevel.SequenceBreak => c.AccessibilityColor_SequenceBreak,
-                    AccessibilityLevel.Glitch        => c.AccessibilityColor_Glitch,
-                    AccessibilityLevel.Unlockable    => c.AccessibilityColor_Unlockable,
-                    _                                => "#333333"
-                };
-            }
-
-            try
-            {
-                return Brush.Parse(colorStr);
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
-        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-            => throw new NotSupportedException();
+        throw new NotSupportedException();
     }
+}
 
-    public class BoolToDropShadowEffectConverter : Singleton<BoolToDropShadowEffectConverter>, IValueConverter
+public class AccessibilityLevelToBrushConverter : Singleton<AccessibilityLevelToBrushConverter>, IValueConverter
+{
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        private static readonly DropShadowDirectionEffect s_effect =
-            new DropShadowDirectionEffect
-            {
-                BlurRadius  = 15,
-                ShadowDepth = 0,
-                Opacity     = 0.8,
-                Color       = Colors.Black,
-            };
-
-        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
-            => value is true ? (object)s_effect : null;
-
-        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-            => throw new NotSupportedException();
-    }
-
-    public class NotificationTypeToBrushConverter : Singleton<NotificationTypeToBrushConverter>, IValueConverter
-    {
-        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        var colorStr = "#333333";
+        if (value is AccessibilityLevel level)
         {
             var c = ApplicationColors.Instance;
-            string colorStr = value is NotificationType t ? t switch
+            colorStr = level switch
             {
-                NotificationType.Celebration => c.Notification_Celebration,
-                NotificationType.Warning     => c.Notification_Warning,
-                NotificationType.Error       => c.Notification_Error,
-                _                            => c.Notification_Message,
-            } : c.Notification_Message;
-
-            try { return Brush.Parse(colorStr); }
-            catch { return Brush.Parse(c.Notification_Message); }
+                AccessibilityLevel.Normal => c.AccessibilityColorNormal,
+                AccessibilityLevel.Cleared => c.AccessibilityColorCleared,
+                AccessibilityLevel.None => c.AccessibilityColorNone,
+                AccessibilityLevel.Partial => c.AccessibilityColorPartial,
+                AccessibilityLevel.Inspect => c.AccessibilityColorInspect,
+                AccessibilityLevel.SequenceBreak => c.AccessibilityColorSequenceBreak,
+                AccessibilityLevel.Glitch => c.AccessibilityColorGlitch,
+                AccessibilityLevel.Unlockable => c.AccessibilityColorUnlockable,
+                _ => "#333333",
+            };
         }
 
-        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-            => throw new NotSupportedException();
+        try
+        {
+            return Brush.Parse(colorStr);
+        }
+        catch
+        {
+            return null;
+        }
     }
 
-    public class PackageManagerForegroundConverter : Singleton<PackageManagerForegroundConverter>, IMultiValueConverter
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        private static readonly IBrush DefaultBrush = new SolidColorBrush(Color.Parse("#717171"));
+        throw new NotSupportedException();
+    }
+}
 
-        public object Convert(IList<object> values, Type targetType, object parameter, CultureInfo culture)
+public class BoolToDropShadowEffectConverter : Singleton<BoolToDropShadowEffectConverter>, IValueConverter
+{
+    static readonly DropShadowDirectionEffect ShadowEffect = new DropShadowDirectionEffect
+    {
+        BlurRadius = 15,
+        ShadowDepth = 0,
+        Opacity = 0.8,
+        Color = Colors.Black,
+    };
+
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        return value is true ? (object)ShadowEffect : null;
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        throw new NotSupportedException();
+    }
+}
+
+public class NotificationTypeToBrushConverter : Singleton<NotificationTypeToBrushConverter>, IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        var c = ApplicationColors.Instance;
+        var colorStr = value is NotificationType t
+            ? t switch
+            {
+                NotificationType.Celebration => c.NotificationCelebration,
+                NotificationType.Warning => c.NotificationWarning,
+                NotificationType.Error => c.NotificationError,
+                _ => c.NotificationMessage,
+            }
+            : c.NotificationMessage;
+
+        try { return Brush.Parse(colorStr); }
+        catch { return Brush.Parse(c.NotificationMessage); }
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        throw new NotSupportedException();
+    }
+}
+
+public class PackageManagerForegroundConverter : Singleton<PackageManagerForegroundConverter>, IMultiValueConverter
+{
+    static readonly IBrush DefaultBrush = new SolidColorBrush(Color.Parse("#717171"));
+
+    public object Convert(IList<object?> values, Type targetType, object? parameter, CultureInfo culture)
+    {
+        var updatesAvailable = values.Count > 0 && values[0] is true;
+        var currentHasUpdate = values.Count > 1 && values[1] is true;
+        var anyInstalled = values.Count > 2 && values[2] is true;
+
+        if (!anyInstalled)
         {
-            bool updatesAvailable = values.Count > 0 && values[0] is true;
-            bool currentHasUpdate = values.Count > 1 && values[1] is true;
-            bool anyInstalled     = values.Count > 2 && values[2] is true;
-
-            if (!anyInstalled)
-                return new SolidColorBrush(Color.Parse(
-                    ApplicationColors.Instance.Status_Generic_Active));
-            if (currentHasUpdate)
-                return new SolidColorBrush(Color.Parse(
-                    ApplicationColors.Instance.Status_Generic_Warning));
-            if (updatesAvailable)
-                return new SolidColorBrush(Color.Parse(
-                    ApplicationColors.Instance.Status_Generic_Active));
-
-            return DefaultBrush;
+            return new SolidColorBrush(Color.Parse(ApplicationColors.Instance.StatusGenericActive));
         }
+
+        if (currentHasUpdate)
+        {
+            return new SolidColorBrush(Color.Parse(ApplicationColors.Instance.StatusGenericWarning));
+        }
+
+        return updatesAvailable
+            ? new SolidColorBrush(Color.Parse(ApplicationColors.Instance.StatusGenericActive))
+            : (object)DefaultBrush;
     }
 }

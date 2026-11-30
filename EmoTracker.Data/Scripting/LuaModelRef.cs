@@ -1,34 +1,19 @@
 using System;
 
-namespace EmoTracker.Data.Scripting
+namespace EmoTracker.Data.Scripting;
+
+public sealed class LuaModelRef(ModelTypeBase target)
 {
-    public sealed class LuaModelRef
+    readonly ModelTypeBase _target = target;
+
+    public Guid DefinitionId => _target?.DefinitionId ?? Guid.Empty;
+
+    public string DefinitionIdString => DefinitionId.ToString();
+
+    public bool IsEmpty => _target == null;
+
+    public ModelTypeBase Resolve()
     {
-        readonly ModelTypeBase mTarget;
-
-        public LuaModelRef(ModelTypeBase target)
-        {
-            mTarget = target;
-        }
-
-        public Guid DefinitionId
-        {
-            get { return mTarget?.DefinitionId ?? Guid.Empty; }
-        }
-
-        public string DefinitionIdString
-        {
-            get { return DefinitionId.ToString(); }
-        }
-
-        public bool IsEmpty
-        {
-            get { return mTarget == null; }
-        }
-
-        public ModelTypeBase Resolve()
-        {
-            return mTarget;
-        }
+        return _target;
     }
 }

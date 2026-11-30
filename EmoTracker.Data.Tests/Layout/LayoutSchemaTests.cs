@@ -1,8 +1,8 @@
-#nullable enable
+using EmoTracker.Data.Layout.Schema;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using EmoTracker.Data.Layout.Schema;
 using Xunit;
 
 namespace EmoTracker.Data.Tests.Layout;
@@ -12,18 +12,16 @@ public class LayoutSchemaTests
     [Fact]
     public void All_real_tracker_layout_files_parse()
     {
-        string[] files = LayoutCorpus.Files();
-        if (files.Length == 0)
-            return;
+        var files = LayoutCorpus.Files();
+        if (files.Length == 0) { return; }
 
-        int total = 0;
-        var failures = new System.Collections.Generic.List<string>();
-        foreach (string file in files)
+        var total = 0;
+        var failures = new List<string>();
+        foreach (var file in files)
         {
-            string rel = LayoutCorpus.Relative(file);
-            string json = File.ReadAllText(file);
-            if (json.TrimStart().FirstOrDefault() != '{')
-                continue;
+            var rel = LayoutCorpus.Relative(file);
+            var json = File.ReadAllText(file);
+            if (json.TrimStart().FirstOrDefault() != '{') { continue; }
 
             try
             {

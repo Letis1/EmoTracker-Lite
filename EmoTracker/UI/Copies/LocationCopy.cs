@@ -1,9 +1,10 @@
 #nullable enable
 using EmoTracker.Data.Locations;
+using EmoTracker.UI.Requests;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace EmoTracker.UI;
+namespace EmoTracker.UI.Copies;
 
 public sealed class LocationCopy(Location model) : CopyBase
 {
@@ -35,7 +36,7 @@ public sealed class LocationCopy(Location model) : CopyBase
         // The copy changes when the next batch confirms the model's value.
         set
         {
-            string description = value ? $"Pinning {Name}" : $"Unpinning {Name}";
+            var description = value ? $"Pinning {Name}" : $"Unpinning {Name}";
             TrackerRequests.Submit(description, Model, () => Model.Pinned = value);
         }
     }
@@ -70,7 +71,7 @@ public sealed class LocationCopy(Location model) : CopyBase
         Set(ref _accessibilityLevel, snapshot.AccessibilityLevel, nameof(AccessibilityLevel));
         Set(ref _hasVisibleSections, snapshot.HasVisibleSections, nameof(HasVisibleSections));
         Set(ref _hasAvailableItems, snapshot.HasAvailableItems, nameof(HasAvailableItems));
-        SetList(ref _sections, snapshot.Sections.Select(copies.Section).ToArray(), nameof(Sections));
+        SetList(ref _sections, [.. snapshot.Sections.Select(copies.Section)], nameof(Sections));
         SetList(ref _badgeItems, snapshot.Badges, nameof(BadgeItems));
         Set(ref _notesEmpty, snapshot.NotesEmpty, nameof(NotesEmpty));
         Set(ref _noteTakingSite, copies.NoteSite(snapshot.NoteTakingSite), nameof(NoteTakingSite));

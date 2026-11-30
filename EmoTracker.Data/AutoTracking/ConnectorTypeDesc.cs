@@ -1,12 +1,6 @@
-namespace EmoTracker.Data.AutoTracking
-{
-    public sealed class ConnectorTypeDesc
-    {
-        public ConnectorTypeDesc(string name)
-        {
-            Name = name;
-        }
+namespace EmoTracker.Data.AutoTracking;
 
-        public string Name { get; }
-    }
+public sealed class ConnectorTypeDesc(string name)
+{
+    public string Name { get; } = name;
 }

@@ -1,29 +1,30 @@
 using System;
 
-namespace EmoTracker.Data.Media
+namespace EmoTracker.Data.Media;
+
+public class FilterImageReference : ImageReference
 {
-    public class FilterImageReference : ImageReference
+    public ImageReference Reference
     {
-        ImageReference mReference;
-        public ImageReference Reference
-        {
-            get { return mReference; }
-            set { SetProperty(ref mReference, value); }
-        }
+        get;
+        set => SetProperty(ref field, value);
+    }
 
-        string mFilter;
-        public string Filter
-        {
-            get { return mFilter; }
-            set { SetProperty(ref mFilter, value); }
-        }
+    public string Filter
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
 
-        public override bool Equals(object obj)
-            => obj is FilterImageReference other
-               && Equals(mReference, other.mReference)
-               && mFilter == other.mFilter;
+    public override bool Equals(object obj)
+    {
+        return obj is FilterImageReference other
+               && Equals(Reference, other.Reference)
+               && Filter == other.Filter;
+    }
 
-        public override int GetHashCode()
-            => HashCode.Combine(mReference, mFilter);
+    public override int GetHashCode()
+    {
+        return HashCode.Combine(Reference, Filter);
     }
 }

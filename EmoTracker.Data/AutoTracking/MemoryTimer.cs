@@ -1,67 +1,59 @@
 using EmoTracker.Data.Packages;
-using NLua;
 using System;
+using NLua;
 
-namespace EmoTracker.Data.AutoTracking
+namespace EmoTracker.Data.AutoTracking;
+
+public class MemoryTimer(string name, Func<IAutoTrackingProvider, PackageManager.Game, bool> callback, int period = 500)
+    : IUpdateWithConnector, IDisposable
 {
-    public class MemoryTimer : IUpdateWithConnector, IDisposable
+    readonly Func<IAutoTrackingProvider, PackageManager.Game, bool> _callback = callback;
+    DateTime _lastUpdate;
+
+    public string Name { get; } = name;
+    public int Period { get; } = period;
+
+    [LuaHide]
+    public bool ShouldUpdate(DateTime now)
     {
-        readonly string mName;
-        readonly Func<IAutoTrackingProvider, PackageManager.Game, bool> mCallback;
-        readonly int mPeriod;
-        DateTime mLastUpdate;
-
-        public string Name => mName;
-        public int Period => mPeriod;
-
-        public MemoryTimer(string name, Func<IAutoTrackingProvider, PackageManager.Game, bool> callback, int period = 500)
+        lock (this)
         {
-            mName = name;
-            mCallback = callback;
-            mPeriod = period;
-        }
+            if (_lastUpdate.ToBinary() != 0)
+            {
+                if ((now - _lastUpdate).CompareTo(TimeSpan.FromMilliseconds(Period)) < 0) { return false; }
+            }
 
-        [LuaHide]
-        public bool ShouldUpdate(DateTime now)
+            return true;
+        }
+    }
+
+    [LuaHide]
+    public MemoryUpdateResult UpdateWithConnector(IAutoTrackingProvider provider, PackageManager.Game game)
+    {
+        try
         {
             lock (this)
             {
-                if (mLastUpdate.ToBinary() != 0)
-                {
-                    if ((now - mLastUpdate).CompareTo(TimeSpan.FromMilliseconds(Period)) < 0)
-                        return false;
-                }
-
-                return true;
+                _lastUpdate = DateTime.Now;
             }
-        }
 
-        [LuaHide]
-        public MemoryUpdateResult UpdateWithConnector(IAutoTrackingProvider provider, PackageManager.Game game)
-        {
-            try
+            if (_callback != null)
             {
-                lock (this)
-                {
-                    mLastUpdate = DateTime.Now;
-                }
-
-                if (mCallback != null)
-                    return mCallback(provider, game) ? MemoryUpdateResult.Success : MemoryUpdateResult.Error;
+                return _callback(provider, game) ? MemoryUpdateResult.Success : MemoryUpdateResult.Error;
             }
-            catch
-            {
-            }
-
-            return MemoryUpdateResult.Error;
         }
-
-        public void MarkDirty()
+        catch
         {
         }
 
-        public void Dispose()
-        {
-        }
+        return MemoryUpdateResult.Error;
+    }
+
+    public void MarkDirty()
+    {
+    }
+
+    public void Dispose()
+    {
     }
 }

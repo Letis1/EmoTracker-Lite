@@ -1,4 +1,5 @@
 #nullable enable
+using EmoTracker.Data.Abstracts;
 using EmoTracker.Data.Locations;
 using EmoTracker.Data.Media;
 using System.Collections.Generic;
@@ -8,16 +9,18 @@ namespace EmoTracker.Data.Layout;
 
 public sealed record LayoutSnapshot(Layout Model, LayoutItem? Root)
 {
-    internal static LayoutSnapshot Of(Layout layout) => new LayoutSnapshot(layout, layout.Root);
+    internal static LayoutSnapshot Of(Layout layout)
+    {
+        return new LayoutSnapshot(layout, layout.Root);
+    }
 }
 
-public sealed record TabSnapshot(
-    TabPanel.Tab Model,
-    string? Title,
-    ImageReference? Icon,
-    LayoutItem? Content)
+public sealed record TabSnapshot(TabPanel.Tab Model, string? Title, ImageReference? Icon, LayoutItem? Content)
 {
-    internal static TabSnapshot Of(TabPanel.Tab tab) => new TabSnapshot(tab, tab.Title, tab.Icon, tab.Content);
+    internal static TabSnapshot Of(TabPanel.Tab tab)
+    {
+        return new TabSnapshot(tab, tab.Title, tab.Icon, tab.Content);
+    }
 }
 
 public sealed record LayoutItemSnapshot(
@@ -71,29 +74,30 @@ public sealed record LayoutItemSnapshot(
         return item switch
         {
             RecentPinnedLocations pinned => new PinnedLocationsDetails(
-                pinned.Children.ToArray(),
+                [.. pinned.Children],
                 pinned.Orientation,
                 pinned.Style,
-                pinned.Locations.ToArray(),
+                [.. pinned.Locations],
                 pinned.CompactDisplay
             ),
-            ArrayPanel array => new ArrayDetails(array.Children.ToArray(), array.Orientation, array.Style),
-            DockPanel dock => new ChildrenDetails(dock.Children.ToArray()),
-            CanvasPanel canvas => new ChildrenDetails(canvas.Children.ToArray()),
+            ArrayPanel array => new ArrayDetails([.. array.Children], array.Orientation, array.Style),
+            DockPanel dock => new ChildrenDetails([.. dock.Children]),
+            CanvasPanel canvas => new ChildrenDetails([.. canvas.Children]),
             GroupBox group => new GroupBoxDetails(
-                group.Items.ToArray(),
+                [.. group.Items],
                 group.Header,
                 group.HeaderBackground,
                 group.HeaderContent
             ),
             ScrollPanel scroll => new ScrollDetails(
-                scroll.Items.ToArray(),
+                [.. scroll.Items],
                 scroll.HorizontalScrollBarVisibility,
                 scroll.VerticalScrollBarVisibility
             ),
-            Container container => new ContainerDetails(container.Items.ToArray()),
-            TabPanel tabs => new TabPanelDetails(tabs.Tabs.ToArray(), tabs.CurrentTab, tabs.TabStripHorizontalAlignment),
-            MapPanel map => new MapPanelDetails(map.Maps.ToArray(), map.Orientation),
+            Container container => new ContainerDetails([.. container.Items]),
+            TabPanel tabs => new TabPanelDetails([.. tabs.Tabs], tabs.CurrentTab,
+                tabs.TabStripHorizontalAlignment),
+            MapPanel map => new MapPanelDetails([.. map.Maps], map.Orientation),
             Item slot => new ItemDetails(slot.Data),
             ItemGrid grid => ItemGridDetails.Of(grid.Data),
             Image image => new ImageDetails(image.Content),
@@ -118,7 +122,8 @@ public sealed record NoDetails : LayoutDetails;
 
 public sealed record ChildrenDetails(IReadOnlyList<LayoutItem> Children) : LayoutDetails;
 
-public record ArrayDetails(IReadOnlyList<LayoutItem> Children, Orientation Orientation, PanelStyle Style) : LayoutDetails;
+public record ArrayDetails(IReadOnlyList<LayoutItem> Children, Orientation Orientation, PanelStyle Style)
+    : LayoutDetails;
 
 public sealed record PinnedLocationsDetails(
     IReadOnlyList<LayoutItem> Children,
@@ -160,7 +165,7 @@ public sealed record ItemGridDetails(
     internal static ItemGridDetails Of(Items.ItemGrid grid)
     {
         return new ItemGridDetails(
-            grid.Rows.Select(row => row.ToArray<ITrackableItem?>()).ToArray(),
+            [.. grid.Rows.Select(row => row.ToArray<ITrackableItem?>())],
             grid.ItemMargin,
             grid.LegacyMargin,
             grid.ItemWidth,

@@ -1,12 +1,11 @@
 using Avalonia.Controls;
 
-namespace EmoTracker.UI
+namespace EmoTracker.UI;
+
+public partial class ItemGridControl : UserControl
 {
-    public partial class ItemGridControl : UserControl
+    public ItemGridControl()
     {
-        public ItemGridControl()
-        {
-            InitializeComponent();
-        }
+        InitializeComponent();
     }
 }

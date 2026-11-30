@@ -1,6 +1,3 @@
-namespace EmoTracker.Data.Layout
-{
-    public class DockPanel : LayoutPanel
-    {
-    }
-}
+namespace EmoTracker.Data.Layout;
+
+public class DockPanel : LayoutPanel;

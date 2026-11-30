@@ -1,12 +1,8 @@
 using EmoTracker.Core;
 
-namespace EmoTracker.Data.Notes
+namespace EmoTracker.Data.Notes;
+
+public class Note : ObservableObject
 {
-    public class Note : ObservableObject
-    {
-        public virtual bool ReadOnly
-        {
-            get { return false; }
-        }
-    }
+    public virtual bool ReadOnly => false;
 }

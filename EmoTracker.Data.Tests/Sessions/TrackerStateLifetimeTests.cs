@@ -1,7 +1,6 @@
-#nullable enable
+using EmoTracker.Data.Sessions;
 using System;
 using System.Runtime.CompilerServices;
-using EmoTracker.Data.Sessions;
 using Xunit;
 
 namespace EmoTracker.Data.Tests.Sessions;
@@ -13,9 +12,9 @@ public sealed class TrackerStateLifetimeTests
     [Fact]
     public void A_closed_tracker_state_can_be_collected()
     {
-        WeakReference closed = CreateAndClose();
+        var closed = CreateAndClose();
 
-        for (int i = 0; i < 3 && closed.IsAlive; i++)
+        for (var i = 0; i < 3 && closed.IsAlive; i++)
         {
             GC.Collect();
             GC.WaitForPendingFinalizers();
@@ -27,8 +26,8 @@ public sealed class TrackerStateLifetimeTests
     [MethodImpl(MethodImplOptions.NoInlining)]
     static WeakReference CreateAndClose()
     {
-        TrackerState state = new TrackerState("test");
-        WeakReference reference = new WeakReference(state);
+        var state = new TrackerState("test");
+        var reference = new WeakReference(state);
         state.Dispose();
         return reference;
     }

@@ -13,13 +13,16 @@ public abstract class LayoutPanel : LayoutItem
     internal void InitializePack(IEnumerable<LayoutItem> children)
     {
         _children.Clear();
-        foreach (LayoutItem child in children)
+        foreach (var child in children)
         {
             _children.Add(child);
         }
     }
 
-    public override IEnumerable<LayoutItem> EnumerateChildren() => _children;
+    public override IEnumerable<LayoutItem> EnumerateChildren()
+    {
+        return _children;
+    }
 
     public override void Dispose()
     {

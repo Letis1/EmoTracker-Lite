@@ -2,84 +2,87 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 
-namespace EmoTracker.UI.Controls
+namespace EmoTracker.UI.Controls;
+
+public class ScaleDecorator : Decorator
 {
-    public class ScaleDecorator : Decorator
+    public static readonly StyledProperty<double> ScaleProperty =
+        AvaloniaProperty.Register<ScaleDecorator, double>(nameof(Scale), 1.0);
+
+    public double Scale
     {
-        public static readonly StyledProperty<double> ScaleProperty =
-            AvaloniaProperty.Register<ScaleDecorator, double>(nameof(Scale), 1.0);
+        get => GetValue(ScaleProperty);
+        set => SetValue(ScaleProperty, value);
+    }
 
-        public double Scale
+    static ScaleDecorator()
+    {
+        AffectsMeasure<ScaleDecorator>(ScaleProperty);
+        ScaleProperty.Changed.AddClassHandler<ScaleDecorator>((x, _) => x.ApplyTransform());
+    }
+
+    bool IsIdentity
+    {
+        get
         {
-            get => GetValue(ScaleProperty);
-            set => SetValue(ScaleProperty, value);
+            var s = Scale;
+            return double.IsNaN(s) || s <= 0 || s == 1.0;
+        }
+    }
+
+    void ApplyTransform()
+    {
+        var child = Child;
+        if (child == null) { return; }
+
+        if (IsIdentity)
+        {
+            child.RenderTransform = null;
+            return;
         }
 
-        static ScaleDecorator()
+        child.RenderTransformOrigin = RelativePoint.TopLeft;
+        child.RenderTransform = new ScaleTransform(Scale, Scale);
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == ChildProperty)
         {
-            AffectsMeasure<ScaleDecorator>(ScaleProperty);
-            ScaleProperty.Changed.AddClassHandler<ScaleDecorator>((x, _) => x.ApplyTransform());
+            ApplyTransform();
+        }
+    }
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        var child = Child;
+        if (child == null) { return default; }
+
+        if (IsIdentity)
+        {
+            child.Measure(availableSize);
+            return child.DesiredSize;
         }
 
-        bool IsIdentity
+        var s = Scale;
+        child.Measure(new Size(availableSize.Width / s, availableSize.Height / s));
+        return new Size(child.DesiredSize.Width * s, child.DesiredSize.Height * s);
+    }
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        var child = Child;
+        if (child == null) { return finalSize; }
+
+        if (IsIdentity)
         {
-            get
-            {
-                double s = Scale;
-                return double.IsNaN(s) || s <= 0 || s == 1.0;
-            }
-        }
-
-        void ApplyTransform()
-        {
-            var child = Child;
-            if (child == null) return;
-            if (IsIdentity)
-            {
-                child.RenderTransform = null;
-                return;
-            }
-            child.RenderTransformOrigin = RelativePoint.TopLeft;
-            child.RenderTransform = new ScaleTransform(Scale, Scale);
-        }
-
-        protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
-        {
-            base.OnPropertyChanged(change);
-            if (change.Property == ChildProperty)
-                ApplyTransform();
-        }
-
-        protected override Size MeasureOverride(Size availableSize)
-        {
-            var child = Child;
-            if (child == null) return default;
-
-            if (IsIdentity)
-            {
-                child.Measure(availableSize);
-                return child.DesiredSize;
-            }
-
-            double s = Scale;
-            child.Measure(new Size(availableSize.Width / s, availableSize.Height / s));
-            return new Size(child.DesiredSize.Width * s, child.DesiredSize.Height * s);
-        }
-
-        protected override Size ArrangeOverride(Size finalSize)
-        {
-            var child = Child;
-            if (child == null) return finalSize;
-
-            if (IsIdentity)
-            {
-                child.Arrange(new Rect(finalSize));
-                return finalSize;
-            }
-
-            double s = Scale;
-            child.Arrange(new Rect(0, 0, finalSize.Width / s, finalSize.Height / s));
+            child.Arrange(new Rect(finalSize));
             return finalSize;
         }
+
+        var s = Scale;
+        child.Arrange(new Rect(0, 0, finalSize.Width / s, finalSize.Height / s));
+        return finalSize;
     }
 }

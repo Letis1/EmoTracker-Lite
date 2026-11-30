@@ -1,790 +1,839 @@
 using EmoTracker.Core;
+using EmoTracker.Data.Abstracts;
 using EmoTracker.Data.JSON;
-using EmoTracker.Data.Locations.Schema;
+using EmoTracker.Data.Layout;
 using EmoTracker.Data.Locations;
+using EmoTracker.Data.Locations.Schema;
 using EmoTracker.Data.Media;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
+using EmoTracker.Data.Packages;
+using EmoTracker.Data.Packages.Schema;
+using EmoTracker.Data.Sessions;
 using System;
-using System.Globalization;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
-using EmoTracker.Data.Packages;
+using Newtonsoft.Json.Linq;
 
-namespace EmoTracker.Data
+namespace EmoTracker.Data;
+
+public class LocationDatabase : ObservableObject, ICodeProvider
 {
-    public class LocationDatabase : ObservableObject, ICodeProvider
+    internal TrackerState State { get; set; }
+
+    public class SuspendRefreshScope : IDisposable
     {
-        internal Sessions.TrackerState State { get; set; }
+        readonly LocationDatabase _target;
 
-        public class SuspendRefreshScope : IDisposable
+        public SuspendRefreshScope(LocationDatabase target)
         {
-            readonly LocationDatabase mTarget;
+            _target = target;
+            _target?.PushSuspendRefresh();
+        }
 
-            public SuspendRefreshScope(LocationDatabase target)
+        public virtual void Dispose()
+        {
+            _target?.PopSuspendRefresh();
+        }
+    }
+
+    readonly ObservableCollection<Location> _allLocations = [];
+    readonly Dictionary<Location, int> _locationIndex = [];
+    readonly ObservableCollection<Location> _pinnedLocations = [];
+    readonly ObservableCollection<Location> _visibleLocations = [];
+
+    int _suspendRefreshDepth;
+
+    public bool SuspendRefresh => _suspendRefreshDepth > 0;
+
+    internal void PushSuspendRefresh()
+    {
+        _suspendRefreshDepth++;
+    }
+
+    internal void PopSuspendRefresh()
+    {
+        if (_suspendRefreshDepth == 0)
+        {
+            State?.Scripts.OutputError("PopSuspendRefresh called with no matching Push — possible over-close bug");
+            Debug.Fail("PopSuspendRefresh: underflow — more Pops than Pushes");
+            return;
+        }
+
+        _suspendRefreshDepth--;
+
+        if (_suspendRefreshDepth == 0)
+        {
+            RefreshAccessibility(pendingOnly: true);
+        }
+    }
+
+    public Location Root { get; private set; }
+
+    public Location LastClearedLocation
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
+
+    public IEnumerable<Location> AllLocations => _allLocations;
+
+    public IEnumerable<Location> VisibleLocations => _visibleLocations;
+
+    public IEnumerable<Location> PinnedLocations => _pinnedLocations;
+
+    internal AccessibilityRuleCache RuleCache { get; } = new AccessibilityRuleCache();
+
+    public LocationDatabase()
+    {
+        _allLocations.CollectionChanged += (_, __) => InvalidateNameIndex();
+    }
+
+    public void Reset()
+    {
+        LastClearedLocation = null;
+        _allLocations.Clear();
+        _locationIndex.Clear();
+        _pinnedLocations.Clear();
+        _visibleLocations.Clear();
+        Root = new Location();
+        Root.OwnerState = State;
+        Root.Color = "#212121";
+        Root.OpenChestImage =
+            ImageReference.FromExternalURI(
+                new Uri("pack://application:,,,/EmoTrackerLite;component/Resources/chest_open.png"));
+        Root.ClosedChestImage =
+            ImageReference.FromExternalURI(
+                new Uri("pack://application:,,,/EmoTrackerLite;component/Resources/chest_closed.png"));
+    }
+
+    public void ApplyPackageVisualProperties(PackageSettingsDto settings, LocationVisualProperties visual)
+    {
+        var openImg = ImageReference.FromPackRelativePath(State?.PackageInstance, settings.ChestOpenedImg);
+        if (openImg != null)
+        {
+            visual.OpenChestImage = openImg;
+        }
+
+        var closedImg =
+            ImageReference.FromPackRelativePath(State?.PackageInstance, settings.ChestUnopenedImg);
+        if (closedImg != null)
+        {
+            visual.ClosedChestImage = closedImg;
+        }
+
+        if (settings.AlwaysAllowChestManipulation.HasValue)
+        {
+            visual.AlwaysAllowChestManipulation = settings.AlwaysAllowChestManipulation.Value;
+        }
+    }
+
+    public bool LegacyLoad(GamePack package, TrackerState state)
+    {
+        return _allLocations.Count > 0 || IncrementalLoad("locations.json", package, true, state);
+    }
+
+    internal bool IncrementalLoad(string path, GamePack package, bool legacy = false, TrackerState state = null)
+    {
+        if (legacy)
+        {
+            State?.Scripts.OutputWarning("Loading legacy locations");
+        }
+        else
+        {
+            State?.Scripts.Output("Loading Locations: {0}", path);
+        }
+
+        using (new LoggingBlock(state?.Scripts))
+        using (new ScriptManager.CoalesceLocationCallbackScope(state?.Scripts ?? State?.Scripts))
+        {
+            try
             {
-                mTarget = target;
-                mTarget?.PushSuspendRefresh();
-            }
+                PushSuspendRefresh();
 
-            public virtual void Dispose()
-            {
-                mTarget?.PopSuspendRefresh();
-            }
-        }
-
-        Location mRoot;
-        Location mLastClearedLocation;
-
-        ObservableCollection<Location> mAllLocations = new ObservableCollection<Location>();
-        Dictionary<Location, int> mLocationIndex = new Dictionary<Location, int>();
-        ObservableCollection<Location> mPinnedLocations = new ObservableCollection<Location>();
-        ObservableCollection<Location> mVisibleLocations = new ObservableCollection<Location>();
-
-        private int mSuspendRefreshDepth;
-
-        public bool SuspendRefresh
-        {
-            get { return mSuspendRefreshDepth > 0; }
-        }
-
-        internal void PushSuspendRefresh()
-        {
-            mSuspendRefreshDepth++;
-        }
-
-        internal void PopSuspendRefresh()
-        {
-            if (mSuspendRefreshDepth == 0)
-            {
-                this.State?.Scripts.OutputError("PopSuspendRefresh called with no matching Push — possible over-close bug");
-                System.Diagnostics.Debug.Fail("PopSuspendRefresh: underflow — more Pops than Pushes");
-                return;
-            }
-
-            mSuspendRefreshDepth--;
-
-            if (mSuspendRefreshDepth == 0)
-            {
-                RefreshAccessibility(bPendingOnly: true);
-            }
-        }
-
-        public Location Root
-        {
-            get { return mRoot; }
-        }
-
-        public Location LastClearedLocation
-        {
-            get { return mLastClearedLocation; }
-            set { SetProperty(ref mLastClearedLocation, value); }
-        }
-
-        public IEnumerable<Location> AllLocations
-        {
-            get { return mAllLocations; }
-        }
-
-        public IEnumerable<Location> VisibleLocations
-        {
-            get { return mVisibleLocations; }
-        }
-
-        public IEnumerable<Location> PinnedLocations
-        {
-            get { return mPinnedLocations; }
-        }
-
-        readonly Locations.AccessibilityRuleCache mRuleCache = new Locations.AccessibilityRuleCache();
-        internal Locations.AccessibilityRuleCache RuleCache => mRuleCache;
-
-        public LocationDatabase()
-        {
-            mAllLocations.CollectionChanged += (_, __) => InvalidateNameIndex();
-        }
-
-        public void Reset()
-        {
-            LastClearedLocation = null;
-            mAllLocations.Clear();
-            mLocationIndex.Clear();
-            mPinnedLocations.Clear();
-            mVisibleLocations.Clear();
-            mRoot = new Location();
-            mRoot.OwnerState = this.State;
-            mRoot.Color = "#212121";
-            mRoot.OpenChestImage = ImageReference.FromExternalURI(new Uri("pack://application:,,,/EmoTrackerLite;component/Resources/chest_open.png"));
-            mRoot.ClosedChestImage = ImageReference.FromExternalURI(new Uri("pack://application:,,,/EmoTrackerLite;component/Resources/chest_closed.png"));
-        }
-
-        public void ApplyPackageVisualProperties(Packages.Schema.PackageSettingsDto settings, LocationVisualProperties visual)
-        {
-            ImageReference openImg = ImageReference.FromPackRelativePath(this.State?.PackageInstance, settings.ChestOpenedImg);
-            if (openImg != null)
-                visual.OpenChestImage = openImg;
-
-            ImageReference closedImg = ImageReference.FromPackRelativePath(this.State?.PackageInstance, settings.ChestUnopenedImg);
-            if (closedImg != null)
-                visual.ClosedChestImage = closedImg;
-
-            if (settings.AlwaysAllowChestManipulation.HasValue)
-                visual.AlwaysAllowChestManipulation = settings.AlwaysAllowChestManipulation.Value;
-        }
-
-        public bool LegacyLoad(GamePack package, Sessions.TrackerState state)
-        {
-            if (mAllLocations.Count > 0)
-                return true;
-
-            return IncrementalLoad("locations.json", package, true, state);
-        }
-
-        internal bool IncrementalLoad(string path, GamePack package, bool bLegacy = false, Sessions.TrackerState state = null)
-        {
-            if (bLegacy)
-                this.State?.Scripts.OutputWarning("Loading legacy locations");
-            else
-                this.State?.Scripts.Output("Loading Locations: {0}", path);
-
-            using (new LoggingBlock(state?.Scripts))
-            using (new ScriptManager.CoalesceLocationCallbackScope(state?.Scripts ?? this.State?.Scripts))
-            {
-                try
+                using (var s = package.Open(path, state?.PackageInstance?.ActiveVariant))
                 {
-                    PushSuspendRefresh();
-
-                    using (Stream s = package.Open(path, state?.PackageInstance?.ActiveVariant))
+                    if (s != null)
                     {
-                        if (s != null)
+                        using (var reader = new StreamReader(s))
                         {
-                            using (StreamReader reader = new StreamReader(s))
+                            foreach (var dto in LocationSchema.ParseLocationList(reader.ReadToEnd()))
                             {
-                                foreach (LocationDto dto in LocationSchema.ParseLocationList(reader.ReadToEnd()))
+                                var child = LoadLocation(Root, dto, state);
+                                if (child != null)
                                 {
-                                    Location child = LoadLocation(mRoot, dto, state);
-                                    if (child != null)
-                                        mRoot.AddChild(child);
+                                    Root.AddChild(child);
                                 }
                             }
                         }
-                        else
-                        {
-                            this.State?.Scripts.Output("File not found");
-                        }
-                    }
-                }
-                catch (Exception e)
-                {
-                    this.State?.Scripts.OutputException(e);
-                }
-                finally
-                {
-                    PopSuspendRefresh();
-                }
-
-                RefreshAccessibility();
-            }
-
-            return true;
-        }
-
-        internal AccessibilityLevel GetAccessibilityForCode(string code)
-        {
-            object codeObj = FindObjectForCode(code);
-
-            Location l = codeObj as Location;
-            if (l != null)
-                return l.BaseAccessibilityLevel;
-
-            Section s = codeObj as Section;
-            if (s != null)
-                return s.AccessibilityLevel;
-
-            return AccessibilityLevel.Normal;
-        }
-
-        public uint ProviderCountForCode(string code, out AccessibilityLevel maxAccessibilityLevel)
-        {
-            code = code.ToLower();
-
-            maxAccessibilityLevel = GetAccessibilityForCode(code);
-
-            string[] components = code.Split('/');
-            if (components.Length > 0)
-            {
-                Location location = FindLocation(components[0]);
-                if (location != null)
-                {
-                    if (components.Length >= 2)
-                    {
-                        Section s = location.FindSection(components[1]);
-                        if (s != null)
-                        {
-                            if (s.AccessibilityLevel >= AccessibilityLevel.Unlockable)
-                                return 1;
-                        }
                     }
                     else
                     {
-                        if (location.BaseAccessibilityLevel >= AccessibilityLevel.Unlockable)
-                            return 1;
+                        State?.Scripts.Output("File not found");
                     }
                 }
             }
-
-            return 0;
-        }
-
-        public object FindObjectForCode(string code)
-        {
-            code = code.ToLower();
-
-            string[] components = code.Split('/');
-            if (components.Length > 0)
+            catch (Exception e)
             {
-                Location location = FindLocation(components[0]);
-                if (location != null)
-                {
-                    if (components.Length >= 2)
-                        return location.FindSection(components[1]);
-                    else
-                        return location;
-                }
-            }
-
-            return null;
-        }
-
-        Dictionary<string, Location> mNameIndex;
-
-        void EnsureNameIndex()
-        {
-            if (mNameIndex != null) return;
-            var idx = new Dictionary<string, Location>(StringComparer.OrdinalIgnoreCase);
-            foreach (Location location in mAllLocations)
-            {
-                if (location == null) continue;
-                var nm = location.Name;
-                if (string.IsNullOrEmpty(nm)) continue;
-                if (!idx.ContainsKey(nm))
-                    idx[nm] = location;
-            }
-            mNameIndex = idx;
-        }
-
-        internal void InvalidateNameIndex()
-        {
-            mNameIndex = null;
-        }
-
-        public Location FindLocation(string name)
-        {
-            if (string.IsNullOrWhiteSpace(name)) return null;
-            EnsureNameIndex();
-            return mNameIndex.TryGetValue(name, out var loc) ? loc : null;
-        }
-
-        public void PinLocation(Location location)
-        {
-            if (!mPinnedLocations.Contains(location))
-            {
-                mPinnedLocations.Insert(0, location);
-            }
-            else
-            {
-                mPinnedLocations.Move(mPinnedLocations.IndexOf(location), 0);
-            }
-        }
-
-        public void UnpinLocation(Location location)
-        {
-            mPinnedLocations.Remove(location);
-        }
-
-        bool mbInRefresh = false;
-        uint mPendingRefreshCount = 0;
-
-        ScriptManager GetActiveScriptManager()
-        {
-            if (mRoot != null) return mRoot.GetScriptManager();
-            return State?.Scripts;
-        }
-
-        MapDatabase ActiveMaps()
-        {
-            return State?.Maps;
-        }
-
-        public void RefreshAccessibility(bool bPendingOnly = false)
-        {
-            if (!SuspendRefresh)
-            {
-                if (!bPendingOnly)
-                    ++mPendingRefreshCount;
-
-                if (!mbInRefresh)
-                {
-                    bool bRefreshedAccessibility = false;
-
-                    try
-                    {
-                        mbInRefresh = true;
-
-                        using (ObservableObject.SuspendNotifications())
-                        {
-                            while (mPendingRefreshCount > 0)
-                            {
-                                mPendingRefreshCount = 0;
-                                bRefreshedAccessibility = true;
-
-                                mRuleCache.Clear();
-                                this.State?.Scripts.ClearExpressionCache();
-
-                                GetActiveScriptManager()?.InvokeStandardCallback(StandardCallback.AccessibilityUpdating);
-
-                                if (mRoot != null)
-                                    mRoot.RefreshAccessibility();
-
-                                ActiveMaps()?.MarkVisibilityDirty();
-                            }
-                        }
-                    }
-                    finally
-                    {
-                        mbInRefresh = false;
-
-                        ActiveMaps()?.UpdateVisibilityIfNecessary();
-
-                        if (bRefreshedAccessibility)
-                        {
-                            GetActiveScriptManager()?.InvokeStandardCallback(StandardCallback.AccessibilityUpdated);
-                        }
-                    }
-                }
-            }
-            else
-            {
-                mRuleCache.Clear();
-                ++mPendingRefreshCount;
-            }
-        }
-
-        void LoadLocationList(Location parent, IEnumerable<LocationDto> dtos, Sessions.TrackerState state)
-        {
-            foreach (LocationDto dto in dtos)
-            {
-                // A location can name its own parent, so the location we attach to is not
-                // necessarily the one passed in.
-                Location child = LoadLocation(parent, dto, state);
-                if (child != null && child.Parent != null)
-                    child.Parent.AddChild(child);
-            }
-        }
-
-        Location LoadLocation(Location parent, LocationDto dto, Sessions.TrackerState state)
-        {
-            Location instance = new Location();
-            instance.OwnerState = state;
-            instance.Name = dto.Name;
-            instance.ShortName = dto.ShortName;
-            instance.Parent = parent;
-
-            if (!string.IsNullOrWhiteSpace(dto.Parent))
-            {
-                Location newParent = FindObjectForCode(dto.Parent) as Location;
-                if (newParent != null)
-                    instance.Parent = newParent;
-            }
-
-            ApplyVisualProperties(dto.ChestOpenedImg, dto.ChestUnopenedImg, dto.AlwaysAllowChestManipulation, dto.AutoUnpinOnClear, instance);
-
-            if (!string.IsNullOrWhiteSpace(dto.Color))
-                instance.Color = dto.Color;
-
-            foreach (string rule in dto.AccessRules ?? [])
-                instance.AccessibilityRules.AddRule(rule);
-
-            foreach (SectionDto sectionDto in dto.Sections ?? [])
-            {
-                Section section = new Section(instance);
-                section.OwnerState = state;
-                ApplyVisualProperties(sectionDto.ChestOpenedImg, sectionDto.ChestUnopenedImg, sectionDto.AlwaysAllowChestManipulation, sectionDto.AutoUnpinOnClear, section);
-
-                section.Name = sectionDto.Name;
-                section.ItemCaptureLayout = sectionDto.CaptureItemLayout;
-                section.ShortName = sectionDto.ShortName;
-                section.ChestCount = section.AvailableChestCount = sectionDto.ItemCount is > 0 ? (uint)sectionDto.ItemCount.Value : 0;
-                section.ClearAsGroup = sectionDto.ClearAsGroup ?? true;
-                section.CaptureItem = sectionDto.CaptureItem ?? false;
-
-                if (ParseOffset(sectionDto.CaptureBadgeOffset, 2) is (double x, double y))
-                {
-                    section.CaptureBadge = true;
-                    section.CaptureBadgeOffsetX = x;
-                    section.CaptureBadgeOffsetY = y;
-                }
-
-                section.ClearOnCapture = sectionDto.ClearOnCapture ?? false;
-                section.CapturePersist = sectionDto.CapturePersist ?? false;
-                section.ShowGateItem = sectionDto.ShowGateItem ?? true;
-
-                foreach (string rule in sectionDto.AccessRules ?? [])
-                    section.AccessibilityRules.AddRule(rule);
-
-                foreach (string rule in sectionDto.VisibilityRules ?? [])
-                    section.VisibilityRules.AddRule(rule);
-
-                foreach (string rule in sectionDto.GateAccessRules ?? [])
-                    section.GateAccessibilityRules.AddRule(rule);
-
-                foreach (string rule in sectionDto.GateBypassRules ?? [])
-                    section.GateBypassRules.AddRule(rule);
-
-                if (!string.IsNullOrWhiteSpace(sectionDto.Thumbnail))
-                    section.Thumbnail = ImageReference.FromPackRelativePath(this.State?.PackageInstance, sectionDto.Thumbnail);
-
-                section.HostedItemCode = sectionDto.HostedItem;
-                section.GateItemCode = sectionDto.GateItem;
-
-                if (section.ChestCount > 0 || !string.IsNullOrWhiteSpace(section.HostedItemCode))
-                    instance.AddSection(section);
-            }
-
-            if (instance.HasLocalItems)
-            {
-                mVisibleLocations.Add(instance);
-
-                foreach (MapLocationDto mapDto in dto.MapLocations ?? [])
-                {
-                    Map map = ActiveMaps()?.FindMap(mapDto.Map);
-                    if (map == null)
-                        continue;
-
-                    double size = mapDto.Size ?? -1.0;
-                    double borderThickness = mapDto.BorderThickness ?? -1.0;
-                    double badgeSize = mapDto.BadgeSize ?? -1.0;
-
-                    MapLocation mapLocation = new MapLocation();
-                    mapLocation.OwnerState = state;
-                    mapLocation.X = mapDto.X ?? 0.0;
-                    mapLocation.Y = mapDto.Y ?? 0.0;
-                    mapLocation.Size = size < 0 ? map.LocationSize : size;
-                    mapLocation.BorderThickness = borderThickness < 0 ? map.LocationBorderThickness : borderThickness;
-                    mapLocation.Location = instance;
-                    mapLocation.AlwaysVisible = mapDto.AlwaysVisible ?? false;
-                    mapLocation.EnableBadgeHitTest = mapDto.EnableBadgeHitTest ?? false;
-
-                    if (badgeSize >= 0)
-                    {
-                        mapLocation.OverrideBadgeSize = true;
-                        mapLocation.BadgeSize = badgeSize;
-                    }
-
-                    if (ParseAlignment(mapDto.BadgeAlignment) is Layout.ContentAlignment alignment)
-                        mapLocation.BadgeAlignment = alignment;
-
-                    if (ParseOffset(mapDto.BadgeOffset, 2, atLeast: true) is (double offsetX, double offsetY))
-                    {
-                        mapLocation.BadgeOffsetX = offsetX;
-                        mapLocation.BadgeOffsetY = offsetY;
-                    }
-
-                    string[] restrictRules = mapDto.RestrictVisibilityRules is { Length: > 0 } restrict
-                        ? restrict
-                        : mapDto.VisibilityRules ?? [];
-                    foreach (string rule in restrictRules)
-                        mapLocation.RestrictVisibilityRules.AddRule(rule);
-
-                    foreach (string rule in mapDto.ForceVisibilityRules ?? [])
-                        mapLocation.ForceVisibilityRules.AddRule(rule);
-
-                    foreach (string rule in mapDto.ForceInvisibilityRules ?? [])
-                        mapLocation.ForceInvisibilityRules.AddRule(rule);
-
-                    map.AddLocation(mapLocation);
-                }
-            }
-
-            mLocationIndex[instance] = mAllLocations.Count;
-            mAllLocations.Add(instance);
-
-            LoadLocationList(instance, dto.Children ?? [], state);
-
-            return instance;
-        }
-
-        void ApplyVisualProperties(string openChestImage, string closedChestImage, bool? alwaysAllowChestManipulation, bool? autoUnpinOnClear, LocationVisualProperties target)
-        {
-            ImageReference openImage = ImageReference.FromPackRelativePath(this.State?.PackageInstance, openChestImage);
-            if (openImage != null)
-                target.OpenChestImage = openImage;
-
-            ImageReference closedImage = ImageReference.FromPackRelativePath(this.State?.PackageInstance, closedChestImage);
-            if (closedImage != null)
-                target.ClosedChestImage = closedImage;
-
-            if (alwaysAllowChestManipulation.HasValue)
-                target.AlwaysAllowChestManipulation = alwaysAllowChestManipulation.Value;
-
-            if (autoUnpinOnClear.HasValue && !ReferenceEquals(target, Root))
-                target.AutoUnpinOnClear = autoUnpinOnClear.Value;
-        }
-
-        // An unparsable alignment leaves the map location on its own default, unlike the
-        // layout enums, which fall to the zero member.
-        static Layout.ContentAlignment? ParseAlignment(string raw)
-            => !string.IsNullOrEmpty(raw) && Enum.TryParse(raw, true, out Layout.ContentAlignment parsed)
-                ? parsed
-                : null;
-
-        static (double x, double y)? ParseOffset(string raw, int parts, bool atLeast = false)
-        {
-            if (string.IsNullOrEmpty(raw))
-                return null;
-
-            string[] tokens = raw.Split(',');
-            if (atLeast ? tokens.Length < parts : tokens.Length != parts)
-                return null;
-
-            if (double.TryParse(tokens[0].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double x)
-                && double.TryParse(tokens[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double y))
-                return (x, y);
-
-            return null;
-        }
-
-        #region -- Save/Load --
-
-        internal void Save(JObject root)
-        {
-            JObject locationDatabaseData = new JObject();
-
-            JArray locationDataArray = new JArray();
-            {
-                foreach (Location location in VisibleLocations)
-                {
-                    JObject locationData = new JObject();
-
-                    locationData["location_reference"] = GetPersistableLocationReference(location);
-                    locationData["modified_by_user"] = location.ModifiedByUser;
-
-                    JArray sectionDataArray = new JArray();
-                    {
-                        foreach (Section section in location.Sections)
-                        {
-                            JObject sectionData = new JObject();
-
-                            sectionData["section_reference"] = location.GetPersistableSectionReference(section);
-                            sectionData["available_chest_count"] = section.AvailableChestCount;
-
-                            if (section.CapturedItem != null)
-                            {
-                                var itemDb = this.State?.Items;
-                                sectionData["captured_item"] = itemDb?.GetPersistableItemReference(section.CapturedItem, allowAnyType: true);
-                            }
-
-                            sectionDataArray.Add(sectionData);
-                        }
-                    }
-
-                    if (sectionDataArray.Count > 0)
-                        locationData["sections"] = sectionDataArray;
-
-                    JArray notesDataArray = location.NoteTakingSite.AsJsonArray();
-                    if (notesDataArray != null)
-                        locationData["notes"] = notesDataArray;
-
-                    if (location.HasBadges)
-                    {
-                        JObject badgesData = new JObject();
-                        foreach (var kvp in location.Badges)
-                        {
-                            var entry = kvp.Value;
-                            JObject badgeData = new JObject();
-
-                            if (entry.Image is ConcreteImageReference concrete)
-                            {
-                                string path = concrete.URI?.ToString()?.Replace("gamepackage://", "") ?? "";
-                                badgeData["image"] = path;
-                                if (!string.IsNullOrEmpty(concrete.Filter))
-                                    badgeData["filter"] = concrete.Filter;
-                            }
-                            else if (entry.Image is FilterImageReference filtered && filtered.Reference is ConcreteImageReference baseRef)
-                            {
-                                string path = baseRef.URI?.ToString()?.Replace("gamepackage://", "") ?? "";
-                                badgeData["image"] = path;
-                                badgeData["filter"] = filtered.Filter;
-                            }
-
-                            if (badgeData.ContainsKey("image"))
-                            {
-                                badgeData["ox"] = entry.OffsetX;
-                                badgeData["oy"] = entry.OffsetY;
-                                badgesData[kvp.Key] = badgeData;
-                            }
-                        }
-                        if (badgesData.Count > 0)
-                            locationData["badges"] = badgesData;
-                    }
-
-                    locationDataArray.Add(locationData);
-                }
-            }
-
-            if (locationDataArray.Count > 0)
-                locationDatabaseData["locations"] = locationDataArray;
-
-            JArray pinArray = new JArray();
-            {
-                foreach (Location pin in mPinnedLocations.Reverse())
-                {
-                    pinArray.Add(GetPersistableLocationReference(pin));
-                }
-
-                if (pinArray.Count > 0)
-                    locationDatabaseData["pinned_locations"] = pinArray;
-            }
-
-            if (locationDatabaseData.Properties().Any())
-                root["location_database"] = locationDatabaseData;
-        }
-
-        internal bool Load(JObject root)
-        {
-            PushSuspendRefresh();
-            try
-            {
-                JObject locationDatabaseData = root.GetValue<JObject>("location_database");
-                if (locationDatabaseData == null)
-                    return true;
-
-                JArray locationDataArray = locationDatabaseData.GetValue<JArray>("locations");
-                if (locationDataArray == null)
-                    return false;
-
-                foreach (JObject locationData in locationDataArray)
-                {
-                    Location location = ResolvePersistableLocationReference(locationData.GetValue<string>("location_reference"));
-                    if (location == null)
-                        return false;
-
-                    location.ModifiedByUser = locationData.GetValue<bool>("modified_by_user", false);
-
-                    JArray sectionDataArray = locationData.GetValue<JArray>("sections");
-
-                    if (sectionDataArray == null && location.Sections.Count() != 0)
-                        return false;
-
-                    if (sectionDataArray != null && location.Sections.Count() != sectionDataArray.Count)
-                        return false;
-
-                    foreach (JObject sectionData in sectionDataArray ?? new JArray())
-                    {
-                        Section section = location.ResolvePersistableSectionReference(sectionData.GetValue<string>("section_reference"));
-                        if (section == null)
-                            return false;
-
-                        section.AvailableChestCount = sectionData.GetValue<uint>("available_chest_count");
-
-                        string capturedItemRef = sectionData.GetValue<string>("captured_item");
-                        {
-                            var itemDb = this.State?.Items;
-                            ITrackableItem captureItem = itemDb?.ResolvePersistableItemReference(capturedItemRef);
-
-                            if (!string.IsNullOrWhiteSpace(capturedItemRef) && captureItem == null)
-                                return false;
-
-                            if (captureItem != null && !section.CaptureItem)
-                                return false;
-
-                            section.CapturedItem = captureItem;
-                        }
-                    }
-
-                    location.NoteTakingSite.PopulateWithJsonArray(locationData.GetValue<JArray>("notes"));
-
-                    JObject badgesData = locationData.GetValue<JObject>("badges");
-                    if (badgesData != null)
-                    {
-                        foreach (JProperty badge in badgesData.Properties())
-                        {
-                            string key = badge.Name;
-                            JObject badgeData = badge.Value as JObject;
-                            if (badgeData == null) continue;
-                            string imagePath = badgeData.GetValue<string>("image");
-                            string filter = badgeData.GetValue<string>("filter");
-                            double ox = badgeData.GetValue<double>("ox", 0);
-                            double oy = badgeData.GetValue<double>("oy", 0);
-
-                            if (!string.IsNullOrEmpty(imagePath))
-                            {
-                                ImageReference imageRef = ImageReference.FromPackRelativePath(this.State?.PackageInstance, imagePath, filter);
-                                if (imageRef != null)
-                                    location.AddBadge(key, imageRef, null, ox, oy);
-                            }
-                        }
-                    }
-                }
-
-                JArray pinArray = locationDatabaseData.GetValue<JArray>("pinned_locations");
-                if (pinArray != null)
-                {
-                    foreach (string locationRef in pinArray)
-                    {
-                        Location location = ResolvePersistableLocationReference(locationRef);
-                        if (location == null)
-                            return false;
-
-                        location.Pinned = true;
-                    }
-                }
-
-                return true;
+                State?.Scripts.OutputException(e);
             }
             finally
             {
                 PopSuspendRefresh();
             }
+
+            RefreshAccessibility();
         }
 
-        public string GetPersistableLocationReference(Location location)
+        return true;
+    }
+
+    internal AccessibilityLevel GetAccessibilityForCode(string code)
+    {
+        var codeObj = FindObjectForCode(code);
+
+        var l = codeObj as Location;
+        if (l != null) { return l.BaseAccessibilityLevel; }
+
+        var s = codeObj as Section;
+        return s != null ? s.AccessibilityLevel : AccessibilityLevel.Normal;
+    }
+
+    public uint ProviderCountForCode(string code, out AccessibilityLevel maxAccessibilityLevel)
+    {
+        code = code.ToLower();
+
+        maxAccessibilityLevel = GetAccessibilityForCode(code);
+
+        var components = code.Split('/');
+        if (components.Length > 0)
         {
-            if (!mLocationIndex.TryGetValue(location, out int idx))
-                throw new InvalidOperationException("Cannot generate persistable reference for location that is not in the LocationDatabase");
-
-            if (!string.IsNullOrWhiteSpace(location.Name))
-                return string.Format("{0}:{1}", idx, Uri.EscapeDataString(location.Name));
-            else
-                return string.Format("{0}", idx);
-        }
-
-        public Location ResolvePersistableLocationReference(string reference)
-        {
-            if (string.IsNullOrWhiteSpace(reference))
-                return null;
-
-            string[] tokens = reference.Split(new char[] { ':' }, StringSplitOptions.RemoveEmptyEntries);
-            if (tokens.Length < 1)
-                return null;
-
-            int idx = -1;
-            if (!int.TryParse(tokens[0], out idx) || idx < 0 || idx > (mAllLocations.Count - 1))
-                return null;
-
-            Location location = mAllLocations[idx];
-
-            if (tokens.Length >= 2)
+            var location = FindLocation(components[0]);
+            if (location != null)
             {
-                if (!string.Equals(Uri.UnescapeDataString(tokens[1]), location.Name, StringComparison.OrdinalIgnoreCase))
-                    return null;
+                if (components.Length >= 2)
+                {
+                    var s = location.FindSection(components[1]);
+                    if (s != null)
+                    {
+                        if (s.AccessibilityLevel >= AccessibilityLevel.Unlockable) { return 1; }
+                    }
+                }
+                else
+                {
+                    if (location.BaseAccessibilityLevel >= AccessibilityLevel.Unlockable) { return 1; }
+                }
+            }
+        }
+
+        return 0;
+    }
+
+    public object FindObjectForCode(string code)
+    {
+        code = code.ToLower();
+
+        var components = code.Split('/');
+        if (components.Length > 0)
+        {
+            var location = FindLocation(components[0]);
+            if (location != null)
+            {
+                return components.Length >= 2 ? location.FindSection(components[1]) : location;
+            }
+        }
+
+        return null;
+    }
+
+    Dictionary<string, Location> _nameIndex;
+
+    void EnsureNameIndex()
+    {
+        if (_nameIndex != null) { return; }
+
+        var idx = new Dictionary<string, Location>(StringComparer.OrdinalIgnoreCase);
+        foreach (var location in _allLocations)
+        {
+            if (location == null) { continue; }
+
+            var nm = location.Name;
+            if (string.IsNullOrEmpty(nm)) { continue; }
+
+            if (!idx.ContainsKey(nm))
+            {
+                idx[nm] = location;
+            }
+        }
+
+        _nameIndex = idx;
+    }
+
+    internal void InvalidateNameIndex()
+    {
+        _nameIndex = null;
+    }
+
+    public Location FindLocation(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) { return null; }
+
+        EnsureNameIndex();
+        return _nameIndex.TryGetValue(name, out var loc) ? loc : null;
+    }
+
+    public void PinLocation(Location location)
+    {
+        if (!_pinnedLocations.Contains(location))
+        {
+            _pinnedLocations.Insert(0, location);
+        }
+        else
+        {
+            _pinnedLocations.Move(_pinnedLocations.IndexOf(location), 0);
+        }
+    }
+
+    public void UnpinLocation(Location location)
+    {
+        _pinnedLocations.Remove(location);
+    }
+
+    bool _inRefresh = false;
+    uint _pendingRefreshCount = 0;
+
+    ScriptManager GetActiveScriptManager()
+    {
+        return Root != null ? Root.GetScriptManager() : (State?.Scripts);
+    }
+
+    MapDatabase ActiveMaps()
+    {
+        return State?.Maps;
+    }
+
+    public void RefreshAccessibility(bool pendingOnly = false)
+    {
+        if (!SuspendRefresh)
+        {
+            if (!pendingOnly)
+            {
+                ++_pendingRefreshCount;
             }
 
-            return location;
+            if (!_inRefresh)
+            {
+                var refreshedAccessibility = false;
+
+                try
+                {
+                    _inRefresh = true;
+
+                    using (SuspendNotifications())
+                    {
+                        while (_pendingRefreshCount > 0)
+                        {
+                            _pendingRefreshCount = 0;
+                            refreshedAccessibility = true;
+
+                            RuleCache.Clear();
+                            State?.Scripts.ClearExpressionCache();
+
+                            GetActiveScriptManager()?.InvokeStandardCallback(StandardCallback.AccessibilityUpdating);
+
+                            Root?.RefreshAccessibility();
+
+                            ActiveMaps()?.MarkVisibilityDirty();
+                        }
+                    }
+                }
+                finally
+                {
+                    _inRefresh = false;
+
+                    ActiveMaps()?.UpdateVisibilityIfNecessary();
+
+                    if (refreshedAccessibility)
+                    {
+                        GetActiveScriptManager()?.InvokeStandardCallback(StandardCallback.AccessibilityUpdated);
+                    }
+                }
+            }
+        }
+        else
+        {
+            RuleCache.Clear();
+            ++_pendingRefreshCount;
+        }
+    }
+
+    void LoadLocationList(Location parent, IEnumerable<LocationDto> dtos, TrackerState state)
+    {
+        foreach (var dto in dtos)
+        {
+            // A location can name its own parent, so the location we attach to is not
+            // necessarily the one passed in.
+            var child = LoadLocation(parent, dto, state);
+            if (child != null && child.Parent != null)
+            {
+                child.Parent.AddChild(child);
+            }
+        }
+    }
+
+    Location LoadLocation(Location parent, LocationDto dto, TrackerState state)
+    {
+        var instance = new Location();
+        instance.OwnerState = state;
+        instance.Name = dto.Name;
+        instance.ShortName = dto.ShortName;
+        instance.Parent = parent;
+
+        if (!string.IsNullOrWhiteSpace(dto.Parent))
+        {
+            var newParent = FindObjectForCode(dto.Parent) as Location;
+            if (newParent != null)
+            {
+                instance.Parent = newParent;
+            }
         }
 
-        #endregion
+        ApplyVisualProperties(dto.ChestOpenedImg, dto.ChestUnopenedImg, dto.AlwaysAllowChestManipulation,
+            dto.AutoUnpinOnClear, instance);
+
+        if (!string.IsNullOrWhiteSpace(dto.Color))
+        {
+            instance.Color = dto.Color;
+        }
+
+        foreach (var rule in dto.AccessRules ?? [])
+        {
+            instance.AccessibilityRules.AddRule(rule);
+        }
+
+        foreach (var sectionDto in dto.Sections ?? [])
+        {
+            var section = new Section(instance);
+            section.OwnerState = state;
+            ApplyVisualProperties(sectionDto.ChestOpenedImg, sectionDto.ChestUnopenedImg,
+                sectionDto.AlwaysAllowChestManipulation, sectionDto.AutoUnpinOnClear, section);
+
+            section.Name = sectionDto.Name;
+            section.ItemCaptureLayout = sectionDto.CaptureItemLayout;
+            section.ShortName = sectionDto.ShortName;
+            section.ChestCount = section.AvailableChestCount =
+                sectionDto.ItemCount is > 0 ? (uint)sectionDto.ItemCount.Value : 0;
+            section.ClearAsGroup = sectionDto.ClearAsGroup ?? true;
+            section.CaptureItem = sectionDto.CaptureItem ?? false;
+
+            if (ParseOffset(sectionDto.CaptureBadgeOffset, 2) is (double x, double y))
+            {
+                section.CaptureBadge = true;
+                section.CaptureBadgeOffsetX = x;
+                section.CaptureBadgeOffsetY = y;
+            }
+
+            section.ClearOnCapture = sectionDto.ClearOnCapture ?? false;
+            section.CapturePersist = sectionDto.CapturePersist ?? false;
+            section.ShowGateItem = sectionDto.ShowGateItem ?? true;
+
+            foreach (var rule in sectionDto.AccessRules ?? [])
+            {
+                section.AccessibilityRules.AddRule(rule);
+            }
+
+            foreach (var rule in sectionDto.VisibilityRules ?? [])
+            {
+                section.VisibilityRules.AddRule(rule);
+            }
+
+            foreach (var rule in sectionDto.GateAccessRules ?? [])
+            {
+                section.GateAccessibilityRules.AddRule(rule);
+            }
+
+            foreach (var rule in sectionDto.GateBypassRules ?? [])
+            {
+                section.GateBypassRules.AddRule(rule);
+            }
+
+            if (!string.IsNullOrWhiteSpace(sectionDto.Thumbnail))
+            {
+                section.Thumbnail = ImageReference.FromPackRelativePath(State?.PackageInstance, sectionDto.Thumbnail);
+            }
+
+            section.HostedItemCode = sectionDto.HostedItem;
+            section.GateItemCode = sectionDto.GateItem;
+
+            if (section.ChestCount > 0 || !string.IsNullOrWhiteSpace(section.HostedItemCode))
+            {
+                instance.AddSection(section);
+            }
+        }
+
+        if (instance.HasLocalItems)
+        {
+            _visibleLocations.Add(instance);
+
+            foreach (var mapDto in dto.MapLocations ?? [])
+            {
+                var map = ActiveMaps()?.FindMap(mapDto.Map);
+                if (map == null) { continue; }
+
+                var size = mapDto.Size ?? -1.0;
+                var borderThickness = mapDto.BorderThickness ?? -1.0;
+                var badgeSize = mapDto.BadgeSize ?? -1.0;
+
+                var mapLocation = new MapLocation();
+                mapLocation.OwnerState = state;
+                mapLocation.X = mapDto.X ?? 0.0;
+                mapLocation.Y = mapDto.Y ?? 0.0;
+                mapLocation.Size = size < 0 ? map.LocationSize : size;
+                mapLocation.BorderThickness = borderThickness < 0 ? map.LocationBorderThickness : borderThickness;
+                mapLocation.Location = instance;
+                mapLocation.AlwaysVisible = mapDto.AlwaysVisible ?? false;
+                mapLocation.EnableBadgeHitTest = mapDto.EnableBadgeHitTest ?? false;
+
+                if (badgeSize >= 0)
+                {
+                    mapLocation.OverrideBadgeSize = true;
+                    mapLocation.BadgeSize = badgeSize;
+                }
+
+                if (ParseAlignment(mapDto.BadgeAlignment) is ContentAlignment alignment)
+                {
+                    mapLocation.BadgeAlignment = alignment;
+                }
+
+                if (ParseOffset(mapDto.BadgeOffset, 2, atLeast: true) is (double offsetX, double offsetY))
+                {
+                    mapLocation.BadgeOffsetX = offsetX;
+                    mapLocation.BadgeOffsetY = offsetY;
+                }
+
+                var restrictRules = mapDto.RestrictVisibilityRules is { Length: > 0 } restrict
+                    ? restrict
+                    : mapDto.VisibilityRules ?? [];
+                foreach (var rule in restrictRules)
+                {
+                    mapLocation.RestrictVisibilityRules.AddRule(rule);
+                }
+
+                foreach (var rule in mapDto.ForceVisibilityRules ?? [])
+                {
+                    mapLocation.ForceVisibilityRules.AddRule(rule);
+                }
+
+                foreach (var rule in mapDto.ForceInvisibilityRules ?? [])
+                {
+                    mapLocation.ForceInvisibilityRules.AddRule(rule);
+                }
+
+                map.AddLocation(mapLocation);
+            }
+        }
+
+        _locationIndex[instance] = _allLocations.Count;
+        _allLocations.Add(instance);
+
+        LoadLocationList(instance, dto.Children ?? [], state);
+
+        return instance;
     }
+
+    void ApplyVisualProperties(string openChestImage, string closedChestImage, bool? alwaysAllowChestManipulation,
+        bool? autoUnpinOnClear, LocationVisualProperties target)
+    {
+        var openImage = ImageReference.FromPackRelativePath(State?.PackageInstance, openChestImage);
+        if (openImage != null)
+        {
+            target.OpenChestImage = openImage;
+        }
+
+        var closedImage = ImageReference.FromPackRelativePath(State?.PackageInstance, closedChestImage);
+        if (closedImage != null)
+        {
+            target.ClosedChestImage = closedImage;
+        }
+
+        if (alwaysAllowChestManipulation.HasValue)
+        {
+            target.AlwaysAllowChestManipulation = alwaysAllowChestManipulation.Value;
+        }
+
+        if (autoUnpinOnClear.HasValue && !ReferenceEquals(target, Root))
+        {
+            target.AutoUnpinOnClear = autoUnpinOnClear.Value;
+        }
+    }
+
+    // An unparsable alignment leaves the map location on its own default, unlike the
+    // layout enums, which fall to the zero member.
+    static ContentAlignment? ParseAlignment(string raw)
+    {
+        return !string.IsNullOrEmpty(raw) && Enum.TryParse(raw, true, out ContentAlignment parsed)
+            ? parsed
+            : null;
+    }
+
+    static (double x, double y)? ParseOffset(string raw, int parts, bool atLeast = false)
+    {
+        if (string.IsNullOrEmpty(raw)) { return null; }
+
+        var tokens = raw.Split(',');
+        if (atLeast ? tokens.Length < parts : tokens.Length != parts) { return null; }
+
+        return double.TryParse(tokens[0].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var x)
+               && double.TryParse(tokens[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var y)
+            ? (x, y)
+            : null;
+    }
+
+    #region -- Save/Load --
+
+    internal void Save(JObject root)
+    {
+        JObject locationDatabaseData = [];
+
+        JArray locationDataArray = [];
+        {
+            foreach (var location in VisibleLocations)
+            {
+                var locationData = new JObject
+                {
+                    ["location_reference"] = GetPersistableLocationReference(location),
+                    ["modified_by_user"] = location.ModifiedByUser,
+                };
+
+                JArray sectionDataArray = [];
+                {
+                    foreach (var section in location.Sections)
+                    {
+                        var sectionData = new JObject
+                        {
+                            ["section_reference"] = location.GetPersistableSectionReference(section),
+                            ["available_chest_count"] = section.AvailableChestCount,
+                        };
+
+                        if (section.CapturedItem != null)
+                        {
+                            var itemDb = State?.Items;
+                            sectionData["captured_item"] =
+                                itemDb?.GetPersistableItemReference(section.CapturedItem, allowAnyType: true);
+                        }
+
+                        sectionDataArray.Add(sectionData);
+                    }
+                }
+
+                if (sectionDataArray.Count > 0)
+                {
+                    locationData["sections"] = sectionDataArray;
+                }
+
+                var notesDataArray = location.NoteTakingSite.AsJsonArray();
+                if (notesDataArray != null)
+                {
+                    locationData["notes"] = notesDataArray;
+                }
+
+                if (location.HasBadges)
+                {
+                    JObject badgesData = [];
+                    foreach (var kvp in location.Badges)
+                    {
+                        var entry = kvp.Value;
+                        JObject badgeData = [];
+
+                        if (entry.Image is ConcreteImageReference concrete)
+                        {
+                            var path = concrete.URI?.ToString()?.Replace("gamepackage://", "") ?? "";
+                            badgeData["image"] = path;
+                            if (!string.IsNullOrEmpty(concrete.Filter))
+                            {
+                                badgeData["filter"] = concrete.Filter;
+                            }
+                        }
+                        else if (entry.Image is FilterImageReference filtered &&
+                                 filtered.Reference is ConcreteImageReference baseRef)
+                        {
+                            var path = baseRef.URI?.ToString()?.Replace("gamepackage://", "") ?? "";
+                            badgeData["image"] = path;
+                            badgeData["filter"] = filtered.Filter;
+                        }
+
+                        if (badgeData.ContainsKey("image"))
+                        {
+                            badgeData["ox"] = entry.OffsetX;
+                            badgeData["oy"] = entry.OffsetY;
+                            badgesData[kvp.Key] = badgeData;
+                        }
+                    }
+
+                    if (badgesData.Count > 0)
+                    {
+                        locationData["badges"] = badgesData;
+                    }
+                }
+
+                locationDataArray.Add(locationData);
+            }
+        }
+
+        if (locationDataArray.Count > 0)
+        {
+            locationDatabaseData["locations"] = locationDataArray;
+        }
+
+        JArray pinArray = [];
+        {
+            foreach (var pin in _pinnedLocations.Reverse())
+            {
+                pinArray.Add(GetPersistableLocationReference(pin));
+            }
+
+            if (pinArray.Count > 0)
+            {
+                locationDatabaseData["pinned_locations"] = pinArray;
+            }
+        }
+
+        if (locationDatabaseData.Properties().Any())
+        {
+            root["location_database"] = locationDatabaseData;
+        }
+    }
+
+    internal bool Load(JObject root)
+    {
+        PushSuspendRefresh();
+        try
+        {
+            var locationDatabaseData = root.GetValue<JObject>("location_database");
+            if (locationDatabaseData == null) { return true; }
+
+            var locationDataArray = locationDatabaseData.GetValue<JArray>("locations");
+            if (locationDataArray == null) { return false; }
+
+            foreach (JObject locationData in locationDataArray)
+            {
+                var location =
+                    ResolvePersistableLocationReference(locationData.GetValue<string>("location_reference"));
+                if (location == null) { return false; }
+
+                location.ModifiedByUser = locationData.GetValue<bool>("modified_by_user", false);
+
+                var sectionDataArray = locationData.GetValue<JArray>("sections");
+
+                if (sectionDataArray == null && location.Sections.Count() != 0) { return false; }
+
+                if (sectionDataArray != null && location.Sections.Count() != sectionDataArray.Count) { return false; }
+
+                foreach (JObject sectionData in sectionDataArray ?? [])
+                {
+                    var section =
+                        location.ResolvePersistableSectionReference(sectionData.GetValue<string>("section_reference"));
+                    if (section == null) { return false; }
+
+                    section.AvailableChestCount = sectionData.GetValue<uint>("available_chest_count");
+
+                    var capturedItemRef = sectionData.GetValue<string>("captured_item");
+                    {
+                        var itemDb = State?.Items;
+                        var captureItem = itemDb?.ResolvePersistableItemReference(capturedItemRef);
+
+                        if (!string.IsNullOrWhiteSpace(capturedItemRef) && captureItem == null) { return false; }
+
+                        if (captureItem != null && !section.CaptureItem) { return false; }
+
+                        section.CapturedItem = captureItem;
+                    }
+                }
+
+                location.NoteTakingSite.PopulateWithJsonArray(locationData.GetValue<JArray>("notes"));
+
+                var badgesData = locationData.GetValue<JObject>("badges");
+                if (badgesData != null)
+                {
+                    foreach (var badge in badgesData.Properties())
+                    {
+                        var key = badge.Name;
+                        var badgeData = badge.Value as JObject;
+                        if (badgeData == null) { continue; }
+
+                        var imagePath = badgeData.GetValue<string>("image");
+                        var filter = badgeData.GetValue<string>("filter");
+                        var ox = badgeData.GetValue<double>("ox", 0);
+                        var oy = badgeData.GetValue<double>("oy", 0);
+
+                        if (!string.IsNullOrEmpty(imagePath))
+                        {
+                            var imageRef =
+                                ImageReference.FromPackRelativePath(State?.PackageInstance, imagePath, filter);
+                            if (imageRef != null)
+                            {
+                                location.AddBadge(key, imageRef, null, ox, oy);
+                            }
+                        }
+                    }
+                }
+            }
+
+            var pinArray = locationDatabaseData.GetValue<JArray>("pinned_locations");
+            if (pinArray != null)
+            {
+                foreach (string locationRef in pinArray)
+                {
+                    var location = ResolvePersistableLocationReference(locationRef);
+                    if (location == null) { return false; }
+
+                    location.Pinned = true;
+                }
+            }
+
+            return true;
+        }
+        finally
+        {
+            PopSuspendRefresh();
+        }
+    }
+
+    public string GetPersistableLocationReference(Location location)
+    {
+        if (!_locationIndex.TryGetValue(location, out var idx))
+        {
+            throw new InvalidOperationException(
+                "Cannot generate persistable reference for location that is not in the LocationDatabase");
+        }
+
+        return !string.IsNullOrWhiteSpace(location.Name) ? $"{idx}:{Uri.EscapeDataString(location.Name)}" : $"{idx}";
+    }
+
+    public Location ResolvePersistableLocationReference(string reference)
+    {
+        if (string.IsNullOrWhiteSpace(reference)) { return null; }
+
+        var tokens = reference.Split([':'], StringSplitOptions.RemoveEmptyEntries);
+        if (tokens.Length < 1) { return null; }
+
+        var idx = -1;
+        if (!int.TryParse(tokens[0], out idx) || idx < 0 || idx > (_allLocations.Count - 1)) { return null; }
+
+        var location = _allLocations[idx];
+
+        if (tokens.Length >= 2)
+        {
+            if (!string.Equals(Uri.UnescapeDataString(tokens[1]), location.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+        }
+
+        return location;
+    }
+
+    #endregion
 }

@@ -1,40 +1,37 @@
-using EmoTracker.Core;
 using System;
+using System.ComponentModel;
 
-namespace EmoTracker.Data.Layout
+namespace EmoTracker.Data.Layout;
+
+public class ItemGrid : LayoutItem
 {
-    public class ItemGrid : LayoutItem
+    internal static readonly Version MarginFixVersion = new Version("1.0");
+
+    Items.ItemGrid _itemGrid = new Items.ItemGrid();
+
+    public Items.ItemGrid Data
     {
-        internal static readonly Version MarginFixVersion = new Version("1.0");
-
-        Data.Items.ItemGrid mItemGrid = new Data.Items.ItemGrid();
-
-        public Data.Items.ItemGrid Data
+        get => _itemGrid;
+        set
         {
-            get { return mItemGrid; }
-            set
-            {
-                if (ReferenceEquals(mItemGrid, value)) { return; }
+            if (ReferenceEquals(_itemGrid, value)) { return; }
 
-                if (mItemGrid != null)
-                {
-                    mItemGrid.PropertyChanged -= OnGridChanged;
-                }
-                SetProperty(ref mItemGrid, value);
-                if (mItemGrid != null)
-                {
-                    mItemGrid.PropertyChanged += OnGridChanged;
-                }
-            }
+            _itemGrid?.PropertyChanged -= OnGridChanged;
+
+            SetProperty(ref _itemGrid, value);
+            _itemGrid?.PropertyChanged += OnGridChanged;
         }
+    }
 
-        internal void InitializePack(Data.Items.ItemGrid grid, string legacyMargin)
-        {
-            mItemGrid = grid;
-            mItemGrid.LegacyMargin = legacyMargin;
-            mItemGrid.PropertyChanged += OnGridChanged;
-        }
+    internal void InitializePack(Items.ItemGrid grid, string legacyMargin)
+    {
+        _itemGrid = grid;
+        _itemGrid.LegacyMargin = legacyMargin;
+        _itemGrid.PropertyChanged += OnGridChanged;
+    }
 
-        void OnGridChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e) => OwnerState?.RecordChange(this);
+    void OnGridChanged(object sender, PropertyChangedEventArgs e)
+    {
+        OwnerState?.RecordChange(this);
     }
 }

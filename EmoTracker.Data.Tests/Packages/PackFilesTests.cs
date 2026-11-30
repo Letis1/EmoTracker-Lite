@@ -23,12 +23,13 @@ public sealed class PackFilesTests : IDisposable
 
     PackDirectory Layer(string name, string? contents = null)
     {
-        string path = Path.Combine(_root, name);
+        var path = Path.Combine(_root, name);
         Directory.CreateDirectory(path);
         if (contents != null)
         {
             File.WriteAllText(Path.Combine(path, "shared.txt"), contents);
         }
+
         return new PackDirectory(path);
     }
 
@@ -95,7 +96,7 @@ public sealed class PackFilesTests : IDisposable
     [Fact]
     public void A_layer_created_after_construction_is_used_after_a_refresh()
     {
-        string overridePath = Path.Combine(_root, "override");
+        var overridePath = Path.Combine(_root, "override");
         var files = new PackFiles([new PackDirectory(overridePath), Layer("pack", "pack")]);
         Assert.Equal("pack", Read(files, "shared.txt"));
 
@@ -111,7 +112,7 @@ public sealed class PackFilesTests : IDisposable
     [Fact]
     public void A_variant_shadows_pack_content_for_the_files_it_carries()
     {
-        string packRoot = Path.Combine(_root, "a-pack");
+        var packRoot = Path.Combine(_root, "a-pack");
         Directory.CreateDirectory(Path.Combine(packRoot, "items_only"));
         File.WriteAllText(
             Path.Combine(packRoot, "manifest.json"),
@@ -135,10 +136,7 @@ public sealed class PackFilesTests : IDisposable
         Assert.Equal("base only", ReadFrom(package, "shared.txt", variant));
     }
 
-    static string? ReadFrom(
-        GamePack package,
-        string path,
-        PackVariant? variant)
+    static string? ReadFrom(GamePack package, string path, PackVariant? variant)
     {
         using var s = package.Open(path, variant);
         return s == null ? null : new StreamReader(s).ReadToEnd();
@@ -155,7 +153,7 @@ public sealed class PackFilesTests : IDisposable
             new[]
             {
                 "images/nested/icon.png",
-                "shared.txt"
+                "shared.txt",
             },
             pack.Files.OrderBy(f => f, StringComparer.Ordinal).ToArray()
         );

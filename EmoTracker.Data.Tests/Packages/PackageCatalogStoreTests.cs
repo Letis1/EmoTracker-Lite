@@ -1,4 +1,3 @@
-#nullable enable
 using EmoTracker.Data.Packages;
 using System;
 using System.IO;
@@ -18,7 +17,7 @@ public sealed class PackageCatalogStoreTests : IDisposable
     [Fact]
     public void Repository_file_names_contain_nothing_from_the_url()
     {
-        string filename = PackageCatalogStore.RepositoryFilename("https://example.com/../../../evil\\name.json");
+        var filename = PackageCatalogStore.RepositoryFilename("https://example.com/../../../evil\\name.json");
 
         Assert.Matches("^[0-9a-f]{64}\\.json$", filename);
     }

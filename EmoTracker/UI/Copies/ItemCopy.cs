@@ -2,7 +2,7 @@
 using EmoTracker.Data.Items;
 using EmoTracker.Data.Media;
 
-namespace EmoTracker.UI;
+namespace EmoTracker.UI.Copies;
 
 public sealed class ItemCopy : CopyBase
 {

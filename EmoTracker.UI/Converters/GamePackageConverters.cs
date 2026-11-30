@@ -1,51 +1,48 @@
 using EmoTracker.Core;
 using EmoTracker.Data.Packages;
+using EmoTracker.UI.Media;
 using System;
 using System.Globalization;
-
 using Avalonia.Data.Converters;
 
-namespace EmoTracker.UI.Converters
+namespace EmoTracker.UI.Converters;
+
+public class GameNameToActualGameNameConverter : Singleton<GameNameToActualGameNameConverter>, IValueConverter
 {
-    public class GameNameToActualGameNameConverter : Singleton<GameNameToActualGameNameConverter>, IValueConverter
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        string name = null;
+        if (value != null)
         {
-            string name = null;
-            if (value != null)
-                name = value.ToString();
-
-            var game = PackageManager.Instance.FindGame(name);
-            if (game != null)
-                return game.Name;
-
-            return null;
+            name = value.ToString();
         }
 
-        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-        {
-            throw new NotImplementedException();
-        }
+        var game = PackageManager.Instance.FindGame(name);
+        return game?.Name;
     }
 
-    public class GameNameToActualGameImageConverter : Singleton<GameNameToActualGameImageConverter>, IValueConverter
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        throw new NotImplementedException();
+    }
+}
+
+public class GameNameToActualGameImageConverter : Singleton<GameNameToActualGameImageConverter>, IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        string name = null;
+        if (value != null)
         {
-            string name = null;
-            if (value != null)
-                name = value.ToString();
-
-            var game = PackageManager.Instance.FindGame(name);
-            if (game != null)
-                return Media.ImageReferenceService.Instance.RequestImage(game.Image);
-
-            return null;
+            name = value.ToString();
         }
 
-        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-        {
-            throw new NotImplementedException();
-        }
+        var game = PackageManager.Instance.FindGame(name);
+        return game != null ? ImageReferenceService.Instance.RequestImage(game.Image) : null;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        throw new NotImplementedException();
     }
 }

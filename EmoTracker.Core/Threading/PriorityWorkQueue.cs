@@ -2,209 +2,219 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 
-namespace EmoTracker.Core.Threading
+namespace EmoTracker.Core.Threading;
+
+public sealed class PriorityWorkQueue<TKey>(
+    string name,
+    int workerCount = -1,
+    ThreadPriority threadPriority = ThreadPriority.BelowNormal,
+    Action<Exception> onException = null) : IDisposable
+    where TKey : notnull
 {
-    public sealed class PriorityWorkQueue<TKey> : IDisposable
-        where TKey : notnull
+    readonly string _name = string.IsNullOrEmpty(name) ? "PriorityWorkQueue" : name;
+
+    readonly int _workerCount = workerCount > 0
+        ? workerCount
+        : Math.Max(1, Environment.ProcessorCount);
+
+    readonly ThreadPriority _threadPriority = threadPriority;
+    readonly Action<Exception> _onException = onException;
+
+    readonly object _lock = new object();
+    readonly SortedDictionary<(int Priority, long Order), Entry> _queue = [];
+    readonly Dictionary<TKey, (int Priority, long Order)> _index = [];
+    long _insertionOrder;
+    readonly ManualResetEventSlim _signal = new ManualResetEventSlim(false);
+
+    List<Thread> _workers;
+    volatile bool _shutdown;
+
+    readonly struct Entry(TKey key, Action work)
     {
-        readonly string mName;
-        readonly int mWorkerCount;
-        readonly ThreadPriority mThreadPriority;
-        readonly Action<Exception> mOnException;
+        public readonly TKey Key = key;
+        public readonly Action Work = work;
+    }
 
-        readonly object mLock = new object();
-        readonly SortedDictionary<(int Priority, long Order), Entry> mQueue = new();
-        readonly Dictionary<TKey, (int Priority, long Order)> mIndex = new();
-        long mInsertionOrder;
-        readonly ManualResetEventSlim mSignal = new ManualResetEventSlim(false);
+    public event Action QueueDrained;
 
-        List<Thread> mWorkers;
-        volatile bool mShutdown;
-
-        readonly struct Entry
+    public int QueueCount
+    {
+        get
         {
-            public readonly TKey Key;
-            public readonly Action Work;
-            public Entry(TKey key, Action work) { Key = key; Work = work; }
+            lock (_lock) { return _queue.Count; }
         }
+    }
 
-        public event Action QueueDrained;
+    public bool IsRunning => _workers != null;
 
-        public PriorityWorkQueue(
-            string name,
-            int workerCount = -1,
-            ThreadPriority threadPriority = ThreadPriority.BelowNormal,
-            Action<Exception> onException = null)
+    public void Start()
+    {
+        if (_workers != null) { return; }
+
+        _shutdown = false;
+
+        var workers = new List<Thread>(_workerCount);
+        for (var i = 0; i < _workerCount; ++i)
         {
-            mName = string.IsNullOrEmpty(name) ? "PriorityWorkQueue" : name;
-            mWorkerCount = workerCount > 0
-                ? workerCount
-                : Math.Max(1, Environment.ProcessorCount);
-            mThreadPriority = threadPriority;
-            mOnException = onException;
-        }
-
-        public int QueueCount
-        {
-            get { lock (mLock) { return mQueue.Count; } }
-        }
-
-        public bool IsRunning => mWorkers != null;
-
-        public void Start()
-        {
-            if (mWorkers != null) return;
-            mShutdown = false;
-
-            var workers = new List<Thread>(mWorkerCount);
-            for (int i = 0; i < mWorkerCount; ++i)
+            var t = new Thread(WorkerLoop)
             {
-                var t = new Thread(WorkerLoop)
-                {
-                    Name = $"{mName} Worker {i}",
-                    IsBackground = true,
-                    Priority = mThreadPriority,
-                };
-                workers.Add(t);
-                t.Start();
+                Name = $"{_name} Worker {i}",
+                IsBackground = true,
+                Priority = _threadPriority,
+            };
+            workers.Add(t);
+            t.Start();
+        }
+
+        _workers = workers;
+    }
+
+    public void Stop()
+    {
+        _shutdown = true;
+        _signal.Set();
+        if (_workers != null)
+        {
+            foreach (var t in _workers)
+            {
+                try { t.Join(2000); }
+                catch { }
             }
-            mWorkers = workers;
-        }
 
-        public void Stop()
+            _workers = null;
+        }
+    }
+
+    public void Enqueue(TKey key, int priority, Action work)
+    {
+        if (key == null) { throw new ArgumentNullException(nameof(key)); }
+
+        if (work == null) { throw new ArgumentNullException(nameof(work)); }
+
+        lock (_lock)
         {
-            mShutdown = true;
-            mSignal.Set();
-            if (mWorkers != null)
+            if (_index.TryGetValue(key, out var existing))
             {
-                foreach (var t in mWorkers)
+                if (priority >= existing.Priority) { return; }
+
+                _queue.Remove(existing);
+                _index.Remove(key);
+            }
+
+            var orderKey = (priority, Interlocked.Increment(ref _insertionOrder));
+            _queue[orderKey] = new Entry(key, work);
+            _index[key] = orderKey;
+            _signal.Set();
+        }
+    }
+
+    public bool Contains(TKey key)
+    {
+        if (key == null) { return false; }
+
+        lock (_lock)
+        {
+            return _index.ContainsKey(key);
+        }
+    }
+
+    public bool Cancel(TKey key)
+    {
+        if (key == null) { return false; }
+
+        lock (_lock)
+        {
+            if (!_index.TryGetValue(key, out var existing)) { return false; }
+
+            _queue.Remove(existing);
+            _index.Remove(key);
+            if (_queue.Count == 0)
+            {
+                _signal.Reset();
+            }
+
+            return true;
+        }
+    }
+
+    public void Clear()
+    {
+        lock (_lock)
+        {
+            _queue.Clear();
+            _index.Clear();
+            _signal.Reset();
+        }
+    }
+
+    public void Dispose()
+    {
+        Stop();
+        _signal.Dispose();
+    }
+
+    int _activeWorkerCount;
+
+    void WorkerLoop()
+    {
+        while (!_shutdown)
+        {
+            _signal.Wait();
+            if (_shutdown) { break; }
+
+            while (TryDequeue(out var entry))
+            {
+                if (_shutdown) { break; }
+
+                Interlocked.Increment(ref _activeWorkerCount);
+                try
                 {
-                    try { t.Join(2000); } catch { }
+                    entry.Work();
                 }
-                mWorkers = null;
-            }
-        }
-
-        public void Enqueue(TKey key, int priority, Action work)
-        {
-            if (key == null) throw new ArgumentNullException(nameof(key));
-            if (work == null) throw new ArgumentNullException(nameof(work));
-
-            lock (mLock)
-            {
-                if (mIndex.TryGetValue(key, out var existing))
+                catch (Exception ex)
                 {
-                    if (priority >= existing.Priority)
-                        return;
-
-                    mQueue.Remove(existing);
-                    mIndex.Remove(key);
+                    try { _onException?.Invoke(ex); }
+                    catch { }
                 }
-
-                var orderKey = (priority, Interlocked.Increment(ref mInsertionOrder));
-                mQueue[orderKey] = new Entry(key, work);
-                mIndex[key] = orderKey;
-                mSignal.Set();
-            }
-        }
-
-        public bool Contains(TKey key)
-        {
-            if (key == null) return false;
-            lock (mLock)
-            {
-                return mIndex.ContainsKey(key);
-            }
-        }
-
-        public bool Cancel(TKey key)
-        {
-            if (key == null) return false;
-            lock (mLock)
-            {
-                if (!mIndex.TryGetValue(key, out var existing)) return false;
-                mQueue.Remove(existing);
-                mIndex.Remove(key);
-                if (mQueue.Count == 0) mSignal.Reset();
-                return true;
-            }
-        }
-
-        public void Clear()
-        {
-            lock (mLock)
-            {
-                mQueue.Clear();
-                mIndex.Clear();
-                mSignal.Reset();
-            }
-        }
-
-        public void Dispose()
-        {
-            Stop();
-            mSignal.Dispose();
-        }
-
-        int mActiveWorkerCount;
-
-        void WorkerLoop()
-        {
-            while (!mShutdown)
-            {
-                mSignal.Wait();
-                if (mShutdown) break;
-
-                while (TryDequeue(out var entry))
+                finally
                 {
-                    if (mShutdown) break;
+                    if (Interlocked.Decrement(ref _activeWorkerCount) == 0)
+                    {
+                        bool drained;
+                        lock (_lock) { drained = _queue.Count == 0; }
 
-                    Interlocked.Increment(ref mActiveWorkerCount);
-                    try
-                    {
-                        entry.Work();
-                    }
-                    catch (Exception ex)
-                    {
-                        try { mOnException?.Invoke(ex); } catch { }
-                    }
-                    finally
-                    {
-                        if (Interlocked.Decrement(ref mActiveWorkerCount) == 0)
+                        if (drained)
                         {
-                            bool drained;
-                            lock (mLock) { drained = mQueue.Count == 0; }
-                            if (drained)
-                            {
-                                try { QueueDrained?.Invoke(); } catch { }
-                            }
+                            try { QueueDrained?.Invoke(); }
+                            catch { }
                         }
                     }
                 }
             }
         }
+    }
 
-        bool TryDequeue(out Entry entry)
+    bool TryDequeue(out Entry entry)
+    {
+        lock (_lock)
         {
-            lock (mLock)
+            if (_queue.Count == 0)
             {
-                if (mQueue.Count == 0)
-                {
-                    mSignal.Reset();
-                    entry = default;
-                    return false;
-                }
-
-                using (var enumerator = mQueue.GetEnumerator())
-                {
-                    enumerator.MoveNext();
-                    var key = enumerator.Current.Key;
-                    entry = enumerator.Current.Value;
-                    mQueue.Remove(key);
-                    mIndex.Remove(entry.Key);
-                }
-                return true;
+                _signal.Reset();
+                entry = default;
+                return false;
             }
+
+            using (var enumerator = _queue.GetEnumerator())
+            {
+                enumerator.MoveNext();
+                var key = enumerator.Current.Key;
+                entry = enumerator.Current.Value;
+                _queue.Remove(key);
+                _index.Remove(entry.Key);
+            }
+
+            return true;
         }
     }
 }

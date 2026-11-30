@@ -1,24 +1,18 @@
 using System.Threading.Tasks;
 
-namespace EmoTracker.Providers.NWA.AddressMaps
+namespace EmoTracker.Providers.NWA.AddressMaps;
+
+class DefaultAddressMap(string domain = "System Bus") : INwaAddressMap
 {
-    internal class DefaultAddressMap : INwaAddressMap
+    readonly string _domain = domain;
+
+    public Task InitializeAsync(NwaRawDomainReader readDomain)
     {
-        readonly string mDomain;
+        return Task.CompletedTask;
+    }
 
-        public DefaultAddressMap(string domain = "System Bus")
-        {
-            mDomain = domain;
-        }
-
-        public Task InitializeAsync(NwaRawDomainReader readDomain)
-        {
-            return Task.CompletedTask;
-        }
-
-        public NwaAddressMapping? MapAddress(ulong busAddress)
-        {
-            return new NwaAddressMapping(mDomain, busAddress);
-        }
+    public NwaAddressMapping? MapAddress(ulong busAddress)
+    {
+        return new NwaAddressMapping(_domain, busAddress);
     }
 }

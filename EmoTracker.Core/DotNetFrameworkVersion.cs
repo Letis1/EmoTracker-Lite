@@ -1,7 +1,8 @@
-namespace EmoTracker.Core
+namespace EmoTracker.Core;
+
+public class DotNetFrameworkVersion
 {
-    public class DotNetFrameworkVersion
+    public static void CheckVersion()
     {
-        public static void CheckVersion() { }
     }
 }

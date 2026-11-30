@@ -1,20 +1,15 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using EmoTracker.Data.Notes;
+using System.Collections.Generic;
 
-namespace EmoTracker.Data
+namespace EmoTracker.Data.Abstracts;
+
+public interface INoteTaking
 {
-    public interface INoteTaking
-    {
-        IEnumerable<Note> Notes { get; }
+    IEnumerable<Note> Notes { get; }
 
-        bool AddNote(Note note);
+    bool AddNote(Note note);
 
-        bool RemoveNote(Note note);
+    bool RemoveNote(Note note);
 
-        void Clear();
-    }
+    void Clear();
 }

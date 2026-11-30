@@ -2,42 +2,44 @@ using System;
 using System.IO;
 using System.Runtime.InteropServices;
 
-namespace EmoTracker.UI.Ndi
+namespace EmoTracker.UI.Ndi;
+
+static class NdiLibrary
 {
-    internal static class NdiLibrary
+    static bool _initialized;
+
+    public static void EnsureRuntimeOnPath()
     {
-        private static bool _initialized;
+        if (_initialized) { return; }
 
-        public static void EnsureRuntimeOnPath()
+        _initialized = true;
+
+        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) { return; }
+
+        string[] runtimeEnvVars =
+        [
+            "NDI_RUNTIME_DIR_V6",
+            "NDI_RUNTIME_DIR_V5",
+        ];
+
+        foreach (var envVar in runtimeEnvVars)
         {
-            if (_initialized)
-                return;
-            _initialized = true;
-
-            if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-                return;
-
-            string[] runtimeEnvVars =
+            var dir = Environment.GetEnvironmentVariable(envVar);
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir))
             {
-                "NDI_RUNTIME_DIR_V6",
-                "NDI_RUNTIME_DIR_V5",
-            };
-
-            foreach (string envVar in runtimeEnvVars)
-            {
-                string dir = Environment.GetEnvironmentVariable(envVar);
-                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir))
-                    dir = Environment.GetEnvironmentVariable(envVar, EnvironmentVariableTarget.Machine);
-                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir))
-                    continue;
-
-                string currentPath = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-
-                if (currentPath.IndexOf(dir, StringComparison.OrdinalIgnoreCase) < 0)
-                    Environment.SetEnvironmentVariable("PATH", dir + Path.PathSeparator + currentPath);
-
-                return;
+                dir = Environment.GetEnvironmentVariable(envVar, EnvironmentVariableTarget.Machine);
             }
+
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) { continue; }
+
+            var currentPath = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+
+            if (currentPath.IndexOf(dir, StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                Environment.SetEnvironmentVariable("PATH", dir + Path.PathSeparator + currentPath);
+            }
+
+            return;
         }
     }
 }

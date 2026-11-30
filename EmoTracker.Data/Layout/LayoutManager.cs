@@ -1,167 +1,162 @@
 using EmoTracker.Core;
 using EmoTracker.Data.Layout.Schema;
+using EmoTracker.Data.Packages;
+using EmoTracker.Data.Sessions;
 using System;
 using System.Collections.Generic;
 using System.IO;
-using EmoTracker.Data.Packages;
 
-namespace EmoTracker.Data.Layout
+namespace EmoTracker.Data.Layout;
+
+public class LayoutManager : ObservableObject
 {
-    public class LayoutManager : ObservableObject
+    internal TrackerState State { get; set; }
+
+    readonly Dictionary<string, LayoutItem> _uidToLayoutItem = [];
+    readonly Dictionary<string, Layout> _keyToLayout = [];
+
+    public IEnumerable<Layout> AllLayouts => _keyToLayout.Values;
+
+    public Layout FindLayout(string key)
     {
-        internal Sessions.TrackerState State { get; set; }
+        Layout result = null;
+        return key != null && _keyToLayout.TryGetValue(key, out result) ? result : null;
+    }
 
-        Dictionary<string, LayoutItem> mUidToLayoutItem = new Dictionary<string, LayoutItem>();
-        Dictionary<string, Layout> mKeyToLayout = new Dictionary<string, Layout>();
+    public LayoutItem FindElement(string uid)
+    {
+        LayoutItem result = null;
+        return _uidToLayoutItem.TryGetValue(uid, out result) ? result : null;
+    }
 
-        public IEnumerable<Layout> AllLayouts => mKeyToLayout.Values;
+    public void Clear()
+    {
+        _uidToLayoutItem.Clear();
 
-        public Layout FindLayout(string key)
+        foreach (var layout in _keyToLayout.Values)
         {
-            Layout result = null;
-            if (key != null && mKeyToLayout.TryGetValue(key, out result))
-                return result;
-
-            return null;
+            layout.Dispose();
         }
 
-        public LayoutItem FindElement(string uid)
-        {
-            LayoutItem result = null;
-            if (mUidToLayoutItem.TryGetValue(uid, out result))
-                return result;
+        _keyToLayout.Clear();
+    }
 
-            return null;
+    public bool IncrementalLoad(string path, GamePack package)
+    {
+        State?.Scripts.Output("Loading Layouts: {0}", path);
+        using (new LoggingBlock(State?.Scripts))
+        {
+            return LoadLayouts(path, package);
         }
+    }
 
-        public void Clear()
+    // Runs after the pack's scripts, so it only fills in what they did not add.
+    public void LoadLegacyFallbacks(GamePack package)
+    {
+        if (package == null) { return; }
+
+        if (FindLayout("tracker_default") == null
+            && FindLayout("tracker_horizontal") == null
+            && FindLayout("tracker_vertical") == null)
         {
-            mUidToLayoutItem.Clear();
-
-            foreach (var layout in mKeyToLayout.Values)
+            State?.Scripts.OutputWarning("Loading legacy layout data");
+            using (new LoggingBlock(State?.Scripts))
             {
-                layout.Dispose();
+                LoadLayouts("tracker_layout.json", package, "layouts");
             }
-
-            mKeyToLayout.Clear();
         }
 
-        public bool IncrementalLoad(string path, GamePack package)
+        if (FindLayout("tracker_broadcast") == null)
         {
-            this.State?.Scripts.Output("Loading Layouts: {0}", path);
-            using (new LoggingBlock(this.State?.Scripts))
+            State?.Scripts.OutputWarning("Loading legacy broadcast layout data");
+            using (new LoggingBlock(State?.Scripts))
             {
-                return LoadLayouts(path, package);
+                LoadLegacyBroadcast(package);
             }
         }
+    }
 
-        // Runs after the pack's scripts, so it only fills in what they did not add.
-        public void LoadLegacyFallbacks(GamePack package)
+    void LoadLegacyBroadcast(GamePack package)
+    {
+        try
         {
-            if (package == null) { return; }
-
-            if (FindLayout("tracker_default") == null
-                && FindLayout("tracker_horizontal") == null
-                && FindLayout("tracker_vertical") == null)
+            using (var s = package.Open("broadcast_layout.json", State?.PackageInstance?.ActiveVariant))
             {
-                this.State?.Scripts.OutputWarning("Loading legacy layout data");
-                using (new LoggingBlock(this.State?.Scripts))
+                if (s == null)
                 {
-                    LoadLayouts("tracker_layout.json", package, "layouts");
+                    State?.Scripts.Output("File not found");
+                    return;
+                }
+
+                var layout = new Layout();
+                layout.OwnerState = State;
+                if (layout.Load(s, package))
+                {
+                    _keyToLayout["tracker_broadcast"] = layout;
+                    State?.RecordLayout(layout);
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            State?.Scripts.OutputException(e);
+        }
+    }
+
+    bool LoadLayouts(string path, GamePack package, string rootProperty = null)
+    {
+        try
+        {
+            string json;
+            using (var s = package.Open(path, State?.PackageInstance?.ActiveVariant))
+            {
+                if (s == null)
+                {
+                    State?.Scripts.Output("File not found");
+                    return true;
+                }
+
+                using (var reader = new StreamReader(s))
+                {
+                    json = reader.ReadToEnd();
                 }
             }
 
-            if (FindLayout("tracker_broadcast") == null)
+            var layouts = rootProperty != null
+                ? LayoutSchema.ParseNestedLayouts(json, rootProperty)
+                : LayoutSchema.ParseLayouts(json);
+
+            foreach (var entry in layouts)
             {
-                this.State?.Scripts.OutputWarning("Loading legacy broadcast layout data");
-                using (new LoggingBlock(this.State?.Scripts))
+                if (entry.Value == null || _keyToLayout.ContainsKey(entry.Key)) { continue; }
+
+                var layout = new Layout();
+                layout.OwnerState = State;
+                layout.Load(entry.Value, package);
+
+                if (layout.Root != null)
                 {
-                    LoadLegacyBroadcast(package);
+                    _keyToLayout[entry.Key] = layout;
+                    State?.RecordLayout(layout);
                 }
             }
+
+            return true;
         }
-
-        void LoadLegacyBroadcast(GamePack package)
+        catch (Exception e)
         {
-            try
-            {
-                using (Stream s = package.Open("broadcast_layout.json", this.State?.PackageInstance?.ActiveVariant))
-                {
-                    if (s == null)
-                    {
-                        this.State?.Scripts.Output("File not found");
-                        return;
-                    }
-
-                    Layout layout = new Layout();
-                    layout.OwnerState = this.State;
-                    if (layout.Load(s, package))
-                    {
-                        mKeyToLayout["tracker_broadcast"] = layout;
-                        State?.RecordLayout(layout);
-                    }
-                }
-            }
-            catch (Exception e)
-            {
-                this.State?.Scripts.OutputException(e);
-            }
+            State?.Scripts.OutputException(e);
+            return false;
         }
+    }
 
-        bool LoadLayouts(string path, GamePack package, string rootProperty = null)
+    internal void RegisterLayoutItemForUid(string uid, LayoutItem layoutItem)
+    {
+        if (!string.IsNullOrWhiteSpace(uid))
         {
-            try
+            if (layoutItem != null)
             {
-                string json;
-                using (Stream s = package.Open(path, this.State?.PackageInstance?.ActiveVariant))
-                {
-                    if (s == null)
-                    {
-                        this.State?.Scripts.Output("File not found");
-                        return true;
-                    }
-
-                    using (StreamReader reader = new StreamReader(s))
-                    {
-                        json = reader.ReadToEnd();
-                    }
-                }
-
-                var layouts = rootProperty != null
-                    ? LayoutSchema.ParseNestedLayouts(json, rootProperty)
-                    : LayoutSchema.ParseLayouts(json);
-
-                foreach (var entry in layouts)
-                {
-                    if (entry.Value == null || mKeyToLayout.ContainsKey(entry.Key))
-                        continue;
-
-                    Layout layout = new Layout();
-                    layout.OwnerState = this.State;
-                    layout.Load(entry.Value, package);
-
-                    if (layout.Root != null)
-                    {
-                        mKeyToLayout[entry.Key] = layout;
-                        State?.RecordLayout(layout);
-                    }
-                }
-
-                return true;
-            }
-            catch (Exception e)
-            {
-                this.State?.Scripts.OutputException(e);
-                return false;
-            }
-        }
-
-        internal void RegisterLayoutItemForUID(string uid, LayoutItem layoutItem)
-        {
-            if (!string.IsNullOrWhiteSpace(uid))
-            {
-                if (layoutItem != null)
-                    mUidToLayoutItem[uid] = layoutItem;
+                _uidToLayoutItem[uid] = layoutItem;
             }
         }
     }

@@ -1,6 +1,5 @@
 #nullable enable
 using System.Collections.Generic;
-using System.Linq;
 
 namespace EmoTracker.Data.AutoTracking;
 
@@ -26,7 +25,7 @@ public sealed record AutoTrackerSnapshot(
             autoTracker.ActiveProvider?.DefaultDevice,
             autoTracker.SelectedProvider,
             autoTracker.SelectedProvider?.DefaultDevice,
-            autoTracker.ApplicableProviders.ToArray()
+            [.. autoTracker.ApplicableProviders]
         );
     }
 }

@@ -1,20 +1,14 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+namespace EmoTracker.Data.Packages;
 
-namespace EmoTracker.Data.Packages
+// Reachable from pack Lua by this name.
+public enum GamePlatform
 {
-    public enum GamePlatform
-    {
-        Unknown,
-        NES,
-        SNES,
-        N64,
-        Gameboy,
-        GBA,
-        Gamecube,
-        Genesis
-    }
+    Unknown,
+    NES,
+    SNES,
+    N64,
+    Gameboy,
+    GBA,
+    Gamecube,
+    Genesis,
 }

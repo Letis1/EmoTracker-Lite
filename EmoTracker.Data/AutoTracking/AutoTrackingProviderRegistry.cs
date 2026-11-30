@@ -14,19 +14,22 @@ public sealed class AutoTrackingProviderRegistry : ObservableSingleton<AutoTrack
 
     public IReadOnlyList<IAutoTrackingProvider> Providers => _providers;
 
-    public void Register(IAutoTrackingProvider provider) => _providers.Add(provider);
+    public void Register(IAutoTrackingProvider provider)
+    {
+        _providers.Add(provider);
+    }
 
     public IReadOnlyList<IAutoTrackingProvider> GetProvidersForPack(GamePack? pack)
     {
         if (pack == null) { return []; }
 
-        IReadOnlyList<string>? manifestProviders = pack.AutoTrackerProviders;
-        if (manifestProviders != null && manifestProviders.Count > 0)
-        {
-            return _providers
-                .Where(p => manifestProviders.Any(uid => string.Equals(uid, p.UID, StringComparison.OrdinalIgnoreCase)))
-                .ToList();
-        }
-        return _providers.Where(p => p.SupportedPlatforms.Contains(pack.Platform)).ToList();
+        var manifestProviders = pack.AutoTrackerProviders;
+        return manifestProviders.Count > 0
+            ?
+            [
+                .. _providers.Where(p =>
+                    manifestProviders.Any(uid => string.Equals(uid, p.UID, StringComparison.OrdinalIgnoreCase))),
+            ]
+            : [.. _providers.Where(p => p.SupportedPlatforms.Contains(pack.Platform))];
     }
 }

@@ -1,116 +1,126 @@
-using EmoTracker.Core;
 using EmoTracker.Data.Media;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 
-namespace EmoTracker.Data.Layout
+namespace EmoTracker.Data.Layout;
+
+public class TabPanel : LayoutItem
 {
-    public class TabPanel : LayoutItem
+    public class Tab : ModelTypeBase
     {
-        public class Tab : ModelTypeBase
+        string _title;
+
+        public string Title
         {
-            private string _title;
-            public string Title
-            {
-                get => _title;
-                set => SetProperty(ref _title, value);
-            }
-
-            private ImageReference _icon;
-            public ImageReference Icon
-            {
-                get => _icon;
-                set => SetProperty(ref _icon, value);
-            }
-
-            LayoutItem mContent;
-            public LayoutItem Content
-            {
-                get { return mContent; }
-                set { SetProperty(ref mContent, value); }
-            }
-
-            public Tab()
-            {
-            }
-
-            public override void Dispose()
-            {
-                DisposeObjectAndDefault(ref mContent);
-                base.Dispose();
-            }
-
-            internal void SeedDefinition(string title, ImageReference icon, LayoutItem content)
-            {
-                _title = title;
-                _icon = icon;
-                mContent = content;
-            }
+            get => _title;
+            set => SetProperty(ref _title, value);
         }
 
-        private HorizontalAlignment _tabStripHorizontalAlignment = HorizontalAlignment.Center;
-        public HorizontalAlignment TabStripHorizontalAlignment
+        ImageReference _icon;
+
+        public ImageReference Icon
         {
-            get => _tabStripHorizontalAlignment;
-            set => SetProperty(ref _tabStripHorizontalAlignment, value);
+            get => _icon;
+            set => SetProperty(ref _icon, value);
         }
 
-        ObservableCollection<Tab> mTabs = new ObservableCollection<Tab>();
+        LayoutItem _content;
 
-        public IEnumerable<Tab> Tabs
+        public LayoutItem Content
         {
-            get { return mTabs; }
+            get => _content;
+            set => SetProperty(ref _content, value);
         }
 
-        private Guid _currentTabId;
-        public Guid CurrentTabId
+        public Tab()
         {
-            get => _currentTabId;
-            set
-            {
-                if (SetProperty(ref _currentTabId, value))
-                    NotifyPropertyChanged(nameof(CurrentTab));
-            }
-        }
-
-        public Tab CurrentTab
-        {
-            get
-            {
-                var id = CurrentTabId;
-                if (id == Guid.Empty) return null;
-                foreach (var tab in mTabs)
-                    if (tab.DefinitionId == id) return tab;
-                return null;
-            }
-            set { CurrentTabId = (value != null) ? value.DefinitionId : Guid.Empty; }
         }
 
         public override void Dispose()
         {
-            DisposeCollection(mTabs);
-            mTabs.Clear();
+            DisposeObjectAndDefault(ref _content);
             base.Dispose();
         }
 
-        internal void InitializePack(HorizontalAlignment tabStripHorizontalAlignment, IEnumerable<Tab> tabs)
+        internal void SeedDefinition(string title, ImageReference icon, LayoutItem content)
         {
-            _tabStripHorizontalAlignment = tabStripHorizontalAlignment;
+            _title = title;
+            _icon = icon;
+            _content = content;
+        }
+    }
 
-            mTabs.Clear();
-            foreach (Tab tab in tabs)
-                mTabs.Add(tab);
+    HorizontalAlignment _tabStripHorizontalAlignment = HorizontalAlignment.Center;
 
-            CurrentTab = mTabs.FirstOrDefault();
+    public HorizontalAlignment TabStripHorizontalAlignment
+    {
+        get => _tabStripHorizontalAlignment;
+        set => SetProperty(ref _tabStripHorizontalAlignment, value);
+    }
+
+    readonly ObservableCollection<Tab> _tabs = [];
+
+    public IEnumerable<Tab> Tabs => _tabs;
+
+    public Guid CurrentTabId
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value))
+            {
+                NotifyPropertyChanged(nameof(CurrentTab));
+            }
+        }
+    }
+
+    public Tab CurrentTab
+    {
+        get
+        {
+            var id = CurrentTabId;
+            if (id == Guid.Empty) { return null; }
+
+            foreach (var tab in _tabs)
+            {
+                if (tab.DefinitionId == id) { return tab; }
+            }
+
+            return null;
         }
 
-        public override IEnumerable<LayoutItem> EnumerateChildren()
+        set => CurrentTabId = (value != null) ? value.DefinitionId : Guid.Empty;
+    }
+
+    public override void Dispose()
+    {
+        DisposeCollection(_tabs);
+        _tabs.Clear();
+        base.Dispose();
+    }
+
+    internal void InitializePack(HorizontalAlignment tabStripHorizontalAlignment, IEnumerable<Tab> tabs)
+    {
+        _tabStripHorizontalAlignment = tabStripHorizontalAlignment;
+
+        _tabs.Clear();
+        foreach (var tab in tabs)
         {
-            foreach (var t in mTabs)
+            _tabs.Add(tab);
+        }
+
+        CurrentTab = _tabs.FirstOrDefault();
+    }
+
+    public override IEnumerable<LayoutItem> EnumerateChildren()
+    {
+        foreach (var t in _tabs)
+        {
+            if (t.Content != null)
             {
-                if (t.Content != null) yield return t.Content;
+                yield return t.Content;
             }
         }
     }

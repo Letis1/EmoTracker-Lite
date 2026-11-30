@@ -1,27 +1,18 @@
-using EmoTracker.Core;
-using System;
-using System.Linq;
-using System.Xml;
+namespace EmoTracker.Data.Notes;
 
-namespace EmoTracker.Data.Notes
+public class MarkdownTextNote : Note
 {
-    public class MarkdownTextNote : Note
+    public string MarkdownSource
     {
-        string mMarkdownSource;
-
-        public string MarkdownSource
+        get;
+        set
         {
-            get { return mMarkdownSource; }
-            set
+            if (SetProperty(ref field, value))
             {
-                if (SetProperty(ref mMarkdownSource, value))
-                    NotifyPropertyChanged(nameof(MarkdownSourceEmpty));
+                NotifyPropertyChanged(nameof(MarkdownSourceEmpty));
             }
         }
-
-        public bool MarkdownSourceEmpty
-        {
-            get { return string.IsNullOrWhiteSpace(MarkdownSource); }
-        }
     }
+
+    public bool MarkdownSourceEmpty => string.IsNullOrWhiteSpace(MarkdownSource);
 }

@@ -1,39 +1,38 @@
-using EmoTracker.Core;
 using System.Collections.Generic;
-using System.Linq;
 
-namespace EmoTracker.Data.Items
+namespace EmoTracker.Data.Items;
+
+public class BlankItem : ItemBase
 {
-    public class BlankItem : ItemBase
+    public BlankItem()
     {
-        public BlankItem()
-        {
-            Capturable = false;
-        }
+        Capturable = false;
+    }
 
-        public override bool CanProvideCode(string code)
-        {
-            return false;
-        }
+    public override bool CanProvideCode(string code)
+    {
+        return false;
+    }
 
-        public override IEnumerable<string> GetAllProvidedCodes() => Enumerable.Empty<string>();
+    public override IEnumerable<string> GetAllProvidedCodes()
+    {
+        return [];
+    }
 
-        public override void OnLeftClick()
-        {
-        }
+    public override void OnLeftClick()
+    {
+    }
 
-        public override void OnRightClick()
-        {
-        }
+    public override void OnRightClick()
+    {
+    }
 
-        public override uint ProvidesCode(string code)
-        {
-            return 0;
-        }
+    public override uint ProvidesCode(string code)
+    {
+        return 0;
+    }
 
-        public override void AdvanceToCode(string code = null)
-        {
-        }
-
+    public override void AdvanceToCode(string code = null)
+    {
     }
 }

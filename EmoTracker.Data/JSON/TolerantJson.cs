@@ -11,39 +11,32 @@ namespace EmoTracker.Data.JSON;
 
 // Published packs and catalogs rely on everything Newtonsoft's reader accepts: comments, unquoted keys,
 // empty array slots, raw control characters and text after the first value.
-internal static class TolerantJson
+static class TolerantJson
 {
     public static ReadOnlyMemory<byte> ToStrict(string json)
     {
-        using JsonTextReader reader = new JsonTextReader(new StringReader(json))
+        using var reader = new JsonTextReader(new StringReader(json))
         {
             DateParseHandling = DateParseHandling.None,
         };
 
         do
         {
-            if (!reader.Read())
-            {
-                throw new JsonReaderException("The text holds no JSON value.");
-            }
-        }
-        while (reader.TokenType == JsonToken.Comment);
+            if (!reader.Read()) { throw new JsonReaderException("The text holds no JSON value."); }
+        } while (reader.TokenType == JsonToken.Comment);
 
-        ArrayBufferWriter<byte> buffer = new ArrayBufferWriter<byte>(json.Length);
-        using (Utf8JsonWriter writer = new Utf8JsonWriter(buffer))
+        var buffer = new ArrayBufferWriter<byte>(json.Length);
+        using (var writer = new Utf8JsonWriter(buffer))
         {
-            int depth = 0;
+            var depth = 0;
             do
             {
                 depth += Copy(reader, writer);
-            }
-            while (depth > 0 && reader.Read());
+            } while (depth > 0 && reader.Read());
 
-            if (depth > 0)
-            {
-                throw new JsonReaderException("The text ends inside a JSON value.");
-            }
+            if (depth > 0) { throw new JsonReaderException("The text ends inside a JSON value."); }
         }
+
         return buffer.WrittenMemory;
     }
 

@@ -1,10 +1,9 @@
-namespace EmoTracker.Data.AutoTracking
+namespace EmoTracker.Data.AutoTracking;
+
+public enum MemoryUpdateResult
 {
-    public enum MemoryUpdateResult
-    {
-        Success,
-        Error,
-        MissingGameData,
-        InvalidAccess
-    }
+    Success,
+    Error,
+    MissingGameData,
+    InvalidAccess,
 }

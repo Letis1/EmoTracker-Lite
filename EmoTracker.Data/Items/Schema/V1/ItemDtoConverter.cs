@@ -24,29 +24,34 @@ public sealed class ItemDtoConverter : JsonConverter<ItemDto>
 
     public override ItemDto Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        using JsonDocument doc = JsonDocument.ParseValue(ref reader);
-        JsonElement element = doc.RootElement;
+        using var doc = JsonDocument.ParseValue(ref reader);
+        var element = doc.RootElement;
 
         if (element.ValueKind != JsonValueKind.Object)
-            return new CustomItemDto { RawJson = element.Clone() };
-
-        string? tag = ReadString(element, ItemDto.TypeProperty);
-        if (tag != null && KnownTypes.TryGetValue(tag, out Type? clrType))
-            return (ItemDto)element.Deserialize(clrType, options)!;
-
-        return new CustomItemDto
         {
-            Name = ReadString(element, ItemDto.NameProperty),
-            Type = tag,
-            RawJson = element.Clone(),
-        };
+            return new CustomItemDto { RawJson = element.Clone() };
+        }
+
+        var tag = ReadString(element, ItemDto.TypeProperty);
+        return tag != null && KnownTypes.TryGetValue(tag, out var clrType)
+            ? (ItemDto)element.Deserialize(clrType, options)!
+            : new CustomItemDto
+            {
+                Name = ReadString(element, ItemDto.NameProperty),
+                Type = tag,
+                RawJson = element.Clone(),
+            };
     }
 
     static string? ReadString(JsonElement element, string property)
-        => element.TryGetProperty(property, out JsonElement value) && value.ValueKind == JsonValueKind.String
+    {
+        return element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
+    }
 
     public override void Write(Utf8JsonWriter writer, ItemDto value, JsonSerializerOptions options)
-        => throw new NotSupportedException("ItemDto is a read-only deserialization schema.");
+    {
+        throw new NotSupportedException("ItemDto is a read-only deserialization schema.");
+    }
 }

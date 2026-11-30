@@ -1,200 +1,206 @@
-using EmoTracker.Core;
 using EmoTracker.Data.JSON;
 using EmoTracker.Data.Media;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
+using Newtonsoft.Json.Linq;
 
-namespace EmoTracker.Data.Items
+namespace EmoTracker.Data.Items;
+
+public class ProgressiveToggleItem : ItemBase
 {
-    public class ProgressiveToggleItem : ItemBase
+    public bool SwapActions = false;
+    public uint StageCount = 0;
+
+    readonly Dictionary<KeyValuePair<bool, uint>, Stage> _stages = [];
+
+    public class Stage : CodeProvider
     {
-        public bool SwapActions = false;
-        public uint StageCount = 0;
+        public ImageReference Icon { get; set; }
+        public CodeProvider PrivateCodes { get; } = new CodeProvider();
+    }
 
-        Dictionary<KeyValuePair<bool, uint>, Stage> mStages = new Dictionary<KeyValuePair<bool, uint>, Stage>();
-
-        public class Stage : CodeProvider
+    public bool Active
+    {
+        get;
+        set
         {
-            CodeProvider mPrivateCodes = new CodeProvider();
+            if (SetProperty(ref field, value))
+            {
+                UpdateImage();
+            }
+        }
+    }
 
-            public ImageReference Icon { get; set; }
-            public CodeProvider PrivateCodes { get { return mPrivateCodes; } }
+    public uint CurrentStage
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value))
+            {
+                UpdateImage();
+            }
+        }
+    }
+
+    public Stage GetActiveStageForIndex(uint index)
+    {
+        Stage stageDef;
+        return _stages.TryGetValue(new KeyValuePair<bool, uint>(true, index), out stageDef) ? stageDef : null;
+    }
+
+    public void AddStage(uint stage, Stage stageDef, ImageReference disabledImage = null)
+    {
+        StageCount = Math.Max(StageCount, stage + 1);
+
+        disabledImage = disabledImage ?? ImageReference.FromImageReference(stageDef.Icon, DisabledImageFilterSpec);
+
+        _stages[new KeyValuePair<bool, uint>(false, stage)] = new Stage() { Icon = disabledImage };
+        _stages[new KeyValuePair<bool, uint>(true, stage)] = stageDef;
+
+        UpdateImage();
+    }
+
+    public override bool CanProvideCode(string code)
+    {
+        foreach (var stage in _stages.Values)
+        {
+            if (stage != null && stage.ProvidesCode(code)) { return true; }
         }
 
-        private bool _active;
-        public bool Active
+        return false;
+    }
+
+    public override IEnumerable<string> GetAllProvidedCodes()
+    {
+        var codes = new HashSet<string>();
+        foreach (var stage in _stages.Values)
         {
-            get => _active;
-            set
+            if (stage != null)
             {
-                if (SetProperty(ref _active, value))
+                foreach (var code in stage.ProvidedCodes)
+                {
+                    codes.Add(code);
+                }
+            }
+        }
+
+        return codes;
+    }
+
+    public override uint ProvidesCode(string code)
+    {
+        Stage stageDef;
+        if (_stages.TryGetValue(new KeyValuePair<bool, uint>(Active, CurrentStage), out stageDef))
+        {
+            if (stageDef.ProvidesCode(code)) { return 1; }
+        }
+
+        return 0;
+    }
+
+    public override void AdvanceToCode(string code = null)
+    {
+        Active = true;
+        UpdateImage();
+    }
+
+    public void Advance()
+    {
+        CurrentStage = (CurrentStage + 1) % StageCount;
+        UpdateImage();
+    }
+
+    public void AdvanceToPrivateCode(string code = null)
+    {
+        if (string.IsNullOrWhiteSpace(code)) { return; }
+
+        if (StageCount > 0)
+        {
+            var currStage = (int)CurrentStage;
+
+            for (var fwd = currStage + 1; fwd < StageCount; ++fwd)
+            {
+                var candidate = _stages[new KeyValuePair<bool, uint>(true, (uint)fwd)];
+                if (candidate.PrivateCodes.ProvidesCode(code) || candidate.ProvidesCode(code))
+                {
+                    CurrentStage = (uint)fwd;
                     UpdateImage();
+                    return;
+                }
             }
-        }
 
-        private uint _currentStage;
-        public uint CurrentStage
-        {
-            get => _currentStage;
-            set
+            for (var bkwd = currStage - 1; bkwd >= 0; --bkwd)
             {
-                if (SetProperty(ref _currentStage, value))
+                var candidate = _stages[new KeyValuePair<bool, uint>(true, (uint)bkwd)];
+                if (candidate.PrivateCodes.ProvidesCode(code) || candidate.ProvidesCode(code))
+                {
+                    CurrentStage = (uint)bkwd;
                     UpdateImage();
-            }
-        }
-
-        public Stage GetActiveStageForIndex(uint index)
-        {
-            Stage stageDef;
-            if (mStages.TryGetValue(new KeyValuePair<bool, uint>(true, index), out stageDef))
-                return stageDef;
-
-            return null;
-        }
-
-        public void AddStage(uint stage, Stage stageDef, ImageReference disabledImage = null)
-        {
-            StageCount = Math.Max(StageCount, stage + 1);
-
-            disabledImage = disabledImage ?? ImageReference.FromImageReference(stageDef.Icon, DisabledImageFilterSpec);
-
-            mStages[new KeyValuePair<bool, uint>(false, stage)] = new Stage() { Icon = disabledImage };
-            mStages[new KeyValuePair<bool, uint>(true, stage)] = stageDef;
-
-            UpdateImage();
-        }
-
-        public override bool CanProvideCode(string code)
-        {
-            foreach (Stage stage in mStages.Values)
-            {
-                if (stage != null && stage.ProvidesCode(code))
-                    return true;
-            }
-
-            return false;
-        }
-
-        public override IEnumerable<string> GetAllProvidedCodes()
-        {
-            var codes = new HashSet<string>();
-            foreach (Stage stage in mStages.Values)
-            {
-                if (stage != null)
-                {
-                    foreach (string code in stage.ProvidedCodes)
-                        codes.Add(code);
-                }
-            }
-            return codes;
-        }
-
-        public override uint ProvidesCode(string code)
-        {
-            Stage stageDef;
-            if (mStages.TryGetValue(new KeyValuePair<bool, uint>(Active, CurrentStage), out stageDef))
-            {
-                if (stageDef.ProvidesCode(code))
-                    return 1;
-            }
-
-            return 0;
-        }
-
-        public override void AdvanceToCode(string code = null)
-        {
-            Active = true;
-            UpdateImage();
-        }
-
-        public void Advance()
-        {
-            CurrentStage = (CurrentStage + 1) % StageCount;
-            UpdateImage();
-        }
-
-        public void AdvanceToPrivateCode(string code = null)
-        {
-            if (string.IsNullOrWhiteSpace(code))
-                return;
-
-            if (StageCount > 0)
-            {
-                int currStage = (int)CurrentStage;
-
-                for (int fwd = currStage + 1; fwd < StageCount; ++fwd)
-                {
-                    Stage candidate = mStages[new KeyValuePair<bool, uint>(true, (uint)fwd)];
-                    if (candidate.PrivateCodes.ProvidesCode(code) || candidate.ProvidesCode(code))
-                    {
-                        CurrentStage = (uint)fwd;
-                        UpdateImage();
-                        return;
-                    }
-                }
-
-                for (int bkwd = currStage - 1; bkwd >= 0; --bkwd)
-                {
-                    Stage candidate = mStages[new KeyValuePair<bool, uint>(true, (uint)bkwd)];
-                    if (candidate.PrivateCodes.ProvidesCode(code) || candidate.ProvidesCode(code))
-                    {
-                        CurrentStage = (uint)bkwd;
-                        UpdateImage();
-                        return;
-                    }
+                    return;
                 }
             }
         }
+    }
 
-        public override void OnLeftClick()
+    public override void OnLeftClick()
+    {
+        if (!SwapActions)
         {
-            if (!SwapActions)
-                Active = !Active;
-            else
-                Advance();
+            Active = !Active;
+        }
+        else
+        {
+            Advance();
+        }
+    }
+
+    public override void OnRightClick()
+    {
+        if (SwapActions)
+        {
+            Active = !Active;
+        }
+        else
+        {
+            Advance();
+        }
+    }
+
+    protected void UpdateImage()
+    {
+        Stage stageDef;
+        if (_stages.TryGetValue(new KeyValuePair<bool, uint>(Active, CurrentStage), out stageDef))
+        {
+            Icon = stageDef.Icon;
         }
 
-        public override void OnRightClick()
+        Stage activeStageDef;
+        if (_stages.TryGetValue(new KeyValuePair<bool, uint>(true, CurrentStage), out activeStageDef))
         {
-            if (SwapActions)
-                Active = !Active;
-            else
-                Advance();
+            PotentialIcon = activeStageDef.Icon;
         }
+    }
 
-        protected void UpdateImage()
-        {
-            Stage stageDef;
-            if (mStages.TryGetValue(new KeyValuePair<bool, uint>(Active, CurrentStage), out stageDef))
-                Icon = stageDef.Icon;
+    protected override bool Save(JObject data)
+    {
+        data["stage_index"] = CurrentStage;
+        data["active"] = Active;
 
-            Stage activeStageDef;
-            if (mStages.TryGetValue(new KeyValuePair<bool, uint>(true, CurrentStage), out activeStageDef))
-                PotentialIcon = activeStageDef.Icon;
-        }
+        return true;
+    }
 
-        protected override bool Save(JObject data)
-        {
-            data["stage_index"] = CurrentStage;
-            data["active"] = Active;
+    protected override bool Load(JObject data)
+    {
+        var stageIdx = data.GetValue<int>("stage_index", -1);
 
-            return true;
-        }
+        if (stageIdx < 0 || stageIdx > (StageCount - 1)) { return false; }
 
-        protected override bool Load(JObject data)
-        {
-            int stageIdx = data.GetValue<int>("stage_index", -1);
+        CurrentStage = (uint)stageIdx;
+        Active = data.GetValue<bool>("active", Active);
 
-            if (stageIdx < 0 || stageIdx > (StageCount - 1))
-                return false;
+        UpdateImage();
 
-            CurrentStage = (uint)stageIdx;
-            Active = data.GetValue<bool>("active", Active);
-
-            UpdateImage();
-
-            return true;
-        }
+        return true;
     }
 }

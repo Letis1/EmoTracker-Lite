@@ -1,62 +1,56 @@
-using EmoTracker.Core;
 using EmoTracker.Data.Layout.Schema;
+using EmoTracker.Data.Packages;
 using System;
 using System.IO;
-using EmoTracker.Data.Packages;
 
 #pragma warning disable CS0618
 
-namespace EmoTracker.Data.Layout
+namespace EmoTracker.Data.Layout;
+
+public class Layout : ModelTypeBase
 {
-    public class Layout : ModelTypeBase
+    LayoutItem _root;
+
+    public LayoutItem Root
     {
-        LayoutItem mRoot;
+        get => _root;
+        private set => SetProperty(ref _root, value);
+    }
 
-        public LayoutItem Root
-        {
-            get { return mRoot; }
-            private set { SetProperty(ref mRoot, value); }
-        }
+    public override void Dispose()
+    {
+        DisposeObjectAndDefault(ref _root);
+        base.Dispose();
+    }
 
-        public override void Dispose()
+    public bool Load(Stream stream, GamePack package)
+    {
+        try
         {
-            DisposeObjectAndDefault(ref mRoot);
-            base.Dispose();
-        }
-
-        public bool Load(Stream stream, GamePack package)
-        {
-            try
+            using (var reader = new StreamReader(stream))
             {
-                using (StreamReader reader = new StreamReader(stream))
-                {
-                    LayoutElementDto element = LayoutSchema.ParseElement(reader.ReadToEnd());
-                    if (element == null)
-                        return false;
-
-                    return Load(element, package) && Root != null;
-                }
+                var element = LayoutSchema.ParseElement(reader.ReadToEnd());
+                return element != null && Load(element, package) && Root != null;
             }
-            catch (Exception e)
-            {
-                (this.OwnerState?.Scripts)?.OutputException(e);
-            }
-
-            return false;
         }
-
-        internal bool Load(LayoutElementDto dto, GamePack package)
+        catch (Exception e)
         {
-            if (dto == null)
-                return false;
-
-            Root = LayoutMaterializer.Materialize(dto, package, this.OwnerState);
-            return Root != null;
+            (OwnerState?.Scripts)?.OutputException(e);
         }
 
-        public void Clear()
-        {
-            Root = null;
-        }
+        return false;
+    }
+
+    internal bool Load(LayoutElementDto dto, GamePack package)
+    {
+        if (dto == null) { return false; }
+
+        Root = LayoutMaterializer.Materialize(dto, package, OwnerState);
+        return Root != null;
+    }
+
+    public void Clear()
+    {
+        Root = null;
     }
 }

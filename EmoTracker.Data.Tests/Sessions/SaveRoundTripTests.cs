@@ -1,13 +1,11 @@
-#nullable enable
-using System;
-using System.IO;
-using System.Linq;
 using EmoTracker.Data.Items;
 using EmoTracker.Data.Locations;
 using EmoTracker.Data.Notes;
 using EmoTracker.Data.Packages;
 using EmoTracker.Data.Sessions;
-using Newtonsoft.Json.Linq;
+using System;
+using System.IO;
+using System.Linq;
 using Xunit;
 
 namespace EmoTracker.Data.Tests.Sessions;
@@ -65,7 +63,7 @@ public class SaveRoundTripTests : IDisposable
         File.WriteAllBytes(Path.Combine(_root, "sword.png"), OnePixelPng);
         File.WriteAllBytes(Path.Combine(_root, "shield.png"), OnePixelPng);
 
-        GamePack? pack = GamePack.TryLoad(new PackDirectory(_root));
+        var pack = GamePack.TryLoad(new PackDirectory(_root));
         Assert.NotNull(pack);
         return pack;
     }
@@ -81,10 +79,10 @@ public class SaveRoundTripTests : IDisposable
 
     static Section FindSection(TrackerState state, string location, string section)
     {
-        Location? match = state.Locations.VisibleLocations
+        var match = state.Locations.VisibleLocations
             .FirstOrDefault(l => string.Equals(l.Name, location, StringComparison.Ordinal));
         Assert.NotNull(match);
-        Section? found = match.FindSection(section);
+        var found = match.FindSection(section);
         Assert.NotNull(found);
         return found;
     }
@@ -101,16 +99,16 @@ public class SaveRoundTripTests : IDisposable
     [Fact]
     public void Saved_progress_restores_into_a_freshly_loaded_state()
     {
-        GamePack pack = BuildPack();
+        var pack = BuildPack();
 
-        TrackerState saved = LoadState(pack, out PackageInstance savedInstance);
+        var saved = LoadState(pack, out var savedInstance);
         using (savedInstance)
         {
             FindItem(saved, "Sword").Active = true;
             FindSection(saved, "Cave", "Chests").AvailableChestCount = 1;
             FindSection(saved, "Tower", "Upper").AvailableChestCount = 0;
 
-            Location tower = saved.Locations.VisibleLocations
+            var tower = saved.Locations.VisibleLocations
                 .First(l => string.Equals(l.Name, "Tower", StringComparison.Ordinal));
             tower.Pinned = true;
             tower.ModifiedByUser = true;
@@ -119,10 +117,10 @@ public class SaveRoundTripTests : IDisposable
             note.AddItem(FindItem(saved, "Sword"));
             saved.NoteTakingSite.AddNote(note);
 
-            JObject root = saved.SaveProgressToJObject();
+            var root = saved.SaveProgressToJObject();
             Assert.NotNull(root);
 
-            TrackerState restored = LoadState(pack, out PackageInstance restoredInstance);
+            var restored = LoadState(pack, out var restoredInstance);
             using (restoredInstance)
             {
                 Assert.True(restored.LoadProgressFromJObject(root));
@@ -134,12 +132,12 @@ public class SaveRoundTripTests : IDisposable
                 Assert.Equal(0u, FindSection(restored, "Tower", "Upper").AvailableChestCount);
                 Assert.Equal(1u, FindSection(restored, "Tower", "Lower").AvailableChestCount);
 
-                Location restoredTower = restored.Locations.VisibleLocations
+                var restoredTower = restored.Locations.VisibleLocations
                     .First(l => string.Equals(l.Name, "Tower", StringComparison.Ordinal));
                 Assert.True(restoredTower.Pinned);
                 Assert.True(restoredTower.ModifiedByUser);
 
-                MarkdownTextWithItemsNote restoredNote = Assert.IsType<MarkdownTextWithItemsNote>(
+                var restoredNote = Assert.IsType<MarkdownTextWithItemsNote>(
                     Assert.Single(restored.NoteTakingSite.Notes));
                 Assert.Equal("Check the tower", restoredNote.MarkdownSource);
                 Assert.Same(FindItem(restored, "Sword"), Assert.Single(restoredNote.Items));

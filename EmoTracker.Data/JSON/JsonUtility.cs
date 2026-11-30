@@ -1,50 +1,51 @@
-using Newtonsoft.Json.Linq;
 using System;
+using Newtonsoft.Json.Linq;
 
-namespace EmoTracker.Data.JSON
+namespace EmoTracker.Data.JSON;
+
+public static class JsonUtility
 {
-    public static class JsonUtility
+    public static T GetValue<T>(this JObject token, string key, T defaultValue = default(T))
     {
-        public static T GetValue<T>(this JObject token, string key, T defaultValue = default(T))
+        try
         {
-            try
-            {
-                JToken value;
-                if (token.TryGetValue(key, out value) && value != null)
-                    return value.Value<T>();
-            }
-            catch
-            {
-            }
-
-            return defaultValue;
-        }
-
-        public static T GetEnumValue<T>(this JObject token, string key, T defaultValue = default(T)) where T : struct
-        {
-            T result = defaultValue;
-
             JToken value;
-            if (token.TryGetValue(key, out value) && value != null)
+            if (token.TryGetValue(key, out value))
             {
-                string strValue = value.Value<string>();
-                Enum.TryParse<T>(strValue, true, out result);
+                return value.Value<T>();
             }
-
-            return result;
         }
-
-        public static T GetValue<T>(this JToken token, T defaultValue = default(T))
+        catch
         {
-            try
-            {
-                return token.Value<T>();
-            }
-            catch
-            {
-            }
-
-            return defaultValue;
         }
+
+        return defaultValue;
+    }
+
+    public static T GetEnumValue<T>(this JObject token, string key, T defaultValue = default(T)) where T : struct
+    {
+        var result = defaultValue;
+
+        JToken value;
+        if (token.TryGetValue(key, out value))
+        {
+            var text = value.Value<string>();
+            Enum.TryParse<T>(text, true, out result);
+        }
+
+        return result;
+    }
+
+    public static T GetValue<T>(this JToken token, T defaultValue = default(T))
+    {
+        try
+        {
+            return token.Value<T>();
+        }
+        catch
+        {
+        }
+
+        return defaultValue;
     }
 }

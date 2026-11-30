@@ -1,81 +1,72 @@
+using EmoTracker.Data.Sessions;
 using System.Collections.Generic;
 
-namespace EmoTracker.Data.Locations
+namespace EmoTracker.Data.Locations;
+
+public class AccessibilityRuleSet
 {
-    public class AccessibilityRuleSet
+    readonly List<AccessibilityRule> _rules = [];
+
+    public bool Empty => _rules.Count == 0;
+
+    public IEnumerable<AccessibilityRule> Rules => _rules;
+
+    public void AddRule(string spec)
     {
-        List<AccessibilityRule> mRules = new List<AccessibilityRule>();
+        var rule = new AccessibilityRule(spec);
+        _rules.Add(rule);
+    }
 
-        public bool Empty
+    public AccessibilityLevel GetAccessibility(TrackerState state)
+    {
+        var ignoreLogic = state?.Settings?.IgnoreAllLogic ?? ApplicationSettings.Instance.IgnoreAllLogic;
+        if (ignoreLogic || _rules.Count == 0) { return AccessibilityLevel.Normal; }
+
+        var level = AccessibilityLevel.None;
+        foreach (var rule in _rules)
         {
-            get { return mRules.Count == 0; }
-        }
-
-        public IEnumerable<AccessibilityRule> Rules
-        {
-            get { return mRules; }
-        }
-
-        public void AddRule(string spec)
-        {
-            AccessibilityRule rule = new AccessibilityRule(spec);
-            mRules.Add(rule);
-        }
-
-        public AccessibilityLevel GetAccessibility(Sessions.TrackerState state)
-        {
-            bool ignoreLogic = state?.Settings?.IgnoreAllLogic ?? ApplicationSettings.Instance.IgnoreAllLogic;
-            if (ignoreLogic)
-                return AccessibilityLevel.Normal;
-
-            if (mRules.Count == 0)
-                return AccessibilityLevel.Normal;
-
-            AccessibilityLevel level = AccessibilityLevel.None;
-            foreach (AccessibilityRule rule in mRules)
+            var ruleLevel = rule.GetAccessibilityLevel(state);
+            if (ruleLevel > level)
             {
-                var ruleLevel = rule.GetAccessibilityLevel(state);
-                if (ruleLevel > level)
-                    level = ruleLevel;
+                level = ruleLevel;
             }
-
-            return level;
         }
 
-        public AccessibilityLevel GetAccessibilityWithoutModifiers(Sessions.TrackerState state)
+        return level;
+    }
+
+    public AccessibilityLevel GetAccessibilityWithoutModifiers(TrackerState state)
+    {
+        var ignoreLogic = state?.Settings?.IgnoreAllLogic ?? ApplicationSettings.Instance.IgnoreAllLogic;
+        if (ignoreLogic || _rules.Count == 0) { return AccessibilityLevel.Normal; }
+
+        var level = AccessibilityLevel.None;
+        foreach (var rule in _rules)
         {
-            bool ignoreLogic = state?.Settings?.IgnoreAllLogic ?? ApplicationSettings.Instance.IgnoreAllLogic;
-            if (ignoreLogic)
-                return AccessibilityLevel.Normal;
-
-            if (mRules.Count == 0)
-                return AccessibilityLevel.Normal;
-
-            AccessibilityLevel level = AccessibilityLevel.None;
-            foreach (AccessibilityRule rule in mRules)
+            var local = rule.GetAccessibilityLevel(state);
+            if (local != AccessibilityLevel.Inspect && local > level)
             {
-                AccessibilityLevel local = rule.GetAccessibilityLevel(state);
-                if (local != AccessibilityLevel.Inspect && local > level)
-                    level = local;
+                level = local;
             }
-
-            return level;
         }
 
-        public AccessibilityLevel GetAccessibilityForVisibility(Sessions.TrackerState state)
+        return level;
+    }
+
+    public AccessibilityLevel GetAccessibilityForVisibility(TrackerState state)
+    {
+        if (_rules.Count == 0) { return AccessibilityLevel.Normal; }
+
+        var level = AccessibilityLevel.None;
+        foreach (var rule in _rules)
         {
-            if (mRules.Count == 0)
-                return AccessibilityLevel.Normal;
-
-            AccessibilityLevel level = AccessibilityLevel.None;
-            foreach (AccessibilityRule rule in mRules)
+            var local = rule.GetAccessibilityLevel(state);
+            if (local != AccessibilityLevel.Inspect && local > level)
             {
-                AccessibilityLevel local = rule.GetAccessibilityLevel(state);
-                if (local != AccessibilityLevel.Inspect && local > level)
-                    level = local;
+                level = local;
             }
-
-            return level;
         }
+
+        return level;
     }
 }

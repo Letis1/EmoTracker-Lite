@@ -10,7 +10,7 @@ namespace EmoTracker.Services;
 // Lua and the tracker model run on this thread, so slow pack work never blocks the UI.
 public sealed class TrackerDispatchService : ITrackerDispatchBackend
 {
-    readonly BlockingCollection<Action> _queue = new BlockingCollection<Action>();
+    readonly BlockingCollection<Action> _queue = [];
     readonly Thread _thread;
 
     public TrackerDispatchService()
@@ -19,14 +19,20 @@ public sealed class TrackerDispatchService : ITrackerDispatchBackend
         _thread.Start();
     }
 
-    public bool CheckAccess() => Thread.CurrentThread == _thread;
+    public bool CheckAccess()
+    {
+        return Thread.CurrentThread == _thread;
+    }
 
-    public void Post(Action action) => _queue.Add(action);
+    public void Post(Action action)
+    {
+        _queue.Add(action);
+    }
 
     void Run()
     {
         SynchronizationContext.SetSynchronizationContext(new TrackerSynchronizationContext(this));
-        foreach (Action action in _queue.GetConsumingEnumerable())
+        foreach (var action in _queue.GetConsumingEnumerable())
         {
             try
             {
@@ -43,8 +49,14 @@ public sealed class TrackerDispatchService : ITrackerDispatchBackend
     // Awaits inside tracker work resume on the tracker thread.
     sealed class TrackerSynchronizationContext(TrackerDispatchService owner) : SynchronizationContext
     {
-        public override SynchronizationContext CreateCopy() => this;
+        public override SynchronizationContext CreateCopy()
+        {
+            return this;
+        }
 
-        public override void Post(SendOrPostCallback callback, object? state) => owner.Post(() => callback(state));
+        public override void Post(SendOrPostCallback callback, object? state)
+        {
+            owner.Post(() => callback(state));
+        }
     }
 }

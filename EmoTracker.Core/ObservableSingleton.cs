@@ -1,45 +1,40 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
-namespace EmoTracker.Core
+namespace EmoTracker.Core;
+
+class ExplicitCreationAttribute : Attribute
 {
-    class ExplicitCreationAttribute : System.Attribute
+}
+
+public abstract class ObservableSingleton<T> : ObservableObject where T : class, new()
+{
+    static readonly bool IsExplicit = Attribute.IsDefined(typeof(T), typeof(ExplicitCreationAttribute));
+
+    public static T Instance
     {
+        get
+        {
+            if (!IsExplicit)
+            {
+                if (field == null)
+                {
+                    field = new T();
+                }
+            }
+
+            return field;
+        }
+
+        set;
     }
 
-    public abstract class ObservableSingleton<T> : ObservableObject where T : class, new()
+    public static T CreateInstance()
     {
-        private static readonly bool mbExplicit = Attribute.IsDefined(typeof(T), typeof(ExplicitCreationAttribute));
-        private static T mInstance;
-
-        public static T Instance
+        if (Instance == null)
         {
-            get
-            {
-                if (!mbExplicit)
-                {
-                    if (mInstance == null)
-                        mInstance = new T();
-                }
-
-                return mInstance;
-            }
-
-            set
-            {
-                mInstance = value;
-            }
+            Instance = new T();
         }
 
-        public static T CreateInstance()
-        {
-            if (Instance == null)
-                Instance = new T();
-
-            return Instance;
-        }
+        return Instance;
     }
 }

@@ -1,54 +1,45 @@
-using EmoTracker.Core.Services;
 using System;
 using System.IO;
 
-namespace EmoTracker.Core
+namespace EmoTracker.Core;
+
+public class UserDirectory : Singleton<UserDirectory>
 {
-    public class UserDirectory : Singleton<UserDirectory>
+    readonly bool _dev = false;
+    readonly string _path;
+    readonly string _logPath;
+
+    public static string Path => Instance._path;
+
+    public static string LogPath => Instance._logPath;
+
+    public static bool IsDevMode => Instance._dev;
+
+    public UserDirectory()
     {
-        bool mbDev = false;
-        string mPath;
-        string mLogPath;
+        // LocalApplicationData is ~/Library/Application Support on macOS and $XDG_DATA_HOME on Linux.
+        var root = OperatingSystem.IsWindows()
+            ? Environment.SpecialFolder.ApplicationData
+            : Environment.SpecialFolder.LocalApplicationData;
 
-        public static string Path
+        var folderName = OperatingSystem.IsLinux() ? "emotracker-lite" : "EmoTracker Lite";
+        _path = System.IO.Path.Combine(Environment.GetFolderPath(root, Environment.SpecialFolderOption.DoNotVerify),
+            folderName);
+
+        // Logs change constantly, so on Windows they stay out of the roaming profile.
+        var localRoot = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+            Environment.SpecialFolderOption.DoNotVerify);
+        _logPath = System.IO.Path.Combine(localRoot, folderName);
+
+        if (Environment.CommandLine.Contains("-dev"))
         {
-            get { return Instance.mPath; }
+            _path = System.IO.Path.Combine(_path, "dev");
+            _logPath = System.IO.Path.Combine(_logPath, "dev");
+            _dev = true;
         }
 
-        public static string LogPath
-        {
-            get { return Instance.mLogPath; }
-        }
+        _logPath = System.IO.Path.Combine(_logPath, "logs");
 
-        public static bool IsDevMode
-        {
-            get { return Instance.mbDev; }
-        }
-
-        public UserDirectory()
-        {
-            // LocalApplicationData is ~/Library/Application Support on macOS and $XDG_DATA_HOME on Linux.
-            Environment.SpecialFolder root = OperatingSystem.IsWindows()
-                ? Environment.SpecialFolder.ApplicationData
-                : Environment.SpecialFolder.LocalApplicationData;
-
-            string folderName = OperatingSystem.IsLinux() ? "emotracker-lite" : "EmoTracker Lite";
-            mPath = System.IO.Path.Combine(Environment.GetFolderPath(root, Environment.SpecialFolderOption.DoNotVerify), folderName);
-
-            // Logs change constantly, so on Windows they stay out of the roaming profile.
-            string localRoot = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify);
-            mLogPath = System.IO.Path.Combine(localRoot, folderName);
-
-            if (Environment.CommandLine.Contains("-dev"))
-            {
-                mPath = System.IO.Path.Combine(mPath, "dev");
-                mLogPath = System.IO.Path.Combine(mLogPath, "dev");
-                mbDev = true;
-            }
-
-            mLogPath = System.IO.Path.Combine(mLogPath, "logs");
-
-            Directory.CreateDirectory(mPath);
-        }
+        Directory.CreateDirectory(_path);
     }
 }

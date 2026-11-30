@@ -2,26 +2,23 @@ using EmoTracker.Data.AutoTracking;
 using System;
 using System.Threading.Tasks;
 
-namespace EmoTracker.Providers.SNI
+namespace EmoTracker.Providers.SNI;
+
+public class SniProviderOperation(
+    string key,
+    string displayName,
+    Func<bool> canExecute,
+    Func<Task> execute) : IProviderOperation
 {
-    public class SniProviderOperation : IProviderOperation
+    readonly Func<bool> _canExecute = canExecute;
+    readonly Func<Task> _execute = execute;
+
+    public string Key { get; } = key;
+    public string DisplayName { get; } = displayName;
+    public bool CanExecute => _canExecute();
+
+    public Task ExecuteAsync()
     {
-        readonly string mKey;
-        readonly string mDisplayName;
-        readonly Func<bool> mCanExecute;
-        readonly Func<Task> mExecute;
-
-        public SniProviderOperation(string key, string displayName, Func<bool> canExecute, Func<Task> execute)
-        {
-            mKey = key;
-            mDisplayName = displayName;
-            mCanExecute = canExecute;
-            mExecute = execute;
-        }
-
-        public string Key => mKey;
-        public string DisplayName => mDisplayName;
-        public bool CanExecute => mCanExecute();
-        public Task ExecuteAsync() => mExecute();
+        return _execute();
     }
 }

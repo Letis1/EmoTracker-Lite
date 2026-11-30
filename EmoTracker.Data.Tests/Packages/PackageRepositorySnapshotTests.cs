@@ -1,4 +1,3 @@
-#nullable enable
 using EmoTracker.Data.Packages;
 using Xunit;
 
@@ -7,17 +6,17 @@ namespace EmoTracker.Data.Tests.Packages;
 public sealed class PackageRepositorySnapshotTests
 {
     const string PrivilegedPackJson = """
-        {
-          "packages": [{
-            "name": "Pack",
-            "uid": "pack",
-            "link": "https://raw.githubusercontent.com/EmoTracker-Community/EmoTracker-Service/main/service/packages/pack.zip",
-            "version": "1.0.0",
-            "flags": ["Official", "Featured", "Unsafe"],
-            "variants": [{ "name": "Variant", "flags": ["Featured", "Map"] }]
-          }]
-        }
-        """;
+                                      {
+                                        "packages": [{
+                                          "name": "Pack",
+                                          "uid": "pack",
+                                          "link": "https://raw.githubusercontent.com/EmoTracker-Community/EmoTracker-Service/main/service/packages/pack.zip",
+                                          "version": "1.0.0",
+                                          "flags": ["Official", "Featured", "Unsafe"],
+                                          "variants": [{ "name": "Variant", "flags": ["Featured", "Map"] }]
+                                        }]
+                                      }
+                                      """;
 
     [Theory]
     [InlineData("../escape")]
@@ -25,17 +24,17 @@ public sealed class PackageRepositorySnapshotTests
     [InlineData("")]
     public void Packages_whose_uid_is_not_a_single_path_segment_are_skipped(string uid)
     {
-        string json = $$"""
-            {
-              "name": "Repository",
-              "packages": [{
-                "name": "Pack",
-                "uid": "{{uid}}",
-                "link": "https://example.com/pack.zip",
-                "version": "1.0.0"
-              }]
-            }
-            """;
+        var json = $$"""
+                     {
+                       "name": "Repository",
+                       "packages": [{
+                         "name": "Pack",
+                         "uid": "{{uid}}",
+                         "link": "https://example.com/pack.zip",
+                         "version": "1.0.0"
+                       }]
+                     }
+                     """;
 
         Assert.True(PackageRepository.TryParseSnapshot(json, null, allowPrivilegedFlags: false, out var snapshot));
 
@@ -70,9 +69,11 @@ public sealed class PackageRepositorySnapshotTests
     }
 
     [Theory]
-    [InlineData("https://raw.githubusercontent.com/EmoTracker-Community/EmoTracker-Service/main/service/packages/repository.json?x")]
+    [InlineData(
+        "https://raw.githubusercontent.com/EmoTracker-Community/EmoTracker-Service/main/service/packages/repository.json?x")]
     [InlineData("https://raw.githubusercontent.com/EmoTracker-Community/EmoTracker-Service/main/service/packages/")]
-    [InlineData("https://evil.example/?https://raw.githubusercontent.com/EmoTracker-Community/EmoTracker-Service/main/service/packages/repository.json")]
+    [InlineData(
+        "https://evil.example/?https://raw.githubusercontent.com/EmoTracker-Community/EmoTracker-Service/main/service/packages/repository.json")]
     [InlineData("https://raw.githubusercontent.com/someone/EmoTracker-Service/main/service/packages/repository.json")]
     public void Only_the_official_repository_url_is_official(string url)
     {
@@ -85,21 +86,21 @@ public sealed class PackageRepositorySnapshotTests
     [Fact]
     public void Repositories_with_hand_edited_json_still_parse()
     {
-        string json = """
-            {
-              // the community list
-              "name": "Repository",
-              "packages": [{
-                "name": "Pack<TAB>Name",
-                "uid": "pack",
-                "link": "https://example.com/pack.zip",
-                "version": "1.0.0",
-                "variants": [{ "name": "Variant" },],
-              }//,
-              // { "name": "Old pack" }
-              ]
-            }
-            """.Replace("<TAB>", "\t");
+        var json = """
+                   {
+                     // the community list
+                     "name": "Repository",
+                     "packages": [{
+                       "name": "Pack<TAB>Name",
+                       "uid": "pack",
+                       "link": "https://example.com/pack.zip",
+                       "version": "1.0.0",
+                       "variants": [{ "name": "Variant" },],
+                     }//,
+                     // { "name": "Old pack" }
+                     ]
+                   }
+                   """.Replace("<TAB>", "\t");
 
         Assert.True(PackageRepository.TryParseSnapshot(json, null, allowPrivilegedFlags: false, out var snapshot));
 

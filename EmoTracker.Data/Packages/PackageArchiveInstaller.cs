@@ -6,7 +6,7 @@ using System.IO.Compression;
 
 namespace EmoTracker.Data.Packages;
 
-internal static class PackageArchiveInstaller
+static class PackageArchiveInstaller
 {
     public static string Install(
         string archivePath,
@@ -18,34 +18,36 @@ internal static class PackageArchiveInstaller
         {
             throw new ArgumentException("An archive path is required.", nameof(archivePath));
         }
+
         PackagePath.ValidatePathSegment(expectedUid, "package UID");
 
-        string installRootPath = Path.GetFullPath(installRoot);
+        var installRootPath = Path.GetFullPath(installRoot);
         Directory.CreateDirectory(installRootPath);
 
-        string targetPath = existingPackagePath == null
+        var targetPath = existingPackagePath == null
             ? GetPackagePath(installRootPath, expectedUid)
             : GetExistingPackagePath(installRootPath, existingPackagePath);
 
-        string dataPath = Path.GetDirectoryName(installRootPath) ?? installRootPath;
-        string workingRootPath = Path.Combine(dataPath, "temp", "package-installs");
-        string operationPath = Path.Combine(workingRootPath, Guid.NewGuid().ToString("N"));
-        string stagingPath = Path.Combine(operationPath, "staging");
-        string backupPath = Path.Combine(operationPath, "backup");
-        bool replacementSucceeded = false;
+        var dataPath = Path.GetDirectoryName(installRootPath) ?? installRootPath;
+        var workingRootPath = Path.Combine(dataPath, "temp", "package-installs");
+        var operationPath = Path.Combine(workingRootPath, Guid.NewGuid().ToString("N"));
+        var stagingPath = Path.Combine(operationPath, "staging");
+        var backupPath = Path.Combine(operationPath, "backup");
+        var replacementSucceeded = false;
 
         try
         {
             Directory.CreateDirectory(stagingPath);
             ExtractSafely(archivePath, stagingPath);
 
-            GamePack? package = GamePack.TryLoad(new PackDirectory(stagingPath));
+            var package = GamePack.TryLoad(new PackDirectory(stagingPath));
             if (package == null)
             {
                 throw new InvalidDataException(
                     "The downloaded archive does not contain a valid package manifest at its root."
                 );
             }
+
             if (!string.Equals(package.UniqueId, expectedUid, StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidDataException(
@@ -64,6 +66,7 @@ internal static class PackageArchiveInstaller
             {
                 DeleteDirectoryIfPresent(backupPath);
             }
+
             if (!Directory.Exists(backupPath))
             {
                 DeleteDirectoryIfPresent(operationPath);
@@ -76,37 +79,34 @@ internal static class PackageArchiveInstaller
         PackagePath.ValidatePathSegment(uid, "package UID");
 
         return PackagePath.ResolveWithinRoot(installRoot, uid)
-            ?? throw new InvalidDataException("The package UID resolves outside the package directory.");
+               ?? throw new InvalidDataException("The package UID resolves outside the package directory.");
     }
 
     static string GetExistingPackagePath(string installRoot, string existingPackagePath)
     {
-        string rootPath = Path.GetFullPath(installRoot)
-                              .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        string packagePath = Path.GetFullPath(existingPackagePath)
-                                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        if (!string.Equals(Path.GetDirectoryName(packagePath), rootPath, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidDataException(
+        var rootPath = Path.GetFullPath(installRoot)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var packagePath = Path.GetFullPath(existingPackagePath)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return !string.Equals(Path.GetDirectoryName(packagePath), rootPath, StringComparison.OrdinalIgnoreCase)
+            ? throw new InvalidDataException(
                 "The existing package directory is outside the package installation directory."
-            );
-        }
-
-        return packagePath;
+            )
+            : packagePath;
     }
 
     static void ExtractSafely(string archivePath, string destinationPath)
     {
-        string destinationRoot = Path.GetFullPath(destinationPath);
+        var destinationRoot = Path.GetFullPath(destinationPath);
         var extractedFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         using var archive = ZipFile.OpenRead(archivePath);
         foreach (var entry in archive.Entries)
         {
-            string relativePath = entry.FullName.Replace('\\', '/');
+            var relativePath = entry.FullName.Replace('\\', '/');
             if (string.IsNullOrWhiteSpace(relativePath)) { continue; }
 
-            string? outputPath = PackagePath.ResolveWithinRoot(
+            var outputPath = PackagePath.ResolveWithinRoot(
                 destinationRoot,
                 relativePath.Replace('/', Path.DirectorySeparatorChar)
             );
@@ -115,7 +115,7 @@ internal static class PackageArchiveInstaller
                 throw new InvalidDataException($"Archive entry '{entry.FullName}' escapes the package directory.");
             }
 
-            bool isDirectory = relativePath.EndsWith("/", StringComparison.Ordinal);
+            var isDirectory = relativePath.EndsWith("/", StringComparison.Ordinal);
             if (isDirectory)
             {
                 Directory.CreateDirectory(outputPath);
@@ -127,7 +127,7 @@ internal static class PackageArchiveInstaller
                 throw new InvalidDataException($"Archive contains duplicate file '{entry.FullName}'.");
             }
 
-            string? parentPath = Path.GetDirectoryName(outputPath);
+            var parentPath = Path.GetDirectoryName(outputPath);
             if (!string.IsNullOrEmpty(parentPath)) { Directory.CreateDirectory(parentPath); }
 
             using var source = entry.Open();
@@ -136,12 +136,9 @@ internal static class PackageArchiveInstaller
         }
     }
 
-    static void ReplaceDirectory(
-        string stagingPath,
-        string targetPath,
-        string backupPath)
+    static void ReplaceDirectory(string stagingPath, string targetPath, string backupPath)
     {
-        bool movedExisting = false;
+        var movedExisting = false;
         try
         {
             if (Directory.Exists(targetPath))
@@ -158,6 +155,7 @@ internal static class PackageArchiveInstaller
             {
                 Directory.Move(backupPath, targetPath);
             }
+
             throw;
         }
     }

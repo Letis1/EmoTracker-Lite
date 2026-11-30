@@ -1,61 +1,45 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+namespace EmoTracker.Core;
 
-namespace EmoTracker.Core
+public class RangedInteger : ObservableObject
 {
-    public class RangedInteger : ObservableObject
+    public delegate void ValueModifiedEventHandler(RangedInteger source);
+
+    public event ValueModifiedEventHandler ValueModified;
+
+    public int Min { get; } = 1;
+
+    public int Max { get; } = 100;
+
+    public int Default { get; }
+
+    public int Value
     {
-        int _maxValue = 100;
-        int _minValue = 1;
-        int _defaultValue;
-        int _value;
-
-        public delegate void ValueModifiedEventHandler(RangedInteger source);
-        public event ValueModifiedEventHandler ValueModified;
-
-        public int Min
+        get;
+        set
         {
-            get { return _minValue; }
-        }
-
-        public int Max
-        {
-            get { return _maxValue; }
-        }
-
-        public int Default
-        {
-            get { return _defaultValue; }
-        }
-
-        public int Value
-        {
-            get { return _value; }
-            set
+            var newValue = value;
+            if (newValue < Min)
             {
-                int newValue = value;
-                if (newValue < Min)
-                    newValue = Min;
-                if (newValue > Max)
-                    newValue = Max;                
+                newValue = Min;
+            }
 
-                if (SetProperty(ref _value, newValue))
-                {
-                    if (ValueModified != null)
-                        ValueModified(this);
-                }
+            if (newValue > Max)
+            {
+                newValue = Max;
+            }
+
+            if (SetProperty(ref field, newValue))
+            {
+                ValueModified?.Invoke(this);
             }
         }
+    }
 
-        public RangedInteger(int value, int min, int max)
-        {
-            _minValue = min;
-            _maxValue = max;
+    public RangedInteger(int value, int min, int max)
+    {
+        Min = min;
+        Max = max;
 
-            Value = _defaultValue = value;
-        }
+        Value = Default = value;
     }
 }

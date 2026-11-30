@@ -1,46 +1,34 @@
 using System.Collections.Generic;
 
-namespace EmoTracker.Data.Items
+namespace EmoTracker.Data.Items;
+
+public class CodeProvider
 {
-    public class CodeProvider
+    readonly HashSet<string> _providedCodes = [];
+
+    public IEnumerable<string> ProvidedCodes => _providedCodes;
+
+    public bool Empty => _providedCodes.Count > 0;
+
+    public void Clear()
     {
-        HashSet<string> mProvidedCodes = new HashSet<string>();
+        _providedCodes.Clear();
+    }
 
-        public IEnumerable<string> ProvidedCodes
+    public void AddCodes(string spec)
+    {
+        if (string.IsNullOrWhiteSpace(spec)) { return; }
+
+        var codes = spec.Split(',');
+        foreach (var rawCode in codes)
         {
-            get { return mProvidedCodes; }
+            var code = rawCode.Trim().ToLower();
+            _providedCodes.Add(code);
         }
+    }
 
-        public bool Empty
-        {
-            get { return mProvidedCodes.Count > 0; }
-        }
-
-        public void Clear()
-        {
-            mProvidedCodes.Clear();
-        }
-
-        public void AddCodes(string spec)
-        {
-            if (!string.IsNullOrWhiteSpace(spec))
-            {
-                string[] codes = spec.Split(',');
-                foreach (string rawCode in codes)
-                {
-                    string code = rawCode.Trim().ToLower();
-                    if (!mProvidedCodes.Contains(code))
-                        mProvidedCodes.Add(code);
-                }
-            }
-        }
-
-        public bool ProvidesCode(string code)
-        {
-            if (!string.IsNullOrWhiteSpace(code))
-                return mProvidedCodes.Contains(code.Trim().ToLower());
-
-            return false;
-        }
+    public bool ProvidesCode(string code)
+    {
+        return !string.IsNullOrWhiteSpace(code) && _providedCodes.Contains(code.Trim().ToLower());
     }
 }

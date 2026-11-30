@@ -1,8 +1,7 @@
-#nullable enable
-using System;
-using System.IO;
 using EmoTracker.Data.Packages;
 using EmoTracker.Data.Sessions;
+using System;
+using System.IO;
 using Xunit;
 
 namespace EmoTracker.Data.Tests.Layout;
@@ -37,7 +36,7 @@ public sealed class LegacyLayoutTests : IDisposable
             }
             """);
 
-        GamePack? pack = GamePack.TryLoad(new PackDirectory(_root));
+        var pack = GamePack.TryLoad(new PackDirectory(_root));
         Assert.NotNull(pack);
         return pack;
     }
@@ -46,9 +45,9 @@ public sealed class LegacyLayoutTests : IDisposable
     [Fact]
     public void A_pack_without_layouts_falls_back_to_its_legacy_files()
     {
-        GamePack package = CreatePack();
-        TrackerState state = new TrackerState("test");
-        using PackageInstance instance = PackageInstance.Adopt(state, package, null);
+        var package = CreatePack();
+        var state = new TrackerState("test");
+        using var instance = PackageInstance.Adopt(state, package, null);
 
         state.Layouts.LoadLegacyFallbacks(package);
 
@@ -61,9 +60,9 @@ public sealed class LegacyLayoutTests : IDisposable
     [Fact]
     public void Layouts_the_scripts_added_are_kept()
     {
-        GamePack package = CreatePack();
-        TrackerState state = new TrackerState("test");
-        using PackageInstance instance = PackageInstance.Adopt(state, package, null);
+        var package = CreatePack();
+        var state = new TrackerState("test");
+        using var instance = PackageInstance.Adopt(state, package, null);
 
         Assert.True(state.Layouts.IncrementalLoad("layouts.json", package));
         state.Layouts.LoadLegacyFallbacks(package);

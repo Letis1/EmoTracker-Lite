@@ -1,28 +1,30 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 
-namespace EmoTracker.Data.Media
+namespace EmoTracker.Data.Media;
+
+public class LayeredImageReference : ImageReference
 {
-    public class LayeredImageReference : ImageReference
+    readonly ObservableCollection<ImageReference> _layers = [];
+
+    public IList<ImageReference> Layers => _layers;
+
+    public override bool Equals(object obj)
     {
-        ObservableCollection<ImageReference> mLayers = new ObservableCollection<ImageReference>();
+        return obj is LayeredImageReference other
+               && _layers.SequenceEqual(other._layers);
+    }
 
-        public IList<ImageReference> Layers
+    public override int GetHashCode()
+    {
+        var hc = new HashCode();
+        foreach (var layer in _layers)
         {
-            get { return mLayers; }
+            hc.Add(layer);
         }
 
-        public override bool Equals(object obj)
-            => obj is LayeredImageReference other
-               && mLayers.SequenceEqual(other.mLayers);
-
-        public override int GetHashCode()
-        {
-            var hc = new System.HashCode();
-            foreach (var layer in mLayers)
-                hc.Add(layer);
-            return hc.ToHashCode();
-        }
+        return hc.ToHashCode();
     }
 }

@@ -10,13 +10,13 @@ public static class TrackerDispatch
     // Without a backend, as in tests, every thread counts as the tracker thread.
     public static bool CheckAccess()
     {
-        ITrackerDispatchBackend? backend = TrackerDispatchService.Backend;
+        var backend = TrackerDispatchService.Backend;
         return backend == null || backend.CheckAccess();
     }
 
     public static void Post(Action action)
     {
-        ITrackerDispatchBackend? backend = TrackerDispatchService.Backend;
+        var backend = TrackerDispatchService.Backend;
         if (backend == null)
         {
             action();

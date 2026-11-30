@@ -1,32 +1,26 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+namespace EmoTracker.Core;
 
-namespace EmoTracker.Core
+public class Singleton<T> where T : new()
 {
-    public class Singleton<T> where T : new()
+    #region --- Singleton ---
+
+    public static T Instance
     {
-        #region --- Singleton ---
-        private static T mInstance;
-
-        public static T Instance
+        get
         {
-            get
+            if (field == null)
             {
-                if (mInstance == null)
-                    mInstance = new T();
-
-                return mInstance;
+                field = new T();
             }
-        }
 
-        public static T CreateInstance()
-        {
-            return Instance;
+            return field;
         }
-
-        #endregion
     }
+
+    public static T CreateInstance()
+    {
+        return Instance;
+    }
+
+    #endregion
 }

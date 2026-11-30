@@ -1,24 +1,25 @@
-using Avalonia;
 using System;
+using Avalonia;
 
-namespace EmoTracker
+namespace EmoTracker;
+
+class Program
 {
-    internal class Program
+    [STAThread]
+    public static void Main(string[] args)
     {
-        [STAThread]
-        public static void Main(string[] args)
+        if (!UriParser.IsKnownScheme("pack"))
         {
-            if (!UriParser.IsKnownScheme("pack"))
-                UriParser.Register(new GenericUriParser(GenericUriParserOptions.GenericAuthority), "pack", -1);
-
-            BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+            UriParser.Register(new GenericUriParser(GenericUriParserOptions.GenericAuthority), "pack", -1);
         }
 
-        public static AppBuilder BuildAvaloniaApp()
-        {
-            return AppBuilder.Configure<App>()
-                .UsePlatformDetect()
-                .LogToTrace();
-        }
+        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    }
+
+    public static AppBuilder BuildAvaloniaApp()
+    {
+        return AppBuilder.Configure<App>()
+            .UsePlatformDetect()
+            .LogToTrace();
     }
 }

@@ -1,13 +1,12 @@
-#nullable enable
+using EmoTracker.Core.Services.Backends;
+using EmoTracker.Data.AutoTracking;
+using EmoTracker.Data.Packages;
+using EmoTracker.Data.Sessions;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using EmoTracker.Core.Services.Backends;
-using EmoTracker.Data.AutoTracking;
-using EmoTracker.Data.Packages;
-using EmoTracker.Data.Sessions;
 using Xunit;
 
 namespace EmoTracker.Data.Tests.AutoTracking;
@@ -30,6 +29,7 @@ public sealed class AutoTrackerConnectionTests : IDisposable
         {
             UriParser.Register(new GenericUriParser(GenericUriParserOptions.GenericAuthority), "pack", -1);
         }
+
         TrackerDispatchService.SetServiceBackend(Dispatch);
     }
 
@@ -46,10 +46,10 @@ public sealed class AutoTrackerConnectionTests : IDisposable
     [Fact]
     public async Task A_new_state_for_the_same_pack_takes_over_the_running_connection()
     {
-        GamePack pack = BuildPack("snes");
-        using PackageInstance next = LoadState(pack);
+        var pack = BuildPack("snes");
+        using var next = LoadState(pack);
         int disconnects;
-        using (PackageInstance previous = LoadState(pack))
+        using (var previous = LoadState(pack))
         {
             AutoTrackerConnection.Instance.Use(previous.State.AutoTracker);
             await AutoTrackerConnection.Instance.SelectProviderAsync(Provider);
@@ -68,8 +68,8 @@ public sealed class AutoTrackerConnectionTests : IDisposable
     [Fact]
     public async Task A_state_whose_pack_cannot_use_the_provider_stops_the_connection()
     {
-        using PackageInstance previous = LoadState(BuildPack("snes"));
-        using PackageInstance next = LoadState(BuildPack("nes"));
+        using var previous = LoadState(BuildPack("snes"));
+        using var next = LoadState(BuildPack("nes"));
         AutoTrackerConnection.Instance.Use(previous.State.AutoTracker);
         await AutoTrackerConnection.Instance.SelectProviderAsync(Provider);
         await AutoTrackerConnection.Instance.StartAsync();
@@ -84,7 +84,7 @@ public sealed class AutoTrackerConnectionTests : IDisposable
     [Fact]
     public async Task Polling_waits_for_the_tracker_thread_to_finish_the_previous_read()
     {
-        using PackageInstance instance = LoadState(BuildPack("snes"));
+        using var instance = LoadState(BuildPack("snes"));
         instance.State.Scripts.AddMemoryWatch("watch", 0x7E0000, 1, callback: null!, period: 0);
         AutoTrackerConnection.Instance.Use(instance.State.AutoTracker);
         await AutoTrackerConnection.Instance.SelectProviderAsync(Provider);
@@ -92,9 +92,9 @@ public sealed class AutoTrackerConnectionTests : IDisposable
         Assert.True(SpinWait.SpinUntil(() => Provider.Device.Reads > 0, TimeSpan.FromSeconds(5)));
 
         Dispatch.Hold();
-        int before = Provider.Device.Reads;
+        var before = Provider.Device.Reads;
         await Task.Delay(300);
-        int held = Provider.Device.Reads;
+        var held = Provider.Device.Reads;
         Dispatch.Release();
         await Task.Delay(300);
 
@@ -106,7 +106,7 @@ public sealed class AutoTrackerConnectionTests : IDisposable
     [Fact]
     public async Task Selecting_another_provider_stops_the_previous_ones_scan()
     {
-        using PackageInstance instance = LoadState(BuildPack("snes"));
+        using var instance = LoadState(BuildPack("snes"));
         AutoTrackerConnection.Instance.Use(instance.State.AutoTracker);
         await AutoTrackerConnection.Instance.SelectProviderAsync(Provider);
         Assert.True(Provider.Scanning);
@@ -121,7 +121,7 @@ public sealed class AutoTrackerConnectionTests : IDisposable
     [Fact]
     public async Task The_connected_provider_scans_until_the_connection_stops()
     {
-        using PackageInstance instance = LoadState(BuildPack("snes"));
+        using var instance = LoadState(BuildPack("snes"));
         AutoTrackerConnection.Instance.Use(instance.State.AutoTracker);
         await AutoTrackerConnection.Instance.SelectProviderAsync(Provider);
         await AutoTrackerConnection.Instance.StartAsync();
@@ -137,7 +137,7 @@ public sealed class AutoTrackerConnectionTests : IDisposable
     [Fact]
     public async Task Closing_the_last_state_stops_the_connection_and_the_scan()
     {
-        PackageInstance instance = LoadState(BuildPack("snes"));
+        var instance = LoadState(BuildPack("snes"));
         AutoTrackerConnection.Instance.Use(instance.State.AutoTracker);
         await AutoTrackerConnection.Instance.SelectProviderAsync(Provider);
         await AutoTrackerConnection.Instance.StartAsync();
@@ -151,25 +151,28 @@ public sealed class AutoTrackerConnectionTests : IDisposable
 
     static FakeProvider RegisterProvider(string uid)
     {
-        FakeProvider provider = new FakeProvider(uid);
+        var provider = new FakeProvider(uid);
         AutoTrackingProviderRegistry.Instance.Register(provider);
         return provider;
     }
 
     GamePack BuildPack(string platform)
     {
-        string directory = Path.Combine(_root, platform);
+        var directory = Path.Combine(_root, platform);
         Directory.CreateDirectory(directory);
         File.WriteAllText(
             Path.Combine(directory, "manifest.json"),
             $$"""{"package_uid":"test-{{platform}}","package_version":"1.0","name":"Test","platform":"{{platform}}"}""");
 
-        GamePack? pack = GamePack.TryLoad(new PackDirectory(directory));
+        var pack = GamePack.TryLoad(new PackDirectory(directory));
         Assert.NotNull(pack);
         return pack;
     }
 
-    static PackageInstance LoadState(GamePack pack) => PackageInstance.Adopt(new TrackerState("test"), pack, null);
+    static PackageInstance LoadState(GamePack pack)
+    {
+        return PackageInstance.Adopt(new TrackerState("test"), pack, null);
+    }
 
     // Runs work inline like having no backend, or queues it while held.
     sealed class HeldDispatch : ITrackerDispatchBackend
@@ -177,7 +180,10 @@ public sealed class AutoTrackerConnectionTests : IDisposable
         readonly Queue<Action> _queued = new Queue<Action>();
         volatile bool _held;
 
-        public bool CheckAccess() => true;
+        public bool CheckAccess()
+        {
+            return true;
+        }
 
         public void Post(Action action)
         {
@@ -186,6 +192,7 @@ public sealed class AutoTrackerConnectionTests : IDisposable
                 action();
                 return;
             }
+
             lock (_queued)
             {
                 if (_held)
@@ -194,6 +201,7 @@ public sealed class AutoTrackerConnectionTests : IDisposable
                     return;
                 }
             }
+
             action();
         }
 
@@ -214,7 +222,8 @@ public sealed class AutoTrackerConnectionTests : IDisposable
                 queued = [.. _queued];
                 _queued.Clear();
             }
-            foreach (Action action in queued)
+
+            foreach (var action in queued)
             {
                 action();
             }
@@ -239,7 +248,10 @@ public sealed class AutoTrackerConnectionTests : IDisposable
             return Task.CompletedTask;
         }
 
-        public override void StopScanning() => Scanning = false;
+        public override void StopScanning()
+        {
+            Scanning = false;
+        }
 
         public override IReadOnlyList<IAutoTrackingDevice> AvailableDevices => [Device];
 
@@ -252,7 +264,6 @@ public sealed class AutoTrackerConnectionTests : IDisposable
 
     sealed class FakeDevice : IAutoTrackingDevice
     {
-        bool _connected;
         int _reads;
 
         public int Disconnects { get; private set; }
@@ -263,7 +274,7 @@ public sealed class AutoTrackerConnectionTests : IDisposable
 
         public string DisplayName => "Test device";
 
-        public bool IsConnected => _connected;
+        public bool IsConnected { get; private set; }
 
         public event EventHandler<bool>? ConnectionStatusChanged;
 
@@ -273,14 +284,14 @@ public sealed class AutoTrackerConnectionTests : IDisposable
 
         public Task ConnectAsync()
         {
-            _connected = true;
+            IsConnected = true;
             ConnectionStatusChanged?.Invoke(this, true);
             return Task.CompletedTask;
         }
 
         public Task DisconnectAsync()
         {
-            _connected = false;
+            IsConnected = false;
             Disconnects++;
             ConnectionStatusChanged?.Invoke(this, false);
             return Task.CompletedTask;

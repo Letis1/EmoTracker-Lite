@@ -1,4 +1,5 @@
 #nullable enable
+using EmoTracker.Data.Abstracts;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -8,7 +9,7 @@ public sealed record NoteTakingSiteSnapshot(NoteTakingSite Model, IReadOnlyList<
 {
     internal static NoteTakingSiteSnapshot Of(NoteTakingSite site)
     {
-        return new NoteTakingSiteSnapshot(site, site.Notes.ToArray());
+        return new NoteTakingSiteSnapshot(site, [.. site.Notes]);
     }
 }
 

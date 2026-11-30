@@ -1,33 +1,37 @@
+using EmoTracker.Core;
+using EmoTracker.Data.Sessions;
 using System;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
-using EmoTracker.Core;
 
-namespace EmoTracker.Data
+namespace EmoTracker.Data;
+
+public abstract class ModelTypeBase : ObservableObject
 {
-    public abstract class ModelTypeBase : ObservableObject
+    public Guid DefinitionId { get; } = Guid.NewGuid();
+
+    public TrackerState OwnerState { get; set; }
+
+    public virtual ScriptManager GetScriptManager()
     {
-        public Guid DefinitionId { get; } = Guid.NewGuid();
+        return OwnerState?.Scripts;
+    }
 
-        public Sessions.TrackerState OwnerState { get; set; }
-
-        public virtual ScriptManager GetScriptManager() => OwnerState?.Scripts;
-
-        protected override void NotifyPropertyChanged([CallerMemberName] string propertyName = null)
+    protected override void NotifyPropertyChanged([CallerMemberName] string propertyName = null)
+    {
+        var state = OwnerState;
+        if (state != null)
         {
-            Sessions.TrackerState state = OwnerState;
-            if (state != null)
-            {
-                state.VerifyAccess();
-                state.RecordChange(this);
-            }
-            base.NotifyPropertyChanged(propertyName);
+            state.VerifyAccess();
+            state.RecordChange(this);
         }
 
-        [Conditional("DEBUG")]
-        internal void VerifyTrackerAccess()
-        {
-            OwnerState?.VerifyAccess();
-        }
+        base.NotifyPropertyChanged(propertyName);
+    }
+
+    [Conditional("DEBUG")]
+    internal void VerifyTrackerAccess()
+    {
+        OwnerState?.VerifyAccess();
     }
 }

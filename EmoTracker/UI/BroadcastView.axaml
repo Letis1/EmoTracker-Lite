@@ -11,7 +11,7 @@
         CanResize="False"
         Background="#FF212121">
     <Grid>
-        <ndi:NdiSendContainer Name="NDIHost"
+        <ndi:NdiSendContainer Name="NdiHost"
                               NdiDropShadow="{Binding Root.BroadcastShadow}"
                               NdiIntegerScale="{Binding Path=NdiOutputScale, Source={x:Static data:ApplicationSettings.Instance}}"
                               NdiFrameRateNumerator="{Binding Path=NdiFrameRate, Source={x:Static data:ApplicationSettings.Instance}}"

@@ -1,15 +1,14 @@
-namespace EmoTracker.Data
+namespace EmoTracker.Data;
+
+public enum StandardCallback
 {
-    public enum StandardCallback
-    {
-        AccessibilityUpdating,
-        AccessibilityUpdated,
-        StartLoadingSaveFile,
-        FinishLoadingSaveFile,
-        PackReady,
-        AutoTrackerStarted,
-        AutoTrackerStopped,
-        LocationUpdating,
-        LocationUpdated,
-    }
+    AccessibilityUpdating,
+    AccessibilityUpdated,
+    StartLoadingSaveFile,
+    FinishLoadingSaveFile,
+    PackReady,
+    AutoTrackerStarted,
+    AutoTrackerStopped,
+    LocationUpdating,
+    LocationUpdated,
 }

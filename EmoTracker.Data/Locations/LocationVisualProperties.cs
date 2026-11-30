@@ -1,143 +1,156 @@
-using EmoTracker.Core;
 using EmoTracker.Data.Media;
 
-namespace EmoTracker.Data.Locations
+namespace EmoTracker.Data.Locations;
+
+public class LocationVisualProperties : ModelTypeBase
 {
-    public class LocationVisualProperties : ModelTypeBase
+    public LocationVisualProperties VisualParent
     {
-        LocationVisualProperties mVisualParent;
-
-        public LocationVisualProperties VisualParent
+        get;
+        protected set
         {
-            get { return mVisualParent; }
-            protected set
-            {
-                if (ReferenceEquals(mVisualParent, value)) return;
-                NotifyPropertyChanging();
-                mVisualParent = value;
-                NotifyPropertyChanged();
-            }
+            if (ReferenceEquals(field, value)) { return; }
+
+            NotifyPropertyChanging();
+            field = value;
+            NotifyPropertyChanged();
         }
+    }
 
-        private bool? _alwaysAllowChestManipulation;
-        public bool AlwaysAllowChestManipulation
+    bool? _alwaysAllowChestManipulation;
+
+    public bool AlwaysAllowChestManipulation
+    {
+        get
         {
-            get
-            {
-                if (_alwaysAllowChestManipulation.HasValue)
-                    return _alwaysAllowChestManipulation.Value;
-                var parent = VisualParent;
-                if (parent != null)
-                    return parent.AlwaysAllowChestManipulation;
-                return false;
-            }
-            set
-            {
-                if (_alwaysAllowChestManipulation == value) return;
-                NotifyPropertyChanging();
-                _alwaysAllowChestManipulation = value;
-                NotifyPropertyChanged();
-            }
+            if (_alwaysAllowChestManipulation.HasValue) { return _alwaysAllowChestManipulation.Value; }
+
+            var parent = VisualParent;
+            return parent != null && parent.AlwaysAllowChestManipulation;
         }
-
-        private bool? _autoUnpinOnClear;
-        public bool AutoUnpinOnClear
+        set
         {
-            get
-            {
-                if (_autoUnpinOnClear.HasValue)
-                    return _autoUnpinOnClear.Value;
-                var parent = VisualParent;
-                if (parent != null)
-                    return parent.AutoUnpinOnClear;
-                return this.OwnerState?.Settings?.AutoUnpinLocationsOnClear
-                       ?? ApplicationSettings.Instance.AutoUnpinLocationsOnClear;
-            }
-            set
-            {
-                if (_autoUnpinOnClear == value) return;
-                NotifyPropertyChanging();
-                _autoUnpinOnClear = value;
-                NotifyPropertyChanged();
-            }
+            if (_alwaysAllowChestManipulation == value) { return; }
+
+            NotifyPropertyChanging();
+            _alwaysAllowChestManipulation = value;
+            NotifyPropertyChanged();
         }
+    }
 
-        private ImageReference _openChestImage;
-        public ImageReference OpenChestImage
+    bool? _autoUnpinOnClear;
+
+    public bool AutoUnpinOnClear
+    {
+        get
         {
-            get
-            {
-                if (_openChestImage != null) return _openChestImage;
-                var parent = VisualParent;
-                if (parent != null) return parent.OpenChestImage;
-                return null;
-            }
-            set
-            {
-                if (ReferenceEquals(_openChestImage, value)) return;
-                NotifyPropertyChanging();
-                _openChestImage = value;
-                UnavailableOpenChestImage = value != null ? ImageReference.FromImageReference(value, "grayscale,dim") : null;
-                NotifyPropertyChanged();
-            }
+            if (_autoUnpinOnClear.HasValue) { return _autoUnpinOnClear.Value; }
+
+            var parent = VisualParent;
+            return parent != null
+                ? parent.AutoUnpinOnClear
+                : OwnerState?.Settings?.AutoUnpinLocationsOnClear
+                  ?? ApplicationSettings.Instance.AutoUnpinLocationsOnClear;
         }
-
-        private ImageReference _closedChestImage;
-        public ImageReference ClosedChestImage
+        set
         {
-            get
-            {
-                if (_closedChestImage != null) return _closedChestImage;
-                var parent = VisualParent;
-                if (parent != null) return parent.ClosedChestImage;
-                return null;
-            }
-            set
-            {
-                if (ReferenceEquals(_closedChestImage, value)) return;
-                NotifyPropertyChanging();
-                _closedChestImage = value;
-                UnavailableClosedChestImage = value != null ? ImageReference.FromImageReference(value, "grayscale,dim") : null;
-                NotifyPropertyChanged();
-            }
+            if (_autoUnpinOnClear == value) { return; }
+
+            NotifyPropertyChanging();
+            _autoUnpinOnClear = value;
+            NotifyPropertyChanged();
         }
+    }
 
-        private ImageReference _unavailableOpenChestImage;
-        public ImageReference UnavailableOpenChestImage
+    public ImageReference OpenChestImage
+    {
+        get
         {
-            get
+            if (field != null)
             {
-                if (_unavailableOpenChestImage != null) return _unavailableOpenChestImage;
-                var parent = VisualParent;
-                if (parent != null) return parent.UnavailableOpenChestImage;
-                return null;
+                return field;
             }
-            private set
-            {
-                if (ReferenceEquals(_unavailableOpenChestImage, value)) return;
-                NotifyPropertyChanging();
-                _unavailableOpenChestImage = value;
-                NotifyPropertyChanged();
-            }
+
+            var parent = VisualParent;
+            return parent != null ? parent.OpenChestImage : null;
         }
-
-        private ImageReference _unavailableClosedChestImage;
-        public ImageReference UnavailableClosedChestImage
+        set
         {
-            get
+            if (ReferenceEquals(field, value)) { return; }
+
+            NotifyPropertyChanging();
+            field = value;
+            UnavailableOpenChestImage =
+                value != null ? ImageReference.FromImageReference(value, "grayscale,dim") : null;
+            NotifyPropertyChanged();
+        }
+    }
+
+    public ImageReference ClosedChestImage
+    {
+        get
+        {
+            if (field != null)
             {
-                if (_unavailableClosedChestImage != null) return _unavailableClosedChestImage;
-                var parent = VisualParent;
-                if (parent != null) return parent.UnavailableClosedChestImage;
-                return null;
+                return field;
             }
-            private set
+
+            var parent = VisualParent;
+            return parent != null ? parent.ClosedChestImage : null;
+        }
+        set
+        {
+            if (ReferenceEquals(field, value)) { return; }
+
+            NotifyPropertyChanging();
+            field = value;
+            UnavailableClosedChestImage =
+                value != null ? ImageReference.FromImageReference(value, "grayscale,dim") : null;
+            NotifyPropertyChanged();
+        }
+    }
+
+    public ImageReference UnavailableOpenChestImage
+    {
+        get
+        {
+            if (field != null)
             {
-                if (ReferenceEquals(_unavailableClosedChestImage, value)) return;
-                NotifyPropertyChanging();
-                _unavailableClosedChestImage = value;
-                NotifyPropertyChanged();
+                return field;
             }
+
+            var parent = VisualParent;
+            return parent != null ? parent.UnavailableOpenChestImage : null;
+        }
+        private set
+        {
+            if (ReferenceEquals(field, value)) { return; }
+
+            NotifyPropertyChanging();
+            field = value;
+            NotifyPropertyChanged();
+        }
+    }
+
+    public ImageReference UnavailableClosedChestImage
+    {
+        get
+        {
+            if (field != null)
+            {
+                return field;
+            }
+
+            var parent = VisualParent;
+            return parent != null ? parent.UnavailableClosedChestImage : null;
+        }
+        private set
+        {
+            if (ReferenceEquals(field, value)) { return; }
+
+            NotifyPropertyChanging();
+            field = value;
+            NotifyPropertyChanged();
         }
     }
 }

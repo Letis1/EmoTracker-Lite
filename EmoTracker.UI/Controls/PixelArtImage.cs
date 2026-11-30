@@ -1,9 +1,9 @@
 #nullable enable
+using EmoTracker.UI.Media;
+using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
-using EmoTracker.UI.Media;
-using System;
 
 namespace EmoTracker.UI.Controls;
 
@@ -48,13 +48,13 @@ public class PixelArtImage : Control
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        IImage? source = Source;
+        var source = Source;
         return source == null ? default : Stretch.CalculateSize(availableSize, source.Size, StretchDirection);
     }
 
     protected override Size ArrangeOverride(Size finalSize)
     {
-        IImage? source = Source;
+        var source = Source;
         return source == null ? default : Stretch.CalculateSize(finalSize, source.Size);
     }
 
@@ -74,6 +74,7 @@ public class PixelArtImage : Control
     void OnLayoutUpdated(object? sender, EventArgs e)
     {
         if (Source == null) { return; }
+
         if (Math.Abs(PixelArt.DeviceScale(this) - _renderedScale) < 0.000001) { return; }
 
         InvalidateVisual();
@@ -81,15 +82,15 @@ public class PixelArtImage : Control
 
     public override void Render(DrawingContext context)
     {
-        IImage? source = Source;
+        var source = Source;
         if (source == null || Bounds.Width <= 0 || Bounds.Height <= 0) { return; }
 
-        Rect viewPort = new Rect(Bounds.Size);
-        Size sourceSize = source.Size;
-        Vector scale = Stretch.CalculateScaling(Bounds.Size, sourceSize, StretchDirection);
-        Size scaledSize = sourceSize * scale;
-        Rect destination = viewPort.CenterRect(new Rect(scaledSize)).Intersect(viewPort);
-        Rect sourceRect = new Rect(sourceSize).CenterRect(new Rect(destination.Size / scale));
+        var viewPort = new Rect(Bounds.Size);
+        var sourceSize = source.Size;
+        var scale = Stretch.CalculateScaling(Bounds.Size, sourceSize, StretchDirection);
+        var scaledSize = sourceSize * scale;
+        var destination = viewPort.CenterRect(new Rect(scaledSize)).Intersect(viewPort);
+        var sourceRect = new Rect(sourceSize).CenterRect(new Rect(destination.Size / scale));
 
         _renderedScale = PixelArt.DeviceScale(this);
         PixelArt.Draw(context, source, sourceRect, destination, _renderedScale);

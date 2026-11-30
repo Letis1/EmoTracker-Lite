@@ -1,10 +1,11 @@
 #nullable enable
-using EmoTracker.Data;
+using EmoTracker.Data.Abstracts;
 using EmoTracker.Data.Notes;
+using EmoTracker.UI.Requests;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace EmoTracker.UI;
+namespace EmoTracker.UI.Copies;
 
 public sealed class NoteTakingSiteCopy(NoteTakingSite model) : CopyBase
 {
@@ -29,7 +30,7 @@ public sealed class NoteTakingSiteCopy(NoteTakingSite model) : CopyBase
 
     internal void Apply(NoteTakingSiteSnapshot snapshot, TrackerCopies copies)
     {
-        SetList(ref _notes, snapshot.Notes.Select(copies.Note).ToArray(), nameof(Notes));
+        SetList(ref _notes, [.. snapshot.Notes.Select(copies.Note)], nameof(Notes));
         Set(ref _empty, snapshot.Notes.Count == 0, nameof(Empty));
     }
 }
@@ -67,12 +68,14 @@ public sealed class NoteCopy(Note model) : CopyBase
 
     public void AddItem(ITrackableItem item)
     {
-        TrackerRequests.Submit("Adding a note item", Model, () => (Model as IItemCollection)?.AddItem(item));
+        TrackerRequests.Submit("Adding a note item", Model,
+            () => (Model as IItemCollection)?.AddItem(item));
     }
 
     public void RemoveItem(ITrackableItem item)
     {
-        TrackerRequests.Submit("Removing a note item", Model, () => (Model as IItemCollection)?.RemoveItem(item));
+        TrackerRequests.Submit("Removing a note item", Model,
+            () => (Model as IItemCollection)?.RemoveItem(item));
     }
 
     internal void Apply(NoteSnapshot snapshot)
@@ -82,10 +85,12 @@ public sealed class NoteCopy(Note model) : CopyBase
         {
             _markdownSourcePending = false;
         }
+
         if (!_markdownSourcePending)
         {
             SetMarkdownSource(snapshot.MarkdownSource);
         }
+
         Set(ref _itemCaptureLayout, snapshot.ItemCaptureLayout, nameof(ItemCaptureLayout));
         if (_items != null && snapshot.Items != null && _items.SequenceEqual(snapshot.Items)) { return; }
 

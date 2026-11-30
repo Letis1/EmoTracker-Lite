@@ -1,473 +1,487 @@
-using EmoTracker.Core;
+using EmoTracker.Data.Abstracts;
 using EmoTracker.Data.Items;
 using EmoTracker.Data.Items.Schema.V1;
 using EmoTracker.Data.JSON;
 using EmoTracker.Data.Locations;
-using EmoTracker.Data.Scripting;
-using Newtonsoft.Json.Linq;
+using EmoTracker.Data.Packages;
+using EmoTracker.Data.Sessions;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
-using EmoTracker.Data.Packages;
+using Newtonsoft.Json.Linq;
 
-namespace EmoTracker.Data
+namespace EmoTracker.Data;
+
+public class ItemDatabase : ICodeProvider
 {
-    public class ItemDatabase : ICodeProvider
+    internal TrackerState State { get; set; }
+
+    readonly ObservableCollection<ITrackableItem> _items = [];
+    readonly Dictionary<ITrackableItem, int> _itemIndex = [];
+
+    readonly Dictionary<string, List<ITrackableItem>> _codeToProviders =
+        new Dictionary<string, List<ITrackableItem>>(StringComparer.OrdinalIgnoreCase);
+
+    readonly List<ITrackableItem> _dynamicCodeItems = [];
+    List<ITrackableItem> _unindexedItems = [];
+    bool _codeIndexBuilt = false;
+
+    bool _codeIndexDirty = false;
+
+    public IEnumerable<ITrackableItem> Items => _items;
+
+    public ItemDatabase()
     {
-        internal Sessions.TrackerState State { get; set; }
+    }
 
-        ObservableCollection<ITrackableItem> mItems = new ObservableCollection<ITrackableItem>();
-        Dictionary<ITrackableItem, int> mItemIndex = new Dictionary<ITrackableItem, int>();
-
-        Dictionary<string, List<ITrackableItem>> mCodeToProviders = new Dictionary<string, List<ITrackableItem>>(StringComparer.OrdinalIgnoreCase);
-        List<ITrackableItem> mDynamicCodeItems = new List<ITrackableItem>();
-        List<ITrackableItem> mUnindexedItems = new List<ITrackableItem>();
-        bool mCodeIndexBuilt = false;
-
-        bool mCodeIndexDirty = false;
-
-        public IEnumerable<ITrackableItem> Items
+    public void Reset()
+    {
+        foreach (var item in _items)
         {
-            get { return mItems; }
+            item?.Dispose();
         }
 
-        public ItemDatabase()
+        _items.Clear();
+        _itemIndex.Clear();
+        _codeToProviders.Clear();
+        _dynamicCodeItems.Clear();
+        _unindexedItems.Clear();
+        _codeIndexBuilt = false;
+    }
+
+    public void BuildCodeIndex()
+    {
+        _codeToProviders.Clear();
+        _dynamicCodeItems.Clear();
+        _unindexedItems.Clear();
+
+        foreach (var item in _items)
         {
+            IndexItem(item);
         }
 
-        public void Reset()
+        _codeIndexBuilt = true;
+        _codeIndexDirty = false;
+    }
+
+    void IndexItem(ITrackableItem item)
+    {
+        if (item is ItemBase itemBase)
         {
-            foreach (var item in mItems)
+            var codes = itemBase.GetAllProvidedCodes();
+            if (codes == null)
             {
-                if (item != null)
-                    item.Dispose();
-            }
-
-            mItems.Clear();
-            mItemIndex.Clear();
-            mCodeToProviders.Clear();
-            mDynamicCodeItems.Clear();
-            mUnindexedItems.Clear();
-            mCodeIndexBuilt = false;
-        }
-
-        public void BuildCodeIndex()
-        {
-            mCodeToProviders.Clear();
-            mDynamicCodeItems.Clear();
-            mUnindexedItems.Clear();
-
-            foreach (var item in mItems)
-            {
-                IndexItem(item);
-            }
-
-            mCodeIndexBuilt = true;
-            mCodeIndexDirty = false;
-        }
-
-        void IndexItem(ITrackableItem item)
-        {
-            if (item is ItemBase itemBase)
-            {
-                var codes = itemBase.GetAllProvidedCodes();
-                if (codes == null)
-                {
-                    mDynamicCodeItems.Add(item);
-                }
-                else
-                {
-                    foreach (string code in codes)
-                    {
-                        string key = code;
-                        if (!mCodeToProviders.TryGetValue(key, out var list))
-                        {
-                            list = new List<ITrackableItem>();
-                            mCodeToProviders[key] = list;
-                        }
-                        list.Add(item);
-                    }
-                }
+                _dynamicCodeItems.Add(item);
             }
             else
             {
-                mDynamicCodeItems.Add(item);
-            }
-        }
-
-        public void InvalidateCodeIndex()
-        {
-            mCodeIndexDirty = true;
-        }
-
-        void EnsureCodeIndex()
-        {
-            if (!mCodeIndexBuilt || mCodeIndexDirty)
-            {
-                BuildCodeIndex();
-                return;
-            }
-
-            if (mUnindexedItems.Count == 0) return;
-
-            // Indexing calls into pack scripts, which may add items or look codes up.
-            List<ITrackableItem> pending = mUnindexedItems;
-            mUnindexedItems = new List<ITrackableItem>();
-            foreach (var item in pending)
-            {
-                IndexItem(item);
-            }
-        }
-
-        public void ReindexItem(ITrackableItem item)
-        {
-            if (item == null) return;
-            if (!mCodeIndexBuilt || mCodeIndexDirty || mUnindexedItems.Contains(item)) return;
-
-            foreach (var list in mCodeToProviders.Values)
-            {
-                list.Remove(item);
-            }
-            mDynamicCodeItems.Remove(item);
-
-            if (item is ItemBase itemBase)
-            {
-                var codes = itemBase.GetAllProvidedCodes();
-                if (codes == null)
+                foreach (var code in codes)
                 {
-                    mDynamicCodeItems.Add(item);
-                }
-                else
-                {
-                    foreach (string code in codes)
+                    var key = code;
+                    if (!_codeToProviders.TryGetValue(key, out var list))
                     {
-                        if (string.IsNullOrEmpty(code)) continue;
-                        if (!mCodeToProviders.TryGetValue(code, out var list))
-                        {
-                            list = new List<ITrackableItem>();
-                            mCodeToProviders[code] = list;
-                        }
-                        list.Add(item);
+                        list = [];
+                        _codeToProviders[key] = list;
                     }
+
+                    list.Add(item);
                 }
+            }
+        }
+        else
+        {
+            _dynamicCodeItems.Add(item);
+        }
+    }
+
+    public void InvalidateCodeIndex()
+    {
+        _codeIndexDirty = true;
+    }
+
+    void EnsureCodeIndex()
+    {
+        if (!_codeIndexBuilt || _codeIndexDirty)
+        {
+            BuildCodeIndex();
+            return;
+        }
+
+        if (_unindexedItems.Count == 0) { return; }
+
+        // Indexing calls into pack scripts, which may add items or look codes up.
+        var pending = _unindexedItems;
+        _unindexedItems = [];
+        foreach (var item in pending)
+        {
+            IndexItem(item);
+        }
+    }
+
+    public void ReindexItem(ITrackableItem item)
+    {
+        if (item == null) { return; }
+
+        if (!_codeIndexBuilt || _codeIndexDirty || _unindexedItems.Contains(item)) { return; }
+
+        foreach (var list in _codeToProviders.Values)
+        {
+            list.Remove(item);
+        }
+
+        _dynamicCodeItems.Remove(item);
+
+        if (item is ItemBase itemBase)
+        {
+            var codes = itemBase.GetAllProvidedCodes();
+            if (codes == null)
+            {
+                _dynamicCodeItems.Add(item);
             }
             else
             {
-                mDynamicCodeItems.Add(item);
-            }
-        }
-
-        public void RegisterItem(ITrackableItem item)
-        {
-            if (!mItemIndex.ContainsKey(item))
-            {
-                mItemIndex[item] = mItems.Count;
-                mItems.Add(item);
-                State?.RecordChange(item);
-                mUnindexedItems.Add(item);
-            }
-        }
-
-        public bool LegacyLoad(GamePack package, Sessions.TrackerState state)
-        {
-            if (mItems.Count > 0)
-                return true;
-
-            return IncrementalLoad("items.json", package, true, state);
-        }
-
-        public bool IncrementalLoad(string path, GamePack package, bool bLegacy = false, Sessions.TrackerState state = null)
-        {
-            bool bSuccess = false;
-
-            if (bLegacy)
-                this.State?.Scripts.OutputWarning("Loading legacy items");
-            else
-                this.State?.Scripts.Output("Loading Items: {0}", path);
-
-            using (new LoggingBlock(state?.Scripts))
-            {
-                try
+                foreach (var code in codes)
                 {
-                    using (new LocationDatabase.SuspendRefreshScope(state?.Locations))
+                    if (string.IsNullOrEmpty(code)) { continue; }
+
+                    if (!_codeToProviders.TryGetValue(code, out var list))
                     {
-                        using (Stream stream = package.Open(path, state?.PackageInstance?.ActiveVariant))
+                        list = [];
+                        _codeToProviders[code] = list;
+                    }
+
+                    list.Add(item);
+                }
+            }
+        }
+        else
+        {
+            _dynamicCodeItems.Add(item);
+        }
+    }
+
+    public void RegisterItem(ITrackableItem item)
+    {
+        if (!_itemIndex.ContainsKey(item))
+        {
+            _itemIndex[item] = _items.Count;
+            _items.Add(item);
+            State?.RecordChange(item);
+            _unindexedItems.Add(item);
+        }
+    }
+
+    public bool LegacyLoad(GamePack package, TrackerState state)
+    {
+        return _items.Count > 0 || IncrementalLoad("items.json", package, true, state);
+    }
+
+    public bool IncrementalLoad(string path, GamePack package, bool legacy = false, TrackerState state = null)
+    {
+        var success = false;
+
+        if (legacy)
+        {
+            State?.Scripts.OutputWarning("Loading legacy items");
+        }
+        else
+        {
+            State?.Scripts.Output("Loading Items: {0}", path);
+        }
+
+        using (new LoggingBlock(state?.Scripts))
+        {
+            try
+            {
+                using (new LocationDatabase.SuspendRefreshScope(state?.Locations))
+                {
+                    using (var stream = package.Open(path, state?.PackageInstance?.ActiveVariant)
+                                        ?? throw new FileNotFoundException($"{path} is missing from the pack.", path))
+                    {
+                        foreach (var dto in V1ItemSchema.ParseItemList(stream))
                         {
-                            foreach (ItemDto dto in V1ItemSchema.ParseItemList(stream))
-                            {
-                                ITrackableItem instance = ItemMaterializer.Materialize(dto, state);
-                                if (instance == null)
-                                    continue;
+                            ITrackableItem instance = ItemMaterializer.Materialize(dto, state);
+                            if (instance == null) { continue; }
 
-                                mItemIndex[instance] = mItems.Count;
-                                mItems.Add(instance);
-                                State?.RecordChange(instance);
-                                mUnindexedItems.Add(instance);
-                            }
+                            _itemIndex[instance] = _items.Count;
+                            _items.Add(instance);
+                            State?.RecordChange(instance);
+                            _unindexedItems.Add(instance);
                         }
-
-                        bSuccess = true;
                     }
-                }
-                catch (Exception e)
-                {
-                    this.State?.Scripts.OutputException(e);
+
+                    success = true;
                 }
             }
-
-            return bSuccess;
+            catch (Exception e)
+            {
+                State?.Scripts.OutputException(e);
+            }
         }
 
-        internal bool CodeIsProvided(string code)
+        return success;
+    }
+
+    internal bool CodeIsProvided(string code)
+    {
+        EnsureCodeIndex();
+        if (_codeIndexBuilt)
         {
-            EnsureCodeIndex();
-            if (mCodeIndexBuilt)
+            if (_codeToProviders.TryGetValue(code, out var indexed))
             {
-                if (mCodeToProviders.TryGetValue(code, out var indexed))
+                foreach (var item in indexed)
                 {
-                    foreach (var item in indexed)
-                    {
-                        if (item.ProvidesCode(code) > 0)
-                            return true;
-                    }
+                    if (item.ProvidesCode(code) > 0) { return true; }
                 }
-
-                foreach (var item in mDynamicCodeItems)
-                {
-                    if (item.ProvidesCode(code) > 0)
-                        return true;
-                }
-
-                return false;
             }
 
-            foreach (ITrackableItem item in Items)
+            foreach (var item in _dynamicCodeItems)
             {
-                if (item.ProvidesCode(code) > 0)
-                    return true;
+                if (item.ProvidesCode(code) > 0) { return true; }
             }
 
             return false;
         }
 
-        public object FindObjectForCode(string code)
+        foreach (var item in Items)
         {
-            return FindProvidingItemForCode(code);
+            if (item.ProvidesCode(code) > 0) { return true; }
         }
 
-        public uint ProviderCountForCode(string code, out AccessibilityLevel maxAccessibilityLevel)
+        return false;
+    }
+
+    public object FindObjectForCode(string code)
+    {
+        return FindProvidingItemForCode(code);
+    }
+
+    public uint ProviderCountForCode(string code, out AccessibilityLevel maxAccessibilityLevel)
+    {
+        maxAccessibilityLevel = AccessibilityLevel.Normal;
+
+        EnsureCodeIndex();
+        if (_codeIndexBuilt)
         {
-            maxAccessibilityLevel = AccessibilityLevel.Normal;
+            uint count = 0;
 
-            EnsureCodeIndex();
-            if (mCodeIndexBuilt)
+            if (_codeToProviders.TryGetValue(code, out var indexed))
             {
-                uint nCount = 0;
-
-                if (mCodeToProviders.TryGetValue(code, out var indexed))
+                foreach (var item in indexed)
                 {
-                    foreach (var item in indexed)
-                        nCount += item.ProvidesCode(code);
+                    count += item.ProvidesCode(code);
                 }
-
-                foreach (var item in mDynamicCodeItems)
-                    nCount += item.ProvidesCode(code);
-
-                return nCount;
             }
 
+            foreach (var item in _dynamicCodeItems)
             {
-                uint nCount = 0;
-                foreach (ITrackableItem item in Items)
-                    nCount += item.ProvidesCode(code);
-                return nCount;
+                count += item.ProvidesCode(code);
             }
+
+            return count;
         }
 
-        internal ITrackableItem FindProvidingItemForCode(string code)
         {
-            if (string.IsNullOrWhiteSpace(code))
-                return null;
-
-            EnsureCodeIndex();
-            if (mCodeIndexBuilt)
+            uint count = 0;
+            foreach (var item in Items)
             {
-                if (mCodeToProviders.TryGetValue(code, out var indexed))
-                {
-                    foreach (var item in indexed)
-                    {
-                        if (item.CanProvideCode(code))
-                            return item;
-                    }
-                }
-
-                foreach (var item in mDynamicCodeItems)
-                {
-                    if (item.CanProvideCode(code))
-                        return item;
-                }
-
-                return null;
+                count += item.ProvidesCode(code);
             }
 
-            foreach (ITrackableItem item in Items)
+            return count;
+        }
+    }
+
+    internal ITrackableItem FindProvidingItemForCode(string code)
+    {
+        if (string.IsNullOrWhiteSpace(code)) { return null; }
+
+        EnsureCodeIndex();
+        if (_codeIndexBuilt)
+        {
+            if (_codeToProviders.TryGetValue(code, out var indexed))
             {
-                if (item.CanProvideCode(code))
-                    return item;
+                foreach (var item in indexed)
+                {
+                    if (item.CanProvideCode(code)) { return item; }
+                }
+            }
+
+            foreach (var item in _dynamicCodeItems)
+            {
+                if (item.CanProvideCode(code)) { return item; }
             }
 
             return null;
         }
 
-        public ITrackableItem[] FindProvidingItemsForCode(string code)
+        foreach (var item in Items)
         {
-            List<ITrackableItem> found = new List<ITrackableItem>();
+            if (item.CanProvideCode(code)) { return item; }
+        }
 
-            if (string.IsNullOrWhiteSpace(code))
-                return found.ToArray();
+        return null;
+    }
 
-            EnsureCodeIndex();
-            if (mCodeIndexBuilt)
+    public ITrackableItem[] FindProvidingItemsForCode(string code)
+    {
+        List<ITrackableItem> found = [];
+
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            return [.. found];
+        }
+
+        EnsureCodeIndex();
+        if (_codeIndexBuilt)
+        {
+            if (_codeToProviders.TryGetValue(code, out var indexed))
             {
-                if (mCodeToProviders.TryGetValue(code, out var indexed))
-                {
-                    foreach (var item in indexed)
-                    {
-                        if (item.CanProvideCode(code))
-                            found.Add(item);
-                    }
-                }
-
-                foreach (var item in mDynamicCodeItems)
+                foreach (var item in indexed)
                 {
                     if (item.CanProvideCode(code))
+                    {
                         found.Add(item);
+                    }
                 }
-
-                return found.ToArray();
             }
 
-            foreach (ITrackableItem item in Items)
+            foreach (var item in _dynamicCodeItems)
             {
                 if (item.CanProvideCode(code))
+                {
                     found.Add(item);
-            }
-
-            return found.ToArray();
-        }
-
-        internal void Save(JObject root)
-        {
-            JArray itemDataArray = new JArray();
-            foreach (ITrackableItem item in mItems)
-            {
-                JObject itemData = new JObject();
-                itemData["item_reference"] = GetPersistableItemReference(item);
-
-                try
-                {
-                    if (item.Save(itemData))
-                        itemDataArray.Add(itemData);
-                }
-                catch (Exception e)
-                {
-                    this.State?.Scripts.OutputException(e);
                 }
             }
 
-            if (itemDataArray.Count > 0)
-                root["item_database"] = itemDataArray;
+            return [.. found];
         }
 
-        internal bool Load(JObject root)
+        foreach (var item in Items)
         {
-            JArray itemDataArray = root.GetValue<JArray>("item_database");
-            if (itemDataArray != null)
+            if (item.CanProvideCode(code))
             {
-                foreach (JObject itemData in itemDataArray)
+                found.Add(item);
+            }
+        }
+
+        return [.. found];
+    }
+
+    internal void Save(JObject root)
+    {
+        JArray itemDataArray = [];
+        foreach (var item in _items)
+        {
+            var itemData = new JObject
+            {
+                ["item_reference"] = GetPersistableItemReference(item),
+            };
+
+            try
+            {
+                if (item.Save(itemData))
                 {
-                    ITrackableItem item = ResolvePersistableItemReference(itemData.GetValue<string>("item_reference"));
-                    if (item == null)
+                    itemDataArray.Add(itemData);
+                }
+            }
+            catch (Exception e)
+            {
+                State?.Scripts.OutputException(e);
+            }
+        }
+
+        if (itemDataArray.Count > 0)
+        {
+            root["item_database"] = itemDataArray;
+        }
+    }
+
+    internal bool Load(JObject root)
+    {
+        var itemDataArray = root.GetValue<JArray>("item_database");
+        if (itemDataArray != null)
+        {
+            foreach (JObject itemData in itemDataArray)
+            {
+                var item = ResolvePersistableItemReference(itemData.GetValue<string>("item_reference"));
+                if (item == null)
+                {
+                    item = ResolvePersistableItemReference(itemData.GetValue<string>("item_reference"), true);
+                    if (item != null)
                     {
-                        item = ResolvePersistableItemReference(itemData.GetValue<string>("item_reference"), true);
-                        if (item != null)
-                        {
-                            this.State?.Scripts.OutputWarning("Item index consistency issue found (and allowed) for reference \"{0}\" while loading a save. Ensure that items are loaded/created in a consistent order.", itemData.GetValue<string>("item_reference"));
-                        }
-
-                        if (item == null)
-                            return false;
+                        State?.Scripts.OutputWarning(
+                            "Item index consistency issue found (and allowed) for reference \"{0}\" while loading a save. Ensure that items are loaded/created in a consistent order.",
+                            itemData.GetValue<string>("item_reference"));
                     }
 
-                    if (!item.Load(itemData))
-                        return false;
+                    if (item == null) { return false; }
                 }
-            }
 
-            return true;
+                if (!item.Load(itemData)) { return false; }
+            }
         }
 
-        public string GetPersistableItemReference(ITrackableItem item, bool allowAnyType = false)
+        return true;
+    }
+
+    public string GetPersistableItemReference(ITrackableItem item, bool allowAnyType = false)
+    {
+        if (!_itemIndex.TryGetValue(item, out var idx))
         {
-            if (!mItemIndex.TryGetValue(item, out int idx))
-                throw new InvalidOperationException("Cannot generate persistable reference for item that is not in the ItemDatabase");
-
-            string jsonTypeTag = ItemTypeTags.DefaultTagFor(item.GetType());
-            if (string.IsNullOrWhiteSpace(jsonTypeTag))
-                throw new InvalidOperationException("Cannot generate persistable reference for item that does not provide at least one json type tag");
-
-            if (!string.IsNullOrWhiteSpace(item.Name))
-                return string.Format("{0}:{1}:{2}", idx, allowAnyType ? "*" : Uri.EscapeDataString(jsonTypeTag), Uri.EscapeDataString(item.Name));
-            else
-                return string.Format("{0}:{1}", idx, allowAnyType ? "*" : Uri.EscapeDataString(jsonTypeTag));
+            throw new InvalidOperationException(
+                "Cannot generate persistable reference for item that is not in the ItemDatabase");
         }
 
-        private ITrackableItem FindItemByName(string name)
+        var jsonTypeTag = ItemTypeTags.DefaultTagFor(item.GetType());
+        if (string.IsNullOrWhiteSpace(jsonTypeTag))
         {
-            foreach (ITrackableItem item in Items)
-            {
-                if (string.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase))
-                {
-                    return item;
-                }
-            }
+            throw new InvalidOperationException(
+                "Cannot generate persistable reference for item that does not provide at least one json type tag");
+        }
 
+        return !string.IsNullOrWhiteSpace(item.Name)
+            ? $"{idx}:{(allowAnyType ? "*" : Uri.EscapeDataString(jsonTypeTag))}:{Uri.EscapeDataString(item.Name)}"
+            : $"{idx}:{(allowAnyType ? "*" : Uri.EscapeDataString(jsonTypeTag))}";
+    }
+
+    ITrackableItem FindItemByName(string name)
+    {
+        foreach (var item in Items)
+        {
+            if (string.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase)) { return item; }
+        }
+
+        return null;
+    }
+
+    public ITrackableItem ResolvePersistableItemReference(string reference, bool allowIndexMismatch = false)
+    {
+        if (string.IsNullOrWhiteSpace(reference)) { return null; }
+
+        var tokens = reference.Split([':'], StringSplitOptions.RemoveEmptyEntries);
+        if (tokens.Length < 2) { return null; }
+
+        var idx = -1;
+        if (!int.TryParse(tokens[0], out idx) || idx < 0 || idx > (_items.Count - 1)) { return null; }
+
+        var item = _items[idx];
+
+        if (!string.Equals(tokens[1], "*") &&
+            !ItemTypeTags.SupportsTag(item.GetType(), Uri.UnescapeDataString(tokens[1])))
+        {
             return null;
         }
 
-        public ITrackableItem ResolvePersistableItemReference(string reference, bool allowIndexMismatch = false)
+        if (item != null && tokens.Length >= 3)
         {
-            if (string.IsNullOrWhiteSpace(reference))
-                return null;
-
-            string[] tokens = reference.Split(new char[] { ':' }, StringSplitOptions.RemoveEmptyEntries);
-            if (tokens.Length < 2)
-                return null;
-
-            int idx = -1;
-            if (!int.TryParse(tokens[0], out idx) || idx < 0 || idx > (mItems.Count - 1))
-                return null;
-
-            ITrackableItem item = mItems[idx];
-
-            if (!string.Equals(tokens[1], "*") && !ItemTypeTags.SupportsTag(item.GetType(), Uri.UnescapeDataString(tokens[1])))
-                return null;
-
-            if (item != null && tokens.Length >= 3)
+            if (!string.Equals(Uri.UnescapeDataString(tokens[2]), item.Name, StringComparison.OrdinalIgnoreCase))
             {
-                if (!string.Equals(Uri.UnescapeDataString(tokens[2]), item.Name, StringComparison.OrdinalIgnoreCase))
-                {
-                    if (allowIndexMismatch)
-                    {
-                        return FindItemByName(Uri.UnescapeDataString(tokens[2]));
-                    }
-                    
-                    return null;
-                }
+                return allowIndexMismatch ? FindItemByName(Uri.UnescapeDataString(tokens[2])) : null;
             }
-
-            return item;
         }
+
+        return item;
     }
 }

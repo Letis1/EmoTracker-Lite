@@ -1,7 +1,6 @@
-#nullable enable
-using System.Collections.Generic;
 using EmoTracker.Data.AutoTracking;
 using EmoTracker.Data.Sessions;
+using System.Collections.Generic;
 using Xunit;
 
 namespace EmoTracker.Data.Tests.AutoTracking;
@@ -12,12 +11,12 @@ public sealed class MemoryWatchListTests
     [Fact]
     public void Changing_the_memory_watches_does_not_disturb_a_poll_walking_them()
     {
-        using TrackerState state = new TrackerState("test");
-        LuaMemorySegment first = state.Scripts.AddMemoryWatch("first", 0, 1, callback: null!);
+        using var state = new TrackerState("test");
+        var first = state.Scripts.AddMemoryWatch("first", 0, 1, callback: null!);
         using IEnumerator<LuaMemorySegment> poll = state.Scripts.MemorySegments.GetEnumerator();
         Assert.True(poll.MoveNext());
 
-        LuaMemorySegment second = state.Scripts.AddMemoryWatch("second", 0, 1, callback: null!);
+        var second = state.Scripts.AddMemoryWatch("second", 0, 1, callback: null!);
         state.Scripts.RemoveMemoryWatch(first);
 
         Assert.False(poll.MoveNext());
@@ -27,12 +26,12 @@ public sealed class MemoryWatchListTests
     [Fact]
     public void Changing_the_memory_timers_does_not_disturb_a_poll_walking_them()
     {
-        using TrackerState state = new TrackerState("test");
-        MemoryTimer first = state.Scripts.AddMemoryTimer("first", (_, _) => true);
+        using var state = new TrackerState("test");
+        var first = state.Scripts.AddMemoryTimer("first", (_, _) => true);
         using IEnumerator<MemoryTimer> poll = state.Scripts.MemoryTimers.GetEnumerator();
         Assert.True(poll.MoveNext());
 
-        MemoryTimer second = state.Scripts.AddMemoryTimer("second", (_, _) => true);
+        var second = state.Scripts.AddMemoryTimer("second", (_, _) => true);
         state.Scripts.RemoveMemoryTimer(first);
 
         Assert.False(poll.MoveNext());

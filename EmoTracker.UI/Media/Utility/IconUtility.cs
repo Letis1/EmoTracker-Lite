@@ -1,620 +1,739 @@
-#nullable enable annotations
+#nullable enable
 using EmoTracker.Core;
-using EmoTracker.Data;
+using EmoTracker.Data.Packages;
+using EmoTracker.Data.Sessions;
 using System;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.IO;
 using System.Linq;
-
+using System.Net.Http;
+using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Avalonia.Threading;
 using SkiaSharp;
-using System.Collections.Generic;
-using EmoTracker.Data.Packages;
 
 #pragma warning disable CS0618
 
-namespace EmoTracker.UI.Media.Utility
+namespace EmoTracker.UI.Media.Utility;
+
+public class IconUtility : ObservableSingleton<IconUtility>
 {
-    public class IconUtility : ObservableSingleton<IconUtility>
+    public enum LuminanceMode
     {
-        public enum LuminanceMode
+        Avg,
+        Average,
+        Max,
+        Blue,
+        Green,
+        Red,
+        Bt709,
+        Bt601,
+    }
+
+    public static string[] GetArgs(string filterCommand)
+    {
+        var args = filterCommand.Split(['|'], StringSplitOptions.RemoveEmptyEntries);
+        for (var i = 0; i < args.Length; ++i)
         {
-            Avg,
-            Average,
-            Max,
-            Blue,
-            Green,
-            Red,
-            BT709,
-            BT601
+            args[i] = args[i].Trim();
         }
 
-        public static string[] GetArgs(string filterCommand)
+        return args;
+    }
+
+    sealed class AlphaMaskEntry
+    {
+        public bool[] Pixels = [];
+        public int Width, Height;
+    }
+
+    static readonly ConditionalWeakTable<IImage, AlphaMaskEntry> AlphaMasks = [];
+
+    static readonly ConcurrentDictionary<string, IImage?> HttpCache = new ConcurrentDictionary<string, IImage?>();
+    static readonly HttpClient Client = new HttpClient();
+
+    public static event EventHandler? HttpImageLoaded;
+
+    public static (bool[] mask, int w, int h)? GetAlphaMask(IImage? image)
+    {
+        return image != null && AlphaMasks.TryGetValue(image, out var entry)
+            ? (entry.Pixels, entry.Width, entry.Height)
+            : null;
+    }
+
+    internal static SKBitmap? DecodeSkBitmap(Stream? stream)
+    {
+        if (stream == null) { return null; }
+
+        try
         {
-            string[] args = filterCommand.Split(new char[] { '|' }, StringSplitOptions.RemoveEmptyEntries);
-            for (int i = 0; i < args.Length; ++i)
-                args[i] = args[i].Trim();
-            return args;
-        }
+            var decoded = SKBitmap.Decode(stream);
+            if (decoded == null) { return null; }
 
-        private sealed class AlphaMaskEntry { public bool[] Pixels; public int Width, Height; }
-        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IImage, AlphaMaskEntry> sAlphaMasks = new();
-
-        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, IImage?> sHttpCache = new();
-        private static readonly System.Net.Http.HttpClient sHttpClient = new();
-
-        public static event EventHandler? HttpImageLoaded;
-
-        public static (bool[] mask, int w, int h)? GetAlphaMask(IImage image)
-        {
-            if (image != null && sAlphaMasks.TryGetValue(image, out var entry))
-                return (entry.Pixels, entry.Width, entry.Height);
-            return null;
-        }
-
-        internal static SKBitmap DecodeSKBitmap(Stream stream)
-        {
-            if (stream == null)
-                return null;
-            try
+            SKBitmap bmp;
+            if (decoded.ColorType != SKColorType.Bgra8888 || decoded.AlphaType == SKAlphaType.Opaque)
             {
-                SKBitmap decoded = SKBitmap.Decode(stream);
-                if (decoded == null) return null;
+                var targetInfo = new SKImageInfo(decoded.Width, decoded.Height, SKColorType.Bgra8888,
+                    SKAlphaType.Premul);
+                bmp = new SKBitmap(targetInfo);
+                using (var cvs = new SKCanvas(bmp))
+                {
+                    cvs.Clear(SKColors.Transparent);
+                    cvs.DrawBitmap(decoded, 0, 0);
+                }
 
-                SKBitmap bmp;
+                decoded.Dispose();
+            }
+            else
+            {
+                bmp = decoded;
+            }
+
+            ApplyColorKey(bmp);
+
+            return bmp;
+        }
+        catch { return null; }
+    }
+
+    static unsafe void ApplyColorKey(SKBitmap bmp)
+    {
+        var pixelCount = bmp.Width * bmp.Height;
+        var pixels = (uint*)bmp.GetPixels().ToPointer();
+
+        for (var i = 0; i < pixelCount; i++)
+        {
+            var c = pixels[i];
+            var blue = (byte)(c);
+            var green = (byte)(c >> 8);
+            var red = (byte)(c >> 16);
+
+            if (red == 255 && green == 0 && blue == 255)
+            {
+                pixels[i] = 0;
+            }
+        }
+    }
+
+    static unsafe bool[] ComputeAlphaMask(SKBitmap bmp)
+    {
+        var pixelCount = bmp.Width * bmp.Height;
+        var mask = new bool[pixelCount];
+        var pixels = (uint*)bmp.GetPixels().ToPointer();
+
+        for (var i = 0; i < pixelCount; i++)
+        {
+            var alpha = (byte)(pixels[i] >> 24);
+            mask[i] = alpha >= 10;
+        }
+
+        return mask;
+    }
+
+    internal static SKBitmap? ToSkBitmapForFilter(IImage? image)
+    {
+        return ToSkBitmap(image);
+    }
+
+    static SKBitmap? ToSkBitmap(IImage? image)
+    {
+        if (image is not Bitmap avBitmap) { return null; }
+
+        try
+        {
+            {
+                var info = new SKImageInfo(
+                    avBitmap.PixelSize.Width, avBitmap.PixelSize.Height,
+                    SKColorType.Bgra8888, SKAlphaType.Premul);
+                var decoded = new SKBitmap(info);
+                avBitmap.CopyPixels(
+                    new PixelRect(0, 0, info.Width, info.Height),
+                    decoded.GetPixels(),
+                    info.BytesSize,
+                    decoded.RowBytes);
+
                 if (decoded.ColorType != SKColorType.Bgra8888 || decoded.AlphaType == SKAlphaType.Opaque)
                 {
-                    var targetInfo = new SKImageInfo(decoded.Width, decoded.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
-                    bmp = new SKBitmap(targetInfo);
-                    using (var cvs = new SKCanvas(bmp))
+                    var targetInfo = new SKImageInfo(decoded.Width, decoded.Height, SKColorType.Bgra8888,
+                        SKAlphaType.Premul);
+                    var promoted = new SKBitmap(targetInfo);
+                    using (var cvs = new SKCanvas(promoted))
                     {
                         cvs.Clear(SKColors.Transparent);
                         cvs.DrawBitmap(decoded, 0, 0);
                     }
+
                     decoded.Dispose();
-                }
-                else
-                {
-                    bmp = decoded;
+                    return promoted;
                 }
 
-                ApplyColorKey(bmp);
-
-                return bmp;
-            }
-            catch { return null; }
-        }
-
-        private static unsafe void ApplyColorKey(SKBitmap bmp)
-        {
-            int pixelCount = bmp.Width * bmp.Height;
-            uint* pixels = (uint*)bmp.GetPixels().ToPointer();
-
-            for (int i = 0; i < pixelCount; i++)
-            {
-                uint c = pixels[i];
-                byte blue  = (byte)(c);
-                byte green = (byte)(c >> 8);
-                byte red   = (byte)(c >> 16);
-
-                if (red == 255 && green == 0 && blue == 255)
-                    pixels[i] = 0;
+                return decoded;
             }
         }
+        catch { return null; }
+    }
 
-        private static unsafe bool[] ComputeAlphaMask(SKBitmap bmp)
+    internal static IImage? FinalizeToAvalonia(SKBitmap? bmp)
+    {
+        if (bmp == null) { return null; }
+
+        try
         {
-            int pixelCount = bmp.Width * bmp.Height;
-            var mask = new bool[pixelCount];
-            uint* pixels = (uint*)bmp.GetPixels().ToPointer();
+            var mask = ComputeAlphaMask(bmp);
+            var avBitmap = SkToAvaloniaCore(bmp);
+            AlphaMasks.AddOrUpdate(avBitmap,
+                new AlphaMaskEntry { Pixels = mask, Width = bmp.Width, Height = bmp.Height });
+            bmp.Dispose();
+            return avBitmap;
+        }
+        catch
+        {
+            bmp.Dispose();
+            return null;
+        }
+    }
 
-            for (int i = 0; i < pixelCount; i++)
-            {
-                byte alpha = (byte)(pixels[i] >> 24);
-                mask[i] = alpha >= 10;
-            }
+    static IImage SkToAvalonia(SKBitmap bmp, bool storeMask = false)
+    {
+        var avBitmap = SkToAvaloniaCore(bmp);
 
-            return mask;
+        if (storeMask)
+        {
+            var mask = ComputeAlphaMask(bmp);
+            AlphaMasks.AddOrUpdate(avBitmap,
+                new AlphaMaskEntry { Pixels = mask, Width = bmp.Width, Height = bmp.Height });
         }
 
-        internal static SKBitmap ToSkBitmapForFilter(IImage image) => ToSkBitmap(image);
+        return avBitmap;
+    }
 
-        private static SKBitmap ToSkBitmap(IImage image)
+    static Bitmap SkToAvaloniaCore(SKBitmap bmp)
+    {
+        var source = bmp;
+        SKBitmap? converted = null;
+        if (bmp.ColorType != SKColorType.Bgra8888 || bmp.AlphaType != SKAlphaType.Premul)
         {
-            if (image is not Avalonia.Media.Imaging.Bitmap avBitmap)
-                return null;
-            try
+            converted = bmp.Copy(SKColorType.Bgra8888);
+            if (converted != null)
             {
+                source = converted;
+            }
+        }
+
+        try
+        {
+            LoadPhaseTiming.NoteBitmap(source.Width, source.Height);
+            return new Bitmap(
+                PixelFormat.Bgra8888,
+                AlphaFormat.Premul,
+                source.GetPixels(),
+                new PixelSize(source.Width, source.Height),
+                new Vector(96, 96),
+                source.RowBytes);
+        }
+        finally
+        {
+            converted?.Dispose();
+        }
+    }
+
+    static SKBitmap ApplyColorMatrix(SKBitmap src, float[] matrix)
+    {
+        var result = new SKBitmap(src.Info);
+        using var canvas = new SKCanvas(result);
+        canvas.Clear(SKColors.Transparent);
+        using var filter = SKColorFilter.CreateColorMatrix(matrix);
+        using var paint = new SKPaint
+        {
+            ColorFilter = filter,
+            BlendMode = SKBlendMode.Src,
+        };
+        canvas.DrawBitmap(src, 0, 0, paint);
+        return result;
+    }
+
+    static float[] ComputeGrayscaleMatrix(LuminanceMode mode, float saturation)
+    {
+        float wr, wg, wb;
+        switch (mode)
+        {
+            case LuminanceMode.Max:
+                wr = wg = wb = 1f / 3f;
+                break;
+            case LuminanceMode.Blue:
+                wr = 0;
+                wg = 0;
+                wb = 1;
+                break;
+            case LuminanceMode.Green:
+                wr = 0;
+                wg = 1;
+                wb = 0;
+                break;
+            case LuminanceMode.Red:
+                wr = 1;
+                wg = 0;
+                wb = 0;
+                break;
+            case LuminanceMode.Bt709:
+                wr = 2f / 6f;
+                wg = 3f / 6f;
+                wb = 1f / 6f;
+                break;
+            case LuminanceMode.Bt601:
+                wr = 2f / 8f;
+                wg = 3f / 8f;
+                wb = 1f / 8f;
+                break;
+            default:
+                wr = wg = wb = 1f / 3f;
+                break;
+        }
+
+        var s = saturation;
+        var inv = 1f - s;
+
+        return
+        [
+            wr * inv + s, wg * inv, wb * inv, 0, 0,
+            wr * inv, wg * inv + s, wb * inv, 0, 0,
+            wr * inv, wg * inv, wb * inv + s, 0, 0,
+            0, 0, 0, 1, 0,
+        ];
+    }
+
+    internal static SKBitmap MakeGrayscaleSk(SKBitmap src, LuminanceMode mode = LuminanceMode.Average,
+        float saturation = 0.0f)
+    {
+        return ApplyColorMatrix(src, ComputeGrayscaleMatrix(mode, saturation));
+    }
+
+    internal static SKBitmap MakeDimSk(SKBitmap src, int divisor = 2)
+    {
+        var factor = 1.0f - 1.0f / divisor;
+        float[] matrix =
+        [
+            factor, 0, 0, 0, 0,
+            0, factor, 0, 0, 0,
+            0, 0, factor, 0, 0,
+            0, 0, 0, 1, 0,
+        ];
+        return ApplyColorMatrix(src, matrix);
+    }
+
+    internal static SKBitmap AdjustBrightnessSk(SKBitmap src, float brightness)
+    {
+        float[] matrix =
+        [
+            brightness, 0, 0, 0, 0,
+            0, brightness, 0, 0, 0,
+            0, 0, brightness, 0, 0,
+            0, 0, 0, 1, 0,
+        ];
+        return ApplyColorMatrix(src, matrix);
+    }
+
+    [return: NotNullIfNotNull(nameof(baseBmp))]
+    internal static SKBitmap? ApplyOverlaySk(SKBitmap? baseBmp, SKBitmap? overlay)
+    {
+        if (overlay == null) { return baseBmp; }
+
+        if (baseBmp == null) { return overlay; }
+
+        if (baseBmp.Width != overlay.Width || baseBmp.Height != overlay.Height)
+        {
+            Debug.WriteLine("Not applying overlay to base image because dimensions don't match.");
+            overlay.Dispose();
+            return baseBmp;
+        }
+
+        var result = baseBmp.Copy();
+        using var canvas = new SKCanvas(result);
+        using var paint = new SKPaint { BlendMode = SKBlendMode.SrcOver };
+        canvas.DrawBitmap(overlay, 0, 0, paint);
+        overlay.Dispose();
+        return result;
+    }
+
+    [return: NotNullIfNotNull(nameof(bmp))]
+    internal static SKBitmap? ApplyFilterSpecToSkBitmap(GamePack? package, PackVariant? variant, SKBitmap? bmp,
+        string? filterSpec)
+    {
+        if (bmp == null) { return null; }
+
+        if (!string.IsNullOrWhiteSpace(filterSpec))
+        {
+            var mods = filterSpec.Split(',');
+            foreach (var modRaw in mods)
+            {
+                var tokens = GetArgs(modRaw);
+                if (tokens.Length >= 1)
                 {
-                    var info = new SKImageInfo(
-                        avBitmap.PixelSize.Width, avBitmap.PixelSize.Height,
-                        SKColorType.Bgra8888, SKAlphaType.Premul);
-                    var decoded = new SKBitmap(info);
-                    avBitmap.CopyPixels(
-                        new Avalonia.PixelRect(0, 0, info.Width, info.Height),
-                        decoded.GetPixels(),
-                        info.BytesSize,
-                        decoded.RowBytes);
+                    var mod = tokens[0];
+                    string[] args = [.. tokens.Skip(1)];
 
-                    if (decoded.ColorType != SKColorType.Bgra8888 || decoded.AlphaType == SKAlphaType.Opaque)
+                    var prev = bmp;
+
+                    if (mod.StartsWith("grayscale", StringComparison.OrdinalIgnoreCase))
                     {
-                        var targetInfo = new SKImageInfo(decoded.Width, decoded.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
-                        SKBitmap promoted = new SKBitmap(targetInfo);
-                        using (var cvs = new SKCanvas(promoted))
-                        {
-                            cvs.Clear(SKColors.Transparent);
-                            cvs.DrawBitmap(decoded, 0, 0);
-                        }
-                        decoded.Dispose();
-                        return promoted;
+                        bmp = MakeGrayscaleSk(bmp);
                     }
-                    return decoded;
+                    else if (mod.StartsWith("dim", StringComparison.OrdinalIgnoreCase))
+                    {
+                        bmp = MakeDimSk(bmp);
+                    }
+                    else if (mod.StartsWith("halfdim", StringComparison.OrdinalIgnoreCase))
+                    {
+                        bmp = MakeDimSk(bmp, 4);
+                    }
+                    else if (mod.StartsWith("quarterdim", StringComparison.OrdinalIgnoreCase))
+                    {
+                        bmp = MakeDimSk(bmp, 8);
+                    }
+                    else if (mod.StartsWith("brightness", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (args.Length >= 1 &&
+                            float.TryParse(args[0], NumberStyles.Float,
+                                CultureInfo.InvariantCulture, out var brightness))
+                        {
+                            brightness = Math.Max(brightness, 0.0f);
+                            bmp = AdjustBrightnessSk(bmp, brightness);
+                        }
+                    }
+                    else if (mod.StartsWith("overlay", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (package != null && args.Length >= 1)
+                        {
+                            var overlay = DecodeSkBitmap(package.Open(args[0], variant));
+                            if (overlay != null)
+                            {
+                                bmp = ApplyOverlaySk(bmp, overlay);
+                            }
+                        }
+                    }
+                    else if (mod.StartsWith("saturation", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (args.Length >= 1 &&
+                            float.TryParse(args[0], NumberStyles.Float,
+                                CultureInfo.InvariantCulture, out var saturation))
+                        {
+                            var mode = LuminanceMode.Average;
+                            if (args.Length >= 2)
+                            {
+                                Enum.TryParse<LuminanceMode>(args[1], true, out mode);
+                            }
+
+                            saturation = Math.Min(Math.Max(saturation, 0.0f), 1.0f);
+                            bmp = MakeGrayscaleSk(bmp, mode, saturation);
+                        }
+                    }
+                    else if (mod.StartsWith("@disabled", StringComparison.OrdinalIgnoreCase))
+                    {
+                        bmp = ApplyFilterSpecToSkBitmap(package, variant, bmp,
+                            ActiveSession.Primary?.DisabledImageFilterSpec ??
+                            "grayscale, dim");
+                    }
+
+                    if (bmp != prev)
+                    {
+                        prev.Dispose();
+                    }
                 }
             }
-            catch { return null; }
         }
 
-        internal static IImage FinalizeToAvalonia(SKBitmap bmp)
+        return bmp;
+    }
+
+    static Uri TranslatePackUri(Uri uri)
+    {
+        const string packPrefix = "pack://application:,,,/";
+        var orig = uri.OriginalString;
+        if (!orig.StartsWith(packPrefix, StringComparison.OrdinalIgnoreCase)) { return uri; }
+
+        var rest = orig.Substring(packPrefix.Length);
+        var compIdx = rest.IndexOf(";component/", StringComparison.OrdinalIgnoreCase);
+        if (compIdx < 0) { return uri; }
+
+        var assembly = rest.Substring(0, compIdx);
+        var path = rest.Substring(compIdx + ";component".Length);
+        return new Uri($"avares://{assembly}{path}");
+    }
+
+    public static IImage? GetImageRaw(Uri uri)
+    {
+        try
         {
-            if (bmp == null) return null;
+            var resolved = TranslatePackUri(uri);
+            if (resolved.Scheme == "avares")
+            {
+                using var stream = AssetLoader.Open(resolved);
+                return new Bitmap(stream);
+            }
+
+            if (resolved.IsFile)
+            {
+                return new Bitmap(resolved.LocalPath);
+            }
+
+            return resolved.Scheme == "http" || resolved.Scheme == "https" ? GetImageFromHttp(resolved) : null;
+        }
+        catch { return null; }
+    }
+
+    static IImage? GetImageFromHttp(Uri uri)
+    {
+        var key = uri.AbsoluteUri;
+        if (HttpCache.TryGetValue(key, out var cached)) { return cached; }
+
+        HttpCache[key] = null;
+
+        _ = Task.Run(async () =>
+        {
             try
             {
-                var mask = ComputeAlphaMask(bmp);
-                var avBitmap = SkToAvaloniaCore(bmp);
-                sAlphaMasks.AddOrUpdate(avBitmap, new AlphaMaskEntry { Pixels = mask, Width = bmp.Width, Height = bmp.Height });
-                bmp.Dispose();
-                return avBitmap;
+                var bytes = await Client.GetByteArrayAsync(uri).ConfigureAwait(false);
+                using var ms = new MemoryStream(bytes);
+                HttpCache[key] = new Bitmap(ms);
             }
             catch
             {
-                bmp?.Dispose();
-                return null;
-            }
-        }
-
-        private static IImage SkToAvalonia(SKBitmap bmp, bool storeMask = false)
-        {
-            var avBitmap = SkToAvaloniaCore(bmp);
-
-            if (storeMask)
-            {
-                var mask = ComputeAlphaMask(bmp);
-                sAlphaMasks.AddOrUpdate(avBitmap, new AlphaMaskEntry { Pixels = mask, Width = bmp.Width, Height = bmp.Height });
+                HttpCache.TryRemove(key, out _);
             }
 
-            return avBitmap;
-        }
+            await Dispatcher.UIThread.InvokeAsync(() =>
+                HttpImageLoaded?.Invoke(null, EventArgs.Empty));
+        });
 
-        private static Avalonia.Media.Imaging.Bitmap SkToAvaloniaCore(SKBitmap bmp)
+        return null;
+    }
+
+    public static IImage? GetImage(Uri uri)
+    {
+        try
         {
-            SKBitmap source = bmp;
-            SKBitmap? converted = null;
-            if (bmp.ColorType != SKColorType.Bgra8888 || bmp.AlphaType != SKAlphaType.Premul)
+            var resolved = TranslatePackUri(uri);
+            if (resolved.Scheme == "avares")
             {
-                converted = bmp.Copy(SKColorType.Bgra8888);
-                if (converted != null) source = converted;
+                using var stream = AssetLoader.Open(resolved);
+                return GetImage(stream);
             }
 
-            try
+            if (resolved.IsFile)
             {
-                EmoTracker.Data.Sessions.LoadPhaseTiming.NoteBitmap(source.Width, source.Height);
-                return new Avalonia.Media.Imaging.Bitmap(
-                    Avalonia.Platform.PixelFormat.Bgra8888,
-                    Avalonia.Platform.AlphaFormat.Premul,
-                    source.GetPixels(),
-                    new Avalonia.PixelSize(source.Width, source.Height),
-                    new Avalonia.Vector(96, 96),
-                    source.RowBytes);
+                using var stream = File.OpenRead(resolved.LocalPath);
+                return GetImage(stream);
             }
-            finally
-            {
-                converted?.Dispose();
-            }
-        }
-
-        private static SKBitmap ApplyColorMatrix(SKBitmap src, float[] matrix)
-        {
-            var result = new SKBitmap(src.Info);
-            using var canvas = new SKCanvas(result);
-            canvas.Clear(SKColors.Transparent);
-            using var filter = SKColorFilter.CreateColorMatrix(matrix);
-            using var paint = new SKPaint
-            {
-                ColorFilter = filter,
-                BlendMode = SKBlendMode.Src
-            };
-            canvas.DrawBitmap(src, 0, 0, paint);
-            return result;
-        }
-
-        private static float[] ComputeGrayscaleMatrix(LuminanceMode mode, float saturation)
-        {
-            float wr, wg, wb;
-            switch (mode)
-            {
-                case LuminanceMode.Max:
-                    wr = wg = wb = 1f / 3f;
-                    break;
-                case LuminanceMode.Blue:
-                    wr = 0; wg = 0; wb = 1;
-                    break;
-                case LuminanceMode.Green:
-                    wr = 0; wg = 1; wb = 0;
-                    break;
-                case LuminanceMode.Red:
-                    wr = 1; wg = 0; wb = 0;
-                    break;
-                case LuminanceMode.BT709:
-                    wr = 2f / 6f; wg = 3f / 6f; wb = 1f / 6f;
-                    break;
-                case LuminanceMode.BT601:
-                    wr = 2f / 8f; wg = 3f / 8f; wb = 1f / 8f;
-                    break;
-                default:
-                    wr = wg = wb = 1f / 3f;
-                    break;
-            }
-
-            float s = saturation;
-            float inv = 1f - s;
-
-            return new float[]
-            {
-                wr * inv + s,  wg * inv,      wb * inv,      0, 0,
-                wr * inv,      wg * inv + s,  wb * inv,      0, 0,
-                wr * inv,      wg * inv,      wb * inv + s,  0, 0,
-                0,             0,             0,             1, 0
-            };
-        }
-
-        internal static SKBitmap MakeGrayscaleSK(SKBitmap src, LuminanceMode mode = LuminanceMode.Average, float saturation = 0.0f)
-        {
-            return ApplyColorMatrix(src, ComputeGrayscaleMatrix(mode, saturation));
-        }
-
-        internal static SKBitmap MakeDimSK(SKBitmap src, int divisor = 2)
-        {
-            float factor = 1.0f - 1.0f / divisor;
-            float[] matrix =
-            {
-                factor, 0, 0, 0, 0,
-                0, factor, 0, 0, 0,
-                0, 0, factor, 0, 0,
-                0, 0, 0, 1, 0
-            };
-            return ApplyColorMatrix(src, matrix);
-        }
-
-        internal static SKBitmap AdjustBrightnessSK(SKBitmap src, float brightness)
-        {
-            float[] matrix =
-            {
-                brightness, 0, 0, 0, 0,
-                0, brightness, 0, 0, 0,
-                0, 0, brightness, 0, 0,
-                0, 0, 0, 1, 0
-            };
-            return ApplyColorMatrix(src, matrix);
-        }
-
-        internal static SKBitmap ApplyOverlaySK(SKBitmap baseBmp, SKBitmap overlay)
-        {
-            if (overlay == null) return baseBmp;
-            if (baseBmp == null) return overlay;
-
-            if (baseBmp.Width != overlay.Width || baseBmp.Height != overlay.Height)
-            {
-                System.Diagnostics.Debug.WriteLine("Not applying overlay to base image because dimensions don't match.");
-                overlay.Dispose();
-                return baseBmp;
-            }
-
-            var result = baseBmp.Copy();
-            using var canvas = new SKCanvas(result);
-            using var paint = new SKPaint { BlendMode = SKBlendMode.SrcOver };
-            canvas.DrawBitmap(overlay, 0, 0, paint);
-            overlay.Dispose();
-            return result;
-        }
-
-        internal static SKBitmap ApplyFilterSpecToSKBitmap(GamePack package, PackVariant variant, SKBitmap bmp, string filterSpec)
-        {
-            if (bmp == null)
-                return null;
-
-            if (!string.IsNullOrWhiteSpace(filterSpec))
-            {
-                string[] mods = filterSpec.Split(',');
-                foreach (string modRaw in mods)
-                {
-                    string[] tokens = GetArgs(modRaw);
-                    if (tokens.Length >= 1)
-                    {
-                        string mod = tokens[0];
-                        string[] args = tokens.Skip(1).ToArray<string>();
-
-                        SKBitmap prev = bmp;
-
-                        if (mod.StartsWith("grayscale", StringComparison.OrdinalIgnoreCase))
-                            bmp = MakeGrayscaleSK(bmp);
-                        else if (mod.StartsWith("dim", StringComparison.OrdinalIgnoreCase))
-                            bmp = MakeDimSK(bmp);
-                        else if (mod.StartsWith("halfdim", StringComparison.OrdinalIgnoreCase))
-                            bmp = MakeDimSK(bmp, 4);
-                        else if (mod.StartsWith("quarterdim", StringComparison.OrdinalIgnoreCase))
-                            bmp = MakeDimSK(bmp, 8);
-                        else if (mod.StartsWith("brightness", StringComparison.OrdinalIgnoreCase))
-                        {
-                            if (args.Length >= 1 &&
-                                float.TryParse(args[0], System.Globalization.NumberStyles.Float,
-                                    System.Globalization.CultureInfo.InvariantCulture, out float brightness))
-                            {
-                                brightness = Math.Max(brightness, 0.0f);
-                                bmp = AdjustBrightnessSK(bmp, brightness);
-                            }
-                        }
-                        else if (mod.StartsWith("overlay", StringComparison.OrdinalIgnoreCase))
-                        {
-                            if (package != null && args.Length >= 1)
-                            {
-                                SKBitmap overlay = DecodeSKBitmap(package.Open(args[0], variant));
-                                if (overlay != null)
-                                    bmp = ApplyOverlaySK(bmp, overlay);
-                            }
-                        }
-                        else if (mod.StartsWith("saturation", StringComparison.OrdinalIgnoreCase))
-                        {
-                            if (args.Length >= 1 &&
-                                float.TryParse(args[0], System.Globalization.NumberStyles.Float,
-                                    System.Globalization.CultureInfo.InvariantCulture, out float saturation))
-                            {
-                                LuminanceMode mode = LuminanceMode.Average;
-                                if (args.Length >= 2)
-                                    Enum.TryParse<LuminanceMode>(args[1], true, out mode);
-                                saturation = Math.Min(Math.Max(saturation, 0.0f), 1.0f);
-                                bmp = MakeGrayscaleSK(bmp, mode, saturation);
-                            }
-                        }
-                        else if (mod.StartsWith("@disabled", StringComparison.OrdinalIgnoreCase))
-                            bmp = ApplyFilterSpecToSKBitmap(package, variant, bmp, EmoTracker.Data.Sessions.ActiveSession.Primary?.DisabledImageFilterSpec ?? "grayscale, dim");
-
-                        if (bmp != prev)
-                            prev.Dispose();
-                    }
-                }
-            }
-
-            return bmp;
-        }
-
-        private static Uri TranslatePackUri(Uri uri)
-        {
-            const string packPrefix = "pack://application:,,,/";
-            string orig = uri.OriginalString;
-            if (!orig.StartsWith(packPrefix, StringComparison.OrdinalIgnoreCase))
-                return uri;
-            string rest = orig.Substring(packPrefix.Length);
-            int compIdx = rest.IndexOf(";component/", StringComparison.OrdinalIgnoreCase);
-            if (compIdx < 0) return uri;
-            string assembly = rest.Substring(0, compIdx);
-            string path = rest.Substring(compIdx + ";component".Length);
-            return new Uri($"avares://{assembly}{path}");
-        }
-
-        public static IImage GetImageRaw(Uri uri)
-        {
-            try
-            {
-                Uri resolved = TranslatePackUri(uri);
-                if (resolved.Scheme == "avares")
-                {
-                    using var stream = Avalonia.Platform.AssetLoader.Open(resolved);
-                    return new Avalonia.Media.Imaging.Bitmap(stream);
-                }
-                if (resolved.IsFile)
-                    return new Avalonia.Media.Imaging.Bitmap(resolved.LocalPath);
-                if (resolved.Scheme == "http" || resolved.Scheme == "https")
-                    return GetImageFromHttp(resolved);
-                return null;
-            }
-            catch { return null; }
-        }
-
-        private static IImage? GetImageFromHttp(Uri uri)
-        {
-            string key = uri.AbsoluteUri;
-            if (sHttpCache.TryGetValue(key, out IImage? cached))
-                return cached;
-
-            sHttpCache[key] = null;
-
-            _ = System.Threading.Tasks.Task.Run(async () =>
-            {
-                try
-                {
-                    byte[] bytes = await sHttpClient.GetByteArrayAsync(uri).ConfigureAwait(false);
-                    using var ms = new System.IO.MemoryStream(bytes);
-                    sHttpCache[key] = new Avalonia.Media.Imaging.Bitmap(ms);
-                }
-                catch
-                {
-                    sHttpCache.TryRemove(key, out _);
-                }
-                await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
-                    HttpImageLoaded?.Invoke(null, EventArgs.Empty));
-            });
 
             return null;
         }
+        catch { return null; }
+    }
 
-        public static IImage GetImage(Uri uri)
+    public static IImage? GetImage(Stream? stream)
+    {
+        var bmp = DecodeSkBitmap(stream);
+        if (bmp == null) { return null; }
+
+        var result = SkToAvalonia(bmp, storeMask: true);
+        bmp.Dispose();
+        return result;
+    }
+
+    [return: NotNullIfNotNull(nameof(image))]
+    public static IImage? ApplyOverlayImage(GamePack? package, PackVariant? variant, IImage? image,
+        params string[] args)
+    {
+        if (package == null) { return image; }
+
+        if (args.Length >= 1)
         {
-            try
+            var overlay = GetImage(package.Open(args[0], variant));
+            if (overlay != null)
             {
-                Uri resolved = TranslatePackUri(uri);
-                if (resolved.Scheme == "avares")
-                {
-                    using var stream = Avalonia.Platform.AssetLoader.Open(resolved);
-                    return GetImage(stream);
-                }
-                if (resolved.IsFile)
-                {
-                    using var stream = File.OpenRead(resolved.LocalPath);
-                    return GetImage(stream);
-                }
-                return null;
+                return ApplyOverlayImage(image, overlay);
             }
-            catch { return null; }
         }
 
-        public static IImage GetImage(Stream stream)
-        {
-            SKBitmap bmp = DecodeSKBitmap(stream);
-            if (bmp == null) return null;
+        return image;
+    }
 
-            var result = SkToAvalonia(bmp, storeMask: true);
-            bmp.Dispose();
-            return result;
-        }
+    [return: NotNullIfNotNull(nameof(image))]
+    public static IImage? ApplyOverlayImage(IImage? image, IImage? overlay)
+    {
+        if (overlay == null) { return image; }
 
-        public static IImage ApplyOverlayImage(GamePack package, PackVariant variant, IImage image, params string[] args)
+        if (image == null) { return overlay; }
+
+        try
         {
-            if (package == null)
+            var baseBmp = ToSkBitmap(image);
+            var overlayBmp = ToSkBitmap(overlay);
+
+            if (baseBmp == null) { return image; }
+
+            if (overlayBmp == null)
+            {
+                baseBmp.Dispose();
                 return image;
-
-            if (args.Length >= 1)
-            {
-                IImage overlay = GetImage(package.Open(args[0], variant));
-                if (overlay != null)
-                    return ApplyOverlayImage(image, overlay);
             }
 
-            return image;
+            var result = ApplyOverlaySk(baseBmp, overlayBmp);
+
+            if (result != baseBmp)
+            {
+                baseBmp.Dispose();
+            }
+
+            var avResult = SkToAvalonia(result, storeMask: true);
+            result.Dispose();
+            return avResult;
+        }
+        catch { return image; }
+    }
+
+    [return: NotNullIfNotNull(nameof(image))]
+    public static IImage? MakeImageGrayscale(IImage? image, LuminanceMode mode = LuminanceMode.Average,
+        float saturation = 0.0f)
+    {
+        if (image == null) { return null; }
+
+        var bmp = ToSkBitmap(image);
+        if (bmp == null) { return image; }
+
+        var result = MakeGrayscaleSk(bmp, mode, saturation);
+        bmp.Dispose();
+        var avResult = SkToAvalonia(result, storeMask: true);
+        result.Dispose();
+        return avResult;
+    }
+
+    [return: NotNullIfNotNull(nameof(image))]
+    public static IImage? AdjustSaturation(GamePack? package, IImage? image, params string[] args)
+    {
+        if (image == null) { return null; }
+
+        if (args.Length >= 1)
+        {
+            if (float.TryParse(args[0], NumberStyles.Float,
+                    CultureInfo.InvariantCulture, out var saturation))
+            {
+                var mode = LuminanceMode.Average;
+                if (args.Length >= 2)
+                {
+                    Enum.TryParse<LuminanceMode>(args[1], true, out mode);
+                }
+
+                saturation = Math.Min(Math.Max(saturation, 0.0f), 1.0f);
+                return MakeImageGrayscale(image, mode, saturation);
+            }
         }
 
-        public static IImage ApplyOverlayImage(IImage image, IImage overlay)
+        return image;
+    }
+
+    [return: NotNullIfNotNull(nameof(image))]
+    public static IImage? AdjustBrightness(GamePack? package, IImage? image, params string[] args)
+    {
+        if (image == null) { return null; }
+
+        if (args.Length >= 1)
         {
-            if (overlay == null) return image;
-            if (image == null) return overlay;
-
-            try
+            if (float.TryParse(args[0], NumberStyles.Float,
+                    CultureInfo.InvariantCulture, out var brightness))
             {
-                SKBitmap baseBmp = ToSkBitmap(image);
-                SKBitmap overlayBmp = ToSkBitmap(overlay);
+                brightness = Math.Max(brightness, 0.0f);
+                var bmp = ToSkBitmap(image);
+                if (bmp == null) { return image; }
 
-                if (baseBmp == null) return image;
-                if (overlayBmp == null) { baseBmp.Dispose(); return image; }
-
-                var result = ApplyOverlaySK(baseBmp, overlayBmp);
-
-                if (result != baseBmp)
-                    baseBmp.Dispose();
-
+                var result = AdjustBrightnessSk(bmp, brightness);
+                bmp.Dispose();
                 var avResult = SkToAvalonia(result, storeMask: true);
                 result.Dispose();
                 return avResult;
             }
-            catch { return image; }
         }
 
-        public static IImage MakeImageGrayscale(IImage image, LuminanceMode mode = LuminanceMode.Average, float saturation = 0.0f)
-        {
-            if (image == null) return null;
-            SKBitmap bmp = ToSkBitmap(image);
-            if (bmp == null) return image;
-            SKBitmap result = MakeGrayscaleSK(bmp, mode, saturation);
-            bmp.Dispose();
-            var avResult = SkToAvalonia(result, storeMask: true);
-            result.Dispose();
-            return avResult;
-        }
+        return image;
+    }
 
-        public static IImage AdjustSaturation(GamePack package, IImage image, params string[] args)
+    [return: NotNullIfNotNull(nameof(image))]
+    public static IImage? MakeImageDim(IImage? image, int divisor = 2)
+    {
+        if (image == null) { return null; }
+
+        var bmp = ToSkBitmap(image);
+        if (bmp == null) { return image; }
+
+        var result = MakeDimSk(bmp, divisor);
+        bmp.Dispose();
+        var avResult = SkToAvalonia(result, storeMask: true);
+        result.Dispose();
+        return avResult;
+    }
+
+    [return: NotNullIfNotNull(nameof(image))]
+    public static IImage? ApplyFilterSpecToImage(GamePack? package, PackVariant? variant, IImage? image,
+        string? filterSpec)
+    {
+        if (image == null) { return null; }
+
+        if (!string.IsNullOrWhiteSpace(filterSpec))
         {
-            if (image == null) return null;
-            if (args.Length >= 1)
+            var mods = filterSpec.Split(',');
+            foreach (var modRaw in mods)
             {
-                if (float.TryParse(args[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float saturation))
+                var tokens = GetArgs(modRaw);
+                if (tokens.Length >= 1)
                 {
-                    LuminanceMode mode = LuminanceMode.Average;
-                    if (args.Length >= 2)
-                        Enum.TryParse<LuminanceMode>(args[1], true, out mode);
-                    saturation = Math.Min(Math.Max(saturation, 0.0f), 1.0f);
-                    return MakeImageGrayscale(image, mode, saturation);
-                }
-            }
-            return image;
-        }
+                    var mod = tokens[0];
+                    string[] args = [.. tokens.Skip(1)];
 
-        public static IImage AdjustBrightness(GamePack package, IImage image, params string[] args)
-        {
-            if (image == null) return null;
-            if (args.Length >= 1)
-            {
-                if (float.TryParse(args[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float brightness))
-                {
-                    brightness = Math.Max(brightness, 0.0f);
-                    SKBitmap bmp = ToSkBitmap(image);
-                    if (bmp == null) return image;
-                    SKBitmap result = AdjustBrightnessSK(bmp, brightness);
-                    bmp.Dispose();
-                    var avResult = SkToAvalonia(result, storeMask: true);
-                    result.Dispose();
-                    return avResult;
-                }
-            }
-            return image;
-        }
-
-        public static IImage MakeImageDim(IImage image, int divisor = 2)
-        {
-            if (image == null) return null;
-            SKBitmap bmp = ToSkBitmap(image);
-            if (bmp == null) return image;
-            SKBitmap result = MakeDimSK(bmp, divisor);
-            bmp.Dispose();
-            var avResult = SkToAvalonia(result, storeMask: true);
-            result.Dispose();
-            return avResult;
-        }
-
-        public static IImage ApplyFilterSpecToImage(GamePack package, PackVariant variant, IImage image, string filterSpec)
-        {
-            if (image == null)
-                return null;
-
-            if (!string.IsNullOrWhiteSpace(filterSpec))
-            {
-                string[] mods = filterSpec.Split(',');
-                foreach (string modRaw in mods)
-                {
-                    string[] tokens = GetArgs(modRaw);
-                    if (tokens.Length >= 1)
+                    if (mod.StartsWith("grayscale", StringComparison.OrdinalIgnoreCase))
                     {
-                        string mod = tokens[0];
-                        string[] args = tokens.Skip(1).ToArray<string>();
-
-                        if (mod.StartsWith("grayscale", StringComparison.OrdinalIgnoreCase))
-                            image = IconUtility.MakeImageGrayscale(image);
-                        else if (mod.StartsWith("dim", StringComparison.OrdinalIgnoreCase))
-                            image = IconUtility.MakeImageDim(image);
-                        else if (mod.StartsWith("halfdim", StringComparison.OrdinalIgnoreCase))
-                            image = IconUtility.MakeImageDim(image, 4);
-                        else if (mod.StartsWith("quarterdim", StringComparison.OrdinalIgnoreCase))
-                            image = IconUtility.MakeImageDim(image, 8);
-                        else if (mod.StartsWith("brightness", StringComparison.OrdinalIgnoreCase))
-                            image = IconUtility.AdjustBrightness(package, image, args);
-                        else if (mod.StartsWith("overlay", StringComparison.OrdinalIgnoreCase))
-                            image = IconUtility.ApplyOverlayImage(package, variant, image, args);
-                        else if (mod.StartsWith("saturation", StringComparison.OrdinalIgnoreCase))
-                            image = IconUtility.AdjustSaturation(package, image, args);
-                        else if (mod.StartsWith("@disabled", StringComparison.OrdinalIgnoreCase))
-                            image = IconUtility.ApplyFilterSpecToImage(package, variant, image, EmoTracker.Data.Sessions.ActiveSession.Primary?.DisabledImageFilterSpec ?? "grayscale, dim");
+                        image = MakeImageGrayscale(image);
+                    }
+                    else if (mod.StartsWith("dim", StringComparison.OrdinalIgnoreCase))
+                    {
+                        image = MakeImageDim(image);
+                    }
+                    else if (mod.StartsWith("halfdim", StringComparison.OrdinalIgnoreCase))
+                    {
+                        image = MakeImageDim(image, 4);
+                    }
+                    else if (mod.StartsWith("quarterdim", StringComparison.OrdinalIgnoreCase))
+                    {
+                        image = MakeImageDim(image, 8);
+                    }
+                    else if (mod.StartsWith("brightness", StringComparison.OrdinalIgnoreCase))
+                    {
+                        image = AdjustBrightness(package, image, args);
+                    }
+                    else if (mod.StartsWith("overlay", StringComparison.OrdinalIgnoreCase))
+                    {
+                        image = ApplyOverlayImage(package, variant, image, args);
+                    }
+                    else if (mod.StartsWith("saturation", StringComparison.OrdinalIgnoreCase))
+                    {
+                        image = AdjustSaturation(package, image, args);
+                    }
+                    else if (mod.StartsWith("@disabled", StringComparison.OrdinalIgnoreCase))
+                    {
+                        image = ApplyFilterSpecToImage(package, variant, image,
+                            ActiveSession.Primary?.DisabledImageFilterSpec ??
+                            "grayscale, dim");
                     }
                 }
             }
-
-            return image;
         }
+
+        return image;
     }
 }

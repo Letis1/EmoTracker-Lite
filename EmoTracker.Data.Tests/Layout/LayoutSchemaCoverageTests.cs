@@ -1,4 +1,5 @@
-#nullable enable
+using EmoTracker.Data.JSON;
+using EmoTracker.Data.Layout.Schema;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -6,9 +7,6 @@ using System.Linq;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using EmoTracker.Data.Items.Schema;
-using EmoTracker.Data.JSON;
-using EmoTracker.Data.Layout.Schema;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -16,7 +14,7 @@ namespace EmoTracker.Data.Tests.Layout;
 
 // A key several packs agree on is a feature the DTOs should model; a key one pack
 // uses is a typo.
-public class LayoutSchemaCoverageTests
+public class LayoutSchemaCoverageTests(ITestOutputHelper output)
 {
     const int PacksBeforeAKeyCountsAsReal = 2;
 
@@ -45,25 +43,21 @@ public class LayoutSchemaCoverageTests
             ["container/4k-max_width"] = "author's disabled-override naming",
         };
 
-    readonly ITestOutputHelper mOutput;
-
-    public LayoutSchemaCoverageTests(ITestOutputHelper output) => mOutput = output;
+    readonly ITestOutputHelper _output = output;
 
     [Fact]
     public void Every_key_real_packs_agree_on_is_modelled_by_a_dto()
     {
-        string[] files = LayoutCorpus.Files();
-        if (files.Length == 0)
-            return;
+        var files = LayoutCorpus.Files();
+        if (files.Length == 0) { return; }
 
         var modelled = BuildModelledKeys();
         var packsByKey = new Dictionary<string, HashSet<string>>();
 
-        foreach (string file in files)
+        foreach (var file in files)
         {
-            string json = File.ReadAllText(file);
-            if (json.TrimStart().FirstOrDefault() != '{')
-                continue;
+            var json = File.ReadAllText(file);
+            if (json.TrimStart().FirstOrDefault() != '{') { continue; }
 
             JsonDocument document;
             try
@@ -75,9 +69,11 @@ public class LayoutSchemaCoverageTests
                 continue;
             }
 
-            string pack = LayoutCorpus.Relative(file).Trim('/').Split('/')[0];
+            var pack = LayoutCorpus.Relative(file).Trim('/').Split('/')[0];
             using (document)
+            {
                 Collect(document.RootElement, pack, modelled, packsByKey);
+            }
         }
 
         Assert.NotEmpty(packsByKey.Count > 0 ? packsByKey.Keys : modelled.Keys);
@@ -89,7 +85,9 @@ public class LayoutSchemaCoverageTests
             .ToArray();
 
         foreach (var entry in packsByKey.Where(e => e.Value.Count < PacksBeforeAKeyCountsAsReal))
-            mOutput.WriteLine($"single-pack key (ignored): {entry.Key} in {entry.Value.First()}");
+        {
+            _output.WriteLine($"single-pack key (ignored): {entry.Key} in {entry.Value.First()}");
+        }
 
         Assert.True(adopted.Length == 0,
             "Pack keys no layout DTO models, used by more than one pack. Either the DTO is "
@@ -109,29 +107,38 @@ public class LayoutSchemaCoverageTests
     {
         if (element.ValueKind == JsonValueKind.Object)
         {
-            if (element.TryGetProperty(LayoutElementDto.TypeProperty, out JsonElement typeProperty)
+            if (element.TryGetProperty(LayoutElementDto.TypeProperty, out var typeProperty)
                 && typeProperty.ValueKind == JsonValueKind.String
-                && modelled.TryGetValue(typeProperty.GetString()!.Trim(), out HashSet<string>? known))
+                && modelled.TryGetValue(typeProperty.GetString()!.Trim(), out var known))
             {
-                string tag = typeProperty.GetString()!.Trim();
-                foreach (JsonProperty property in element.EnumerateObject())
+                var tag = typeProperty.GetString()!.Trim();
+                foreach (var property in element.EnumerateObject())
                 {
                     if (property.NameEquals(LayoutElementDto.TypeProperty) || known.Contains(property.Name))
+                    {
                         continue;
+                    }
 
-                    if (!packsByKey.TryGetValue($"{tag}/{property.Name}", out HashSet<string>? packs))
+                    if (!packsByKey.TryGetValue($"{tag}/{property.Name}", out var packs))
+                    {
                         packsByKey[$"{tag}/{property.Name}"] = packs = [];
+                    }
+
                     packs.Add(pack);
                 }
             }
 
-            foreach (JsonProperty property in element.EnumerateObject())
+            foreach (var property in element.EnumerateObject())
+            {
                 Collect(property.Value, pack, modelled, packsByKey);
+            }
         }
         else if (element.ValueKind == JsonValueKind.Array)
         {
-            foreach (JsonElement item in element.EnumerateArray())
+            foreach (var item in element.EnumerateArray())
+            {
                 Collect(item, pack, modelled, packsByKey);
+            }
         }
     }
 
@@ -139,18 +146,22 @@ public class LayoutSchemaCoverageTests
     {
         var result = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in LayoutElementDtoConverter.KnownTypes)
+        {
             result[entry.Key] = JsonNamesOf(entry.Value);
+        }
+
         return result;
     }
 
     static HashSet<string> JsonNamesOf(Type type)
     {
         var names = new HashSet<string>();
-        foreach (PropertyInfo property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
             var attribute = property.GetCustomAttribute<JsonPropertyNameAttribute>();
             names.Add(attribute?.Name ?? LayoutSchema.Options.PropertyNamingPolicy!.ConvertName(property.Name));
         }
+
         return names;
     }
 }

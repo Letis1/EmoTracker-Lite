@@ -1,6 +1,5 @@
-#nullable enable
-using System.Linq;
 using EmoTracker.Data.Items;
+using System.Linq;
 using Xunit;
 
 namespace EmoTracker.Data.Tests.Items;

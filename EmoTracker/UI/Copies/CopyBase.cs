@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 
-namespace EmoTracker.UI;
+namespace EmoTracker.UI.Copies;
 
 public abstract class CopyBase : INotifyPropertyChanged
 {

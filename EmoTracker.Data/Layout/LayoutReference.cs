@@ -1,30 +1,27 @@
-using EmoTracker.Core;
+namespace EmoTracker.Data.Layout;
 
-namespace EmoTracker.Data.Layout
+public class LayoutReference : LayoutItem
 {
-    public class LayoutReference : LayoutItem
+    public string Key { get; private set; }
+
+    Layout _layout;
+
+    public Layout Layout
     {
-        private string _key;
-        public string Key => _key;
-
-        Layout mLayout;
-
-        public Layout Layout
+        get => _layout;
+        set
         {
-            get { return mLayout; }
-            set
-            {
-                if (ReferenceEquals(mLayout, value)) return;
-                NotifyPropertyChanging();
-                mLayout = value;
-                NotifyPropertyChanged();
-            }
-        }
+            if (ReferenceEquals(_layout, value)) { return; }
 
-        internal void InitializePack(string key, Layout layout)
-        {
-            _key = key;
-            mLayout = layout;
+            NotifyPropertyChanging();
+            _layout = value;
+            NotifyPropertyChanged();
         }
+    }
+
+    internal void InitializePack(string key, Layout layout)
+    {
+        Key = key;
+        _layout = layout;
     }
 }

@@ -1,10 +1,11 @@
 #nullable enable
-using EmoTracker.Data;
+using EmoTracker.Data.Abstracts;
 using EmoTracker.Data.Locations;
 using EmoTracker.Data.Media;
+using EmoTracker.UI.Requests;
 using System;
 
-namespace EmoTracker.UI;
+namespace EmoTracker.UI.Copies;
 
 public sealed class SectionCopy(Section model) : CopyBase
 {
@@ -67,7 +68,7 @@ public sealed class SectionCopy(Section model) : CopyBase
     {
         TrackerRequests.Submit($"Clearing {Name}", Model, () =>
         {
-            uint available = Model.AvailableChestCount;
+            var available = Model.AvailableChestCount;
             Model.AvailableChestCount = Model.ClearAsGroup || available == 0 ? 0 : available - 1;
         });
     }
@@ -76,14 +77,14 @@ public sealed class SectionCopy(Section model) : CopyBase
     {
         TrackerRequests.Submit($"Restoring {Name}", Model, () =>
         {
-            uint count = Model.ChestCount;
+            var count = Model.ChestCount;
             Model.AvailableChestCount = Model.ClearAsGroup ? count : Math.Min(count, Model.AvailableChestCount + 1);
         });
     }
 
     internal void Apply(SectionSnapshot snapshot, TrackerCopies copies)
     {
-        ItemCopy? capturedItem = snapshot.CapturedItem == null ? null : copies.Item(snapshot.CapturedItem);
+        var capturedItem = snapshot.CapturedItem == null ? null : copies.Item(snapshot.CapturedItem);
 
         Set(ref _name, snapshot.Name, nameof(Name));
         Set(ref _thumbnail, snapshot.Thumbnail, nameof(Thumbnail));
@@ -97,10 +98,12 @@ public sealed class SectionCopy(Section model) : CopyBase
         Set(ref _chestCount, snapshot.ChestCount, nameof(ChestCount));
         Set(ref _availableChestCount, snapshot.AvailableChestCount, nameof(AvailableChestCount));
         Set(ref _clearAsGroup, snapshot.ClearAsGroup, nameof(ClearAsGroup));
-        Set(ref _alwaysAllowChestManipulation, snapshot.AlwaysAllowChestManipulation, nameof(AlwaysAllowChestManipulation));
+        Set(ref _alwaysAllowChestManipulation, snapshot.AlwaysAllowChestManipulation,
+            nameof(AlwaysAllowChestManipulation));
         Set(ref _openChestImage, snapshot.OpenChestImage, nameof(OpenChestImage));
         Set(ref _closedChestImage, snapshot.ClosedChestImage, nameof(ClosedChestImage));
         Set(ref _unavailableOpenChestImage, snapshot.UnavailableOpenChestImage, nameof(UnavailableOpenChestImage));
-        Set(ref _unavailableClosedChestImage, snapshot.UnavailableClosedChestImage, nameof(UnavailableClosedChestImage));
+        Set(ref _unavailableClosedChestImage, snapshot.UnavailableClosedChestImage,
+            nameof(UnavailableClosedChestImage));
     }
 }

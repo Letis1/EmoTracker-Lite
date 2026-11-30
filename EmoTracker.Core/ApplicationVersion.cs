@@ -1,19 +1,10 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using System.Reflection;
 
-namespace EmoTracker.Core
+namespace EmoTracker.Core;
+
+public static class ApplicationVersion
 {
-    public static class ApplicationVersion
-    {
-        public static Version Current
-        {
-            get
-            {
-                return System.Reflection.Assembly.GetEntryAssembly().GetName().Version;
-            }
-        }
-    }
+    public static Version Current =>
+        (Assembly.GetEntryAssembly() ?? typeof(ApplicationVersion).Assembly).GetName().Version ?? new Version();
 }

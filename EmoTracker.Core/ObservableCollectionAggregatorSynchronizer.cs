@@ -2,283 +2,284 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
+using System.Diagnostics;
 using System.Linq;
-using System.Text;
 using System.Threading;
-using System.Threading.Tasks;
 
-namespace EmoTracker.Core
+namespace EmoTracker.Core;
+
+public class ObservableCollectionAggregatorSynchronizer<TSrc, TDst> : IDisposable
 {
-    public class ObservableCollectionAggregatorSynchronizer<SrcType, DstType> : IDisposable
+    class ListSegment
     {
-        class ListSegment
-        {
-            public IReadOnlyCollection<SrcType> Source;
-            public INotifyCollectionChanged SourceChangeTracking;
-            public int BaseIndex = 0;
+        public readonly IReadOnlyCollection<TSrc> Source;
+        public readonly INotifyCollectionChanged SourceChangeTracking;
+        public int BaseIndex = 0;
 
-            public ListSegment(IReadOnlyCollection<SrcType> source, int baseIdx)
+        public ListSegment(IReadOnlyCollection<TSrc> source, int baseIdx)
+        {
+            Source = source;
+            SourceChangeTracking = (INotifyCollectionChanged)Source;
+            BaseIndex = baseIdx;
+        }
+    }
+
+    readonly List<ListSegment> _segments = [];
+    readonly ObservableCollection<TDst> _dest;
+    readonly Func<TSrc, TDst> _itemConverter;
+    CancellationToken _cancellationToken;
+
+    public bool EnableDispose { get; set; }
+
+    public ObservableCollectionAggregatorSynchronizer(ObservableCollection<TDst> dest,
+        Func<TSrc, TDst> itemConverter, params IReadOnlyCollection<TSrc>[] sources)
+    {
+        _dest = dest;
+        _itemConverter = itemConverter;
+
+        foreach (var source in sources)
+        {
+            AddSource(source);
+        }
+    }
+
+    public ObservableCollectionAggregatorSynchronizer(ObservableCollection<TDst> dest,
+        Func<TSrc, TDst> itemConverter, CancellationToken cancellationToken,
+        params IReadOnlyCollection<TSrc>[] sources)
+    {
+        _dest = dest;
+        _itemConverter = itemConverter;
+        _cancellationToken = cancellationToken;
+
+        foreach (var source in sources)
+        {
+            AddSource(source);
+        }
+    }
+
+    public void AddSource(IReadOnlyCollection<TSrc> source)
+    {
+        if (source != null)
+        {
+            var newSegment = new ListSegment(source, _dest.Count);
+            _segments.Add(newSegment);
+
+            foreach (var item in source)
             {
-                Source = source;
-                SourceChangeTracking = (INotifyCollectionChanged)Source;
-                BaseIndex = baseIdx;
+                AddItem(source, item);
             }
+
+            newSegment.SourceChangeTracking.CollectionChanged += SourceCollectionChanged;
+        }
+    }
+
+    public void RemoveSource(IReadOnlyCollection<TSrc> source)
+    {
+        foreach (var item in source)
+        {
+            RemoveItem(source, 0, item);
         }
 
-        private List<ListSegment> Segments = new List<ListSegment>();
-        private ObservableCollection<DstType> mDest;
-        private Func<SrcType, DstType> mItemConverter;
-        private CancellationToken mCancellationToken;
-
-        public bool EnableDispose
+        foreach (var segment in _segments)
         {
-            get;
-            set;
-        }
-
-        public ObservableCollectionAggregatorSynchronizer(ObservableCollection<DstType> dest, Func<SrcType, DstType> itemConverter, params IReadOnlyCollection<SrcType>[] sources)
-        {
-            mDest = dest;
-            mItemConverter = itemConverter;
-
-            foreach (IReadOnlyCollection<SrcType> source in sources)
+            if (segment.Source == source)
             {
-                AddSource(source);
-            }
-        }
-
-        public ObservableCollectionAggregatorSynchronizer(ObservableCollection<DstType> dest, Func<SrcType, DstType> itemConverter, CancellationToken cancellationToken, params IReadOnlyCollection<SrcType>[] sources)
-        {
-            mDest = dest;
-            mItemConverter = itemConverter;
-            mCancellationToken = cancellationToken;
-
-            foreach (IReadOnlyCollection<SrcType> source in sources)
-            {
-                AddSource(source);
-            }
-        }
-
-        public void AddSource(IReadOnlyCollection<SrcType> source)
-        {
-            if (source != null)
-            {
-                ListSegment newSegment = new ListSegment(source, mDest.Count);
-                Segments.Add(newSegment);
-
-                foreach (SrcType item in source)
-                {
-                    AddItem(source, item);
-                }
-
-                newSegment.SourceChangeTracking.CollectionChanged += SourceCollectionChanged;
-            }
-        }
-
-        public void RemoveSource(IReadOnlyCollection<SrcType> source)
-        {
-            foreach (SrcType item in source)
-            {
-                RemoveItem(source, 0, item);
-            }
-
-            foreach (ListSegment segment in Segments)
-            {
-                if (segment.Source == source)
-                {
-                    segment.SourceChangeTracking.CollectionChanged -= SourceCollectionChanged;
-                    Segments.Remove(segment);
-                    break;
-                }
-            }
-        }
-
-        void OffsetSegmentBaseIndices(int startingSegmentIdx, int offset)
-        {
-            for (int i = startingSegmentIdx; i < Segments.Count; ++i)
-            {
-                Segments[i].BaseIndex += offset;
-            }
-        }
-
-        void AddItem(IReadOnlyCollection<SrcType> source, SrcType srcItem)
-        {
-            for (int nSegIdx = 0; nSegIdx < Segments.Count; ++nSegIdx)
-            {
-                ListSegment segment = Segments[nSegIdx];
-                if (segment.Source == source)
-                {
-                    DstType dstItem = mItemConverter(srcItem);
-
-                    if (nSegIdx < Segments.Count - 1)
-                    {
-                        ListSegment nextSegment = Segments[nSegIdx + 1];
-                        mDest.Insert(nextSegment.BaseIndex, dstItem);
-
-                        OffsetSegmentBaseIndices(nSegIdx + 1, 1);
-                    }
-                    else
-                    {
-                        mDest.Add(dstItem);
-                    }
-                }
-            }
-        }
-
-        void InsertItem(IReadOnlyCollection<SrcType> source, int index, SrcType srcItem)
-        {
-            for (int nSegIdx = 0; nSegIdx < Segments.Count; ++nSegIdx)
-            {
-                ListSegment segment = Segments[nSegIdx];
-                if (segment.Source == source)
-                {
-                    DstType dstItem = mItemConverter(srcItem);
-                    
-                    int dstIdx = segment.BaseIndex + index;
-                    if (dstIdx < mDest.Count)
-                    {
-                        mDest.Insert(dstIdx, dstItem);
-                    }
-                    else
-                    {
-                        System.Diagnostics.Debug.Assert(dstIdx == mDest.Count);
-                        mDest.Add(dstItem);
-                    }
-
-                    OffsetSegmentBaseIndices(nSegIdx + 1, 1);
-                }
-            }
-        }
-
-        protected void DisposeCreatedItem(DstType item)
-        {
-            IDisposable d = item as IDisposable;
-            if (d != null && EnableDispose)
-                d.Dispose();
-        }
-
-        void RemoveItem(IReadOnlyCollection<SrcType> source, int idx, SrcType item)
-        {
-            for (int nSegIdx = 0; nSegIdx < Segments.Count; ++nSegIdx)
-            {
-                ListSegment segment = Segments[nSegIdx];
-                if (segment.Source == source)
-                {
-                    DstType dstItem = mDest.ElementAt(segment.BaseIndex + idx);
-                    mDest.RemoveAt(segment.BaseIndex + idx);
-                    OffsetSegmentBaseIndices(nSegIdx + 1, -1);
-
-                    DisposeCreatedItem(dstItem);
-                }
-            }
-        }
-
-        void MoveItem(IReadOnlyCollection<SrcType> source, int fromIdx, int toIdx)
-        {
-            for (int nSegIdx = 0; nSegIdx < Segments.Count; ++nSegIdx)
-            {
-                ListSegment segment = Segments[nSegIdx];
-                if (segment.Source == source)
-                {
-                    mDest.Move(fromIdx + segment.BaseIndex, toIdx + segment.BaseIndex);
-                }
-            }
-        }
-
-        void Clear(IReadOnlyCollection<SrcType> source)
-        {
-            for (int nSegIdx = 0; nSegIdx < Segments.Count; ++nSegIdx)
-            {
-                ListSegment segment = Segments[nSegIdx];
-                if (segment.Source == source)
-                {
-                    if (nSegIdx < Segments.Count - 1)
-                    {
-                        ListSegment nextSegment = Segments[nSegIdx + 1];
-
-                        while (nextSegment.BaseIndex > segment.BaseIndex)
-                        {
-                            mDest.RemoveAt(segment.BaseIndex);
-                            OffsetSegmentBaseIndices(nSegIdx + 1, -1);
-                        }
-                    }
-                    else
-                    {
-                        while (mDest.Count != segment.BaseIndex)
-                        {
-                            mDest.RemoveAt(mDest.Count - 1);
-                        }
-                    }
-                }
-            }
-        }
-
-        void SourceCollectionChanged(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
-        {
-            IReadOnlyCollection<SrcType> source = sender as IReadOnlyCollection<SrcType>;
-
-            if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add)
-            {
-                int idx = e.NewStartingIndex;
-                foreach (SrcType srcItem in e.NewItems)
-                {
-                    InsertItem(source, idx, srcItem);
-                    ++idx;
-                }
-            }
-            else if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Remove)
-            {
-                int idx = e.OldStartingIndex;
-                foreach (SrcType item in e.OldItems)
-                {
-                    RemoveItem(source, idx, item);
-                    ++idx;
-                }
-            }
-            else if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Move)
-            {
-                MoveItem(source, e.OldStartingIndex, e.NewStartingIndex);
-            }
-            else if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset)
-            {
-                Clear(source);
-            }
-        }
-
-        public void Dispose()
-        {
-            foreach (var segment in Segments.ToArray())
-            {
-                RemoveSource(segment.Source);
-            }
-        }
-
-        public void Cancel()
-        {
-            foreach (var segment in Segments.ToArray())
-            {
-                RemoveSource(segment.Source);
+                segment.SourceChangeTracking.CollectionChanged -= SourceCollectionChanged;
+                _segments.Remove(segment);
+                break;
             }
         }
     }
 
-    public class TrivialObservableCollectionAggregatorSynchronizer<T> : ObservableCollectionAggregatorSynchronizer<T, T>
+    void OffsetSegmentBaseIndices(int startingSegmentIdx, int offset)
     {
-        public static T ItemConverter(T src)
+        for (var i = startingSegmentIdx; i < _segments.Count; ++i)
         {
-            return src;
+            _segments[i].BaseIndex += offset;
         }
+    }
 
-        public TrivialObservableCollectionAggregatorSynchronizer(ObservableCollection<T> dest, params IReadOnlyCollection<T>[] sources) :
-            base(dest, ItemConverter, sources)
+    void AddItem(IReadOnlyCollection<TSrc> source, TSrc srcItem)
+    {
+        for (var segmentIndex = 0; segmentIndex < _segments.Count; ++segmentIndex)
         {
-            EnableDispose = false;
-        }
+            var segment = _segments[segmentIndex];
+            if (segment.Source == source)
+            {
+                var dstItem = _itemConverter(srcItem);
 
-        public TrivialObservableCollectionAggregatorSynchronizer(ObservableCollection<T> dest, CancellationToken cancellationToken, params IReadOnlyCollection<T>[] sources) :
-            base(dest, ItemConverter, cancellationToken, sources)
-        {
-            EnableDispose = false;
+                if (segmentIndex < _segments.Count - 1)
+                {
+                    var nextSegment = _segments[segmentIndex + 1];
+                    _dest.Insert(nextSegment.BaseIndex, dstItem);
+
+                    OffsetSegmentBaseIndices(segmentIndex + 1, 1);
+                }
+                else
+                {
+                    _dest.Add(dstItem);
+                }
+            }
         }
+    }
+
+    void InsertItem(IReadOnlyCollection<TSrc> source, int index, TSrc srcItem)
+    {
+        for (var segmentIndex = 0; segmentIndex < _segments.Count; ++segmentIndex)
+        {
+            var segment = _segments[segmentIndex];
+            if (segment.Source == source)
+            {
+                var dstItem = _itemConverter(srcItem);
+
+                var dstIdx = segment.BaseIndex + index;
+                if (dstIdx < _dest.Count)
+                {
+                    _dest.Insert(dstIdx, dstItem);
+                }
+                else
+                {
+                    Debug.Assert(dstIdx == _dest.Count);
+                    _dest.Add(dstItem);
+                }
+
+                OffsetSegmentBaseIndices(segmentIndex + 1, 1);
+            }
+        }
+    }
+
+    protected void DisposeCreatedItem(TDst item)
+    {
+        var d = item as IDisposable;
+        if (d != null && EnableDispose)
+        {
+            d.Dispose();
+        }
+    }
+
+    void RemoveItem(IReadOnlyCollection<TSrc> source, int idx, TSrc item)
+    {
+        for (var segmentIndex = 0; segmentIndex < _segments.Count; ++segmentIndex)
+        {
+            var segment = _segments[segmentIndex];
+            if (segment.Source == source)
+            {
+                var dstItem = _dest.ElementAt(segment.BaseIndex + idx);
+                _dest.RemoveAt(segment.BaseIndex + idx);
+                OffsetSegmentBaseIndices(segmentIndex + 1, -1);
+
+                DisposeCreatedItem(dstItem);
+            }
+        }
+    }
+
+    void MoveItem(IReadOnlyCollection<TSrc> source, int fromIdx, int toIdx)
+    {
+        for (var segmentIndex = 0; segmentIndex < _segments.Count; ++segmentIndex)
+        {
+            var segment = _segments[segmentIndex];
+            if (segment.Source == source)
+            {
+                _dest.Move(fromIdx + segment.BaseIndex, toIdx + segment.BaseIndex);
+            }
+        }
+    }
+
+    void Clear(IReadOnlyCollection<TSrc> source)
+    {
+        for (var segmentIndex = 0; segmentIndex < _segments.Count; ++segmentIndex)
+        {
+            var segment = _segments[segmentIndex];
+            if (segment.Source == source)
+            {
+                if (segmentIndex < _segments.Count - 1)
+                {
+                    var nextSegment = _segments[segmentIndex + 1];
+
+                    while (nextSegment.BaseIndex > segment.BaseIndex)
+                    {
+                        _dest.RemoveAt(segment.BaseIndex);
+                        OffsetSegmentBaseIndices(segmentIndex + 1, -1);
+                    }
+                }
+                else
+                {
+                    while (_dest.Count != segment.BaseIndex)
+                    {
+                        _dest.RemoveAt(_dest.Count - 1);
+                    }
+                }
+            }
+        }
+    }
+
+    void SourceCollectionChanged(object sender, NotifyCollectionChangedEventArgs e)
+    {
+        var source = sender as IReadOnlyCollection<TSrc>;
+
+        if (e.Action == NotifyCollectionChangedAction.Add && e.NewItems != null)
+        {
+            var idx = e.NewStartingIndex;
+            foreach (TSrc srcItem in e.NewItems)
+            {
+                InsertItem(source, idx, srcItem);
+                ++idx;
+            }
+        }
+        else if (e.Action == NotifyCollectionChangedAction.Remove && e.OldItems != null)
+        {
+            var idx = e.OldStartingIndex;
+            foreach (TSrc item in e.OldItems)
+            {
+                RemoveItem(source, idx, item);
+                ++idx;
+            }
+        }
+        else if (e.Action == NotifyCollectionChangedAction.Move)
+        {
+            MoveItem(source, e.OldStartingIndex, e.NewStartingIndex);
+        }
+        else if (e.Action == NotifyCollectionChangedAction.Reset)
+        {
+            Clear(source);
+        }
+    }
+
+    public void Dispose()
+    {
+        foreach (var segment in _segments.ToArray())
+        {
+            RemoveSource(segment.Source);
+        }
+    }
+
+    public void Cancel()
+    {
+        foreach (var segment in _segments.ToArray())
+        {
+            RemoveSource(segment.Source);
+        }
+    }
+}
+
+public class TrivialObservableCollectionAggregatorSynchronizer<T> : ObservableCollectionAggregatorSynchronizer<T, T>
+{
+    public static T ItemConverter(T src)
+    {
+        return src;
+    }
+
+    public TrivialObservableCollectionAggregatorSynchronizer(ObservableCollection<T> dest,
+        params IReadOnlyCollection<T>[] sources) :
+        base(dest, ItemConverter, sources)
+    {
+        EnableDispose = false;
+    }
+
+    public TrivialObservableCollectionAggregatorSynchronizer(ObservableCollection<T> dest,
+        CancellationToken cancellationToken, params IReadOnlyCollection<T>[] sources) :
+        base(dest, ItemConverter, cancellationToken, sources)
+    {
+        EnableDispose = false;
     }
 }

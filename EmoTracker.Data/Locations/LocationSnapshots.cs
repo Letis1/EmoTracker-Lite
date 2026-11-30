@@ -1,4 +1,5 @@
 #nullable enable
+using EmoTracker.Data.Abstracts;
 using EmoTracker.Data.Media;
 using EmoTracker.Data.Notes;
 using System.Collections.Generic;
@@ -33,8 +34,8 @@ public sealed record LocationSnapshot(
             location.AccessibilityLevel,
             location.HasVisibleSections,
             location.HasAvailableItems,
-            location.Sections.ToArray(),
-            location.BadgeItems.Select(b => new BadgeSnapshot(b.Image, b.OffsetX, b.OffsetY)).ToArray(),
+            [.. location.Sections],
+            [.. location.BadgeItems.Select(b => new BadgeSnapshot(b.Image, b.OffsetX, b.OffsetY))],
             location.NoteTakingSite,
             location.NoteTakingSite.Empty
         );
@@ -117,11 +118,10 @@ public sealed record MapLocationSnapshot(
     }
 }
 
-public sealed record MapSnapshot(
-    Map Model,
-    string? Name,
-    ImageReference? Image,
-    IReadOnlyList<MapLocation> Locations)
+public sealed record MapSnapshot(Map Model, string? Name, ImageReference? Image, IReadOnlyList<MapLocation> Locations)
 {
-    internal static MapSnapshot Of(Map map) => new MapSnapshot(map, map.Name, map.Image, map.Locations.ToArray());
+    internal static MapSnapshot Of(Map map)
+    {
+        return new MapSnapshot(map, map.Name, map.Image, [.. map.Locations]);
+    }
 }

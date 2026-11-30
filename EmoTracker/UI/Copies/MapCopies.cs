@@ -4,7 +4,7 @@ using EmoTracker.Data.Media;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace EmoTracker.UI;
+namespace EmoTracker.UI.Copies;
 
 public sealed class MapLocationCopy(MapLocation model) : CopyBase
 {
@@ -43,7 +43,7 @@ public sealed class MapLocationCopy(MapLocation model) : CopyBase
 
     internal void Apply(MapLocationSnapshot snapshot, TrackerCopies copies)
     {
-        LocationCopy? location = snapshot.Location == null ? null : copies.Location(snapshot.Location);
+        var location = snapshot.Location == null ? null : copies.Location(snapshot.Location);
 
         Set(ref _location, location, nameof(Location));
         Set(ref _x, snapshot.X, nameof(X));
@@ -76,6 +76,6 @@ public sealed class MapCopy(Map model) : CopyBase
     {
         Set(ref _name, snapshot.Name, nameof(Name));
         Set(ref _image, snapshot.Image, nameof(Image));
-        SetList(ref _locations, snapshot.Locations.Select(copies.MapLocation).ToArray(), nameof(Locations));
+        SetList(ref _locations, [.. snapshot.Locations.Select(copies.MapLocation)], nameof(Locations));
     }
 }

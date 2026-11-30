@@ -1,18 +1,13 @@
-using EmoTracker.Data.Locations;
-using EmoTracker.Data.Media;
 using EmoTracker.Data.Packages;
 using EmoTracker.Data.Packages.Schema;
-using EmoTracker.Data.Settings;
 using System;
-using System.Collections.Generic;
 using System.IO;
 
 namespace EmoTracker.Data.Sessions;
 
 public static class PackageLoader
 {
-    [field: ThreadStatic]
-    internal static bool IsLoading { get; private set; }
+    [field: ThreadStatic] internal static bool IsLoading { get; private set; }
 
     internal static void LoadCandidateInto(
         TrackerState target,
@@ -70,6 +65,7 @@ public static class PackageLoader
                 progress?.Report("Loading locations…");
                 LoadPhaseTiming.Time("load: locations", () => target.Locations.LegacyLoad(package, target));
             }
+
             target.Scripts.Output("Package Load Finished");
         }
         finally
@@ -118,8 +114,8 @@ public static class PackageLoader
     {
         if (package == null) { return; }
 
-        bool bLoadedSettings = false;
-        using (Stream s = package.Open("settings.json", target.PackageInstance?.ActiveVariant))
+        var loadedSettings = false;
+        using (var s = package.Open("settings.json", target.PackageInstance?.ActiveVariant))
         {
             if (s != null)
             {
@@ -129,14 +125,14 @@ public static class PackageLoader
                     try
                     {
                         using var reader = new StreamReader(s);
-                        PackageSettingsDto settings = PackageSchema.ParsePackageSettings(reader.ReadToEnd());
+                        var settings = PackageSchema.ParsePackageSettings(reader.ReadToEnd());
                         if (settings != null)
                         {
                             Apply(target, settings);
                             target.Locations.RuleCache.Enabled = settings.EnableAccessibilityRuleCaching ?? true;
                         }
 
-                        bLoadedSettings = true;
+                        loadedSettings = true;
                     }
                     catch (Exception e)
                     {
@@ -146,17 +142,19 @@ public static class PackageLoader
             }
         }
 
-        if (bLoadedSettings) { return; }
+        if (loadedSettings) { return; }
+
         target.Scripts.OutputWarning("Loading legacy package settings from tracker_layout.json");
         using (new LoggingBlock(target.Scripts))
         {
             try
             {
-                using (Stream s = package.Open("tracker_layout.json", target.PackageInstance?.ActiveVariant))
+                using (var s = package.Open("tracker_layout.json", target.PackageInstance?.ActiveVariant))
                 {
                     if (s == null) { return; }
+
                     using var reader = new StreamReader(s);
-                    PackageSettingsDto settings = PackageSchema.ParsePackageSettings(reader.ReadToEnd());
+                    var settings = PackageSchema.ParsePackageSettings(reader.ReadToEnd());
                     if (settings != null)
                     {
                         Apply(target, settings);

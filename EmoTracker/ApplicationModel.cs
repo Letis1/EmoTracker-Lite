@@ -1,35 +1,43 @@
-#nullable enable annotations
-using Avalonia;
-using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Input;
-using Avalonia.Threading;
+#nullable enable
 using EmoTracker.Core;
 using EmoTracker.Core.Services;
 using EmoTracker.Data;
+using EmoTracker.Data.Abstracts;
+using EmoTracker.Data.AutoTracking;
+using EmoTracker.Data.Debugging;
 using EmoTracker.Data.JSON;
 using EmoTracker.Data.Layout;
 using EmoTracker.Data.Locations;
 using EmoTracker.Data.Packages;
 using EmoTracker.Data.Scripting;
 using EmoTracker.Data.Sessions;
+using EmoTracker.Data.Settings;
 using EmoTracker.Notifications;
+using EmoTracker.Providers.NWA;
+using EmoTracker.Providers.SNI;
 using EmoTracker.Services;
 using EmoTracker.UI;
 using EmoTracker.UI.Converters;
+using EmoTracker.UI.Copies;
 using EmoTracker.UI.Media;
 using EmoTracker.UI.Media.Utility;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
+using EmoTracker.UI.Requests;
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
-using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Timers;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace EmoTracker;
 
@@ -56,48 +64,44 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
 
     public DelegateCommand UninstallPackageCommand { get; private set; }
 
-    bool mIsPackageLoading;
     public bool IsPackageLoading
     {
-        get => mIsPackageLoading;
-        private set => SetProperty(ref mIsPackageLoading, value);
+        get;
+        private set => SetProperty(ref field, value);
     }
 
-    string mPackageLoadStatus;
-    public string PackageLoadStatus
+    public string? PackageLoadStatus
     {
-        get => mPackageLoadStatus;
-        private set => SetProperty(ref mPackageLoadStatus, value);
+        get;
+        private set => SetProperty(ref field, value);
     }
 
-    internal MainWindow MainWindow { get; set; }
+    internal MainWindow? MainWindow { get; set; }
 
-    bool mIsSendingNdi;
     public bool IsSendingNdi
     {
-        get => mIsSendingNdi;
-        set => SetProperty(ref mIsSendingNdi, value);
+        get;
+        set => SetProperty(ref field, value);
     }
 
     void PersistLastActivePackage()
     {
         var pi = PrimaryState?.PackageInstance;
         var pkg = pi?.GamePackage;
-        if (pkg == null) return;
+        if (pi == null || pkg == null) { return; }
 
         var settings = ApplicationSettings.Instance;
         settings.LastActivePackage = pkg.UniqueId;
         settings.LastActivePackageVariant = pi.ActiveVariant?.UniqueId;
     }
 
-    private PackageInstance mActivePackageInstance;
-
-    public PackageInstance ActivePackageInstance
+    public PackageInstance? ActivePackageInstance
     {
-        get { return mActivePackageInstance; }
+        get;
         private set
         {
-            if (!SetProperty(ref mActivePackageInstance, value)) return;
+            if (!SetProperty(ref field, value)) { return; }
+
             NotifyPropertyChanged(nameof(PrimaryState));
             NotifyPropertyChanged(nameof(PrimarySettings));
             NotifyPropertyChanged(nameof(PrimaryNoteTakingSite));
@@ -105,21 +109,19 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         }
     }
 
-    TrackerState mPrimaryState;
+    TrackerState? _primaryState;
 
-    public TrackerState PrimaryState
+    public TrackerState? PrimaryState
     {
         get
         {
             // Falls back to the active package's first state during
             // initial pack-load, before a tab has been selected.
-            if (mPrimaryState != null)
-                return mPrimaryState;
-            return mActivePackageInstance?.State;
+            return _primaryState != null ? _primaryState : (ActivePackageInstance?.State);
         }
         internal set
         {
-            if (!SetProperty(ref mPrimaryState, value)) return;
+            if (!SetProperty(ref _primaryState, value)) { return; }
 
             NotifyPropertyChanged(nameof(PrimarySettings));
             NotifyPropertyChanged(nameof(PrimaryNoteTakingSite));
@@ -135,29 +137,30 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
 
     public bool HasActiveState => PrimaryState != null;
 
-    public SettingsCopy PrimarySettings => TrackerCopies.SettingsFor(PrimaryState);
+    public SettingsCopy? PrimarySettings => TrackerCopies.SettingsFor(PrimaryState);
 
-    public NoteTakingSiteCopy PrimaryNoteTakingSite => TrackerCopies.NoteSiteFor(PrimaryState);
+    public NoteTakingSiteCopy? PrimaryNoteTakingSite => TrackerCopies.NoteSiteFor(PrimaryState);
 
-    public AutoTrackerCopy PrimaryAutoTracker => TrackerCopies.AutoTrackerFor(PrimaryState);
+    public AutoTrackerCopy? PrimaryAutoTracker => TrackerCopies.AutoTrackerFor(PrimaryState);
 
     public string MainWindowTitle
     {
         get
         {
-            if (ActiveGamePackage == null)
-                return "EmoTracker Lite";
+            if (ActiveGamePackage == null) { return "EmoTracker Lite"; }
 
-            if (ActiveGamePackageVariant == null)
-                return $"EmoTracker Lite - {ActiveGamePackage.DisplayName}";
-
-            return $"EmoTracker Lite - {ActiveGamePackage.DisplayName} ({ActiveGamePackageVariant.DisplayName})";
+            return ActiveGamePackageVariant == null
+                ? $"EmoTracker Lite - {ActiveGamePackage.DisplayName}"
+                : $"EmoTracker Lite - {ActiveGamePackage.DisplayName} ({ActiveGamePackageVariant.DisplayName})";
         }
     }
 
-    public Layout BroadcastLayout => PrimaryState?.Layouts?.FindLayout("tracker_broadcast");
+    public Layout? BroadcastLayout => PrimaryState?.Layouts?.FindLayout("tracker_broadcast");
 
-    public void RefreshBroadcastLayout() => NotifyPropertyChanged(nameof(BroadcastLayout));
+    public void RefreshBroadcastLayout()
+    {
+        NotifyPropertyChanged(nameof(BroadcastLayout));
+    }
 
     public ApplicationModel()
     {
@@ -199,7 +202,8 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
 
     void OnHttpImageLoaded(object? sender, EventArgs e)
     {
-        if (_httpRefreshScheduled) return;
+        if (_httpRefreshScheduled) { return; }
+
         _httpRefreshScheduled = true;
         Dispatcher.UIThread.Post(() =>
         {
@@ -211,23 +215,27 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
                 {
                     var resolved = ImageReferenceService.Instance.ResolveImageReference(game.Image);
                     if (resolved != null)
+                    {
                         game.Image.ResolvedImage = resolved;
+                    }
                 }
             }
         }, DispatcherPriority.Background);
     }
 
-    bool mInitialized;
+    bool _initialized;
+
     public void Initialize()
     {
-        if (mInitialized) return;
-        mInitialized = true;
+        if (_initialized) { return; }
+
+        _initialized = true;
 
         ImageReferenceService.Instance.SyncMode = ApplicationSettings.Instance.NoAsyncImages;
         ImageReferenceService.Instance.Start();
 
-        EmoTracker.Data.AutoTracking.AutoTrackingProviderRegistry.Instance.Register(new Providers.NWA.NwaProvider());
-        EmoTracker.Data.AutoTracking.AutoTrackingProviderRegistry.Instance.Register(new Providers.SNI.SniProvider());
+        AutoTrackingProviderRegistry.Instance.Register(new NwaProvider());
+        AutoTrackingProviderRegistry.Instance.Register(new SniProvider());
 
         StartApplicationServices();
 
@@ -236,9 +244,11 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
 
     void ClosePackageInstance(PackageInstance pi)
     {
-        if (pi == null) return;
-        if (ReferenceEquals(pi, mActivePackageInstance))
+        if (ReferenceEquals(pi, ActivePackageInstance))
+        {
             ActivePackageInstance = null;
+        }
+
         // Disposing closes the state's Lua, which belongs to the tracker thread.
         TrackerDispatch.Post(pi.Dispose);
     }
@@ -247,7 +257,7 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
     // state, so that is cleared first, or views told about the change would still see the closing state.
     void CloseActivePackage()
     {
-        TrackerState state = PrimaryState;
+        var state = PrimaryState;
         if (state == null) { return; }
 
         ApplicationSettings.Instance.LastActivePackageVariant = null;
@@ -258,13 +268,13 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
 
     public void CloseState(TrackerState state)
     {
-        if (state == null) return;
         var pi = state.PackageInstance;
         if (pi == null)
         {
             TrackerDispatch.Post(state.Dispose);
             return;
         }
+
         ClosePackageInstance(pi);
     }
 
@@ -273,30 +283,34 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         NotifyPropertyChanged(nameof(PrimaryState));
     }
 
-    private void ShowBroadcastView(object obj) => MainWindow?.ShowBroadcastView();
+    void ShowBroadcastView(object obj)
+    {
+        MainWindow?.ShowBroadcastView();
+    }
 
-    public BroadcastView BroadcastView => MainWindow?.BroadcastView;
+    public BroadcastView? BroadcastView => MainWindow?.BroadcastView;
 
-    private void ShowDeveloperTerminal(object obj)
+    void ShowDeveloperTerminal(object obj)
     {
         var mainWindow = (Application.Current?.ApplicationLifetime
             as IClassicDesktopStyleApplicationLifetime)?.MainWindow as MainWindow;
         mainWindow?.ShowDeveloperTerminal();
     }
 
-    private async void InstallPackage(object obj)
+    async void InstallPackage(object obj)
     {
         var package = (PackageRepositoryEntry)obj;
 
         if (package.ExistingPackage != null)
         {
-            DirectoryInfo packdir = new DirectoryInfo(package.ExistingPackage.OverridePath);
+            var packdir = new DirectoryInfo(package.ExistingPackage.OverridePath);
 
             if (packdir.Exists)
             {
-                string msg = $"You have user overrides in place for {package.Name} which may cause issues after updating. Do you want to backup and disable your overrides prior to updating?";
-                string caption = "Uninstall Package";
-                bool? res = await DialogService.ShowYesNoCancelAsync(caption, msg);
+                var msg =
+                    $"You have user overrides in place for {package.Name} which may cause issues after updating. Do you want to backup and disable your overrides prior to updating?";
+                var caption = "Uninstall Package";
+                var res = await DialogService.ShowYesNoCancelAsync(caption, msg);
 
                 switch (res)
                 {
@@ -307,31 +321,33 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
                         break;
 
                     case true:
-                        BackupOverrideResult bores = package.BackupOverride();
+                        var bores = package.BackupOverride();
 
                         switch (bores)
                         {
                             case BackupOverrideResult.Failed:
-                                msg = $"Unable to backup {package.Name} overrides. Check to make sure that no other application is using the folder or you do not have a backup instance already. Canceling update";
+                                msg =
+                                    $"Unable to backup {package.Name} overrides. Check to make sure that no other application is using the folder or you do not have a backup instance already. Canceling update";
                                 caption = "Backup Failed";
-                                await DialogService.ShowOKAsync(caption, msg);
+                                await DialogService.ShowOkAsync(caption, msg);
                                 return;
 
                             case BackupOverrideResult.Success:
                                 break;
                         }
+
                         break;
                 }
             }
         }
 
-        bool firstPackage = !PackageManager.Instance.InstalledPackages.Any();
-        bool wasActive = package.ExistingPackage != null && IsActivePackage(package.UID);
-        string activeVariant = PrimaryState?.PackageInstance?.ActiveVariant?.UniqueId;
+        var firstPackage = !PackageManager.Instance.InstalledPackages.Any();
+        var wasActive = package.ExistingPackage != null && IsActivePackage(package.Uid);
+        var activeVariant = PrimaryState?.PackageInstance?.ActiveVariant?.UniqueId;
 
         if (!await package.InstallAsync()) { return; }
 
-        GamePack installed = package.ExistingPackage;
+        var installed = package.ExistingPackage;
         if (installed == null) { return; }
 
         if (wasActive)
@@ -344,22 +360,24 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
         }
     }
 
-    private async void UninstallPackage(object obj)
+    async void UninstallPackage(object obj)
     {
         var package = (PackageRepositoryEntry)obj;
 
-        string msg = $"You are about to uninstall \"{package.Name}\". This will remove all the files associated with the package as well as the overrides. Do you wish to continue?";
-        string caption = "Uninstall Package";
-        bool res = await DialogService.ShowYesNoAsync(caption, msg);
+        var msg =
+            $"You are about to uninstall \"{package.Name}\". This will remove all the files associated with the package as well as the overrides. Do you wish to continue?";
+        var caption = "Uninstall Package";
+        var res = await DialogService.ShowYesNoAsync(caption, msg);
 
         if (!res) { return; }
 
-        bool wasActive = IsActivePackage(package.UID);
-        UninstallResult ures = package.Uninstall();
+        var wasActive = IsActivePackage(package.Uid);
+        var ures = package.Uninstall();
         if (wasActive && ures != UninstallResult.FailedUninstall)
         {
             CloseActivePackage();
         }
+
         switch (ures)
         {
             case UninstallResult.Success:
@@ -367,23 +385,22 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
             case UninstallResult.FailedUninstall:
                 msg = $"Failed to uninstall \"{package.Name}\". Another application may be using its files.";
                 caption = "Failed to Uninstall";
-                await DialogService.ShowOKAsync(caption, msg);
+                await DialogService.ShowOkAsync(caption, msg);
                 break;
             case UninstallResult.FailedOverrides:
                 msg = $"Failed to remove \"{package.Name}\" overrides folder. You will need to remove it manually";
                 caption = "Failed to Remove Overrides";
-                await DialogService.ShowOKAsync(caption, msg);
+                await DialogService.ShowOkAsync(caption, msg);
                 break;
         }
     }
 
-    private bool CanUninstallPackage(object obj)
+    bool CanUninstallPackage(object? obj)
     {
-        var package = (PackageRepositoryEntry)obj;
-        return package?.ExistingPackage != null;
+        return obj is PackageRepositoryEntry { ExistingPackage: not null };
     }
 
-    private void OpenPackOverrideFolderHandler(object obj)
+    void OpenPackOverrideFolderHandler(object obj)
     {
         if (ActiveGamePackage != null && !string.IsNullOrWhiteSpace(ActiveGamePackage.OverridePath))
         {
@@ -392,64 +409,73 @@ public class ApplicationModel : ObservableSingleton<ApplicationModel>, ICodeProv
                 Directory.CreateDirectory(ActiveGamePackage.OverridePath);
             }
             catch { }
+
             ;
 
             if (Directory.Exists(ActiveGamePackage.OverridePath))
+            {
                 WindowService.OpenFolder(ActiveGamePackage.OverridePath);
+            }
             else
-                PushMarkdownNotification(NotificationType.Error, string.Format(
-                    @"### Cannot open override folder
-Failed to find or create the active pack's override folder at `{0}`.",
-                    ActiveGamePackage.OverridePath)
+            {
+                PushMarkdownNotification(NotificationType.Error, $@"### Cannot open override folder
+Failed to find or create the active pack's override folder at `{ActiveGamePackage.OverridePath}`."
                 );
+            }
         }
     }
 
-    private void ExportPackageOverrideHandler(object obj)
+    void ExportPackageOverrideHandler(object obj)
     {
         if (ActiveGamePackage != null)
         {
-            string filename = obj as string;
+            var filename = obj as string;
             if (!string.IsNullOrWhiteSpace(filename))
             {
                 ActiveGamePackage.ExportUserOverride(filename);
             }
             else
             {
-                OverrideExportDialog dialog = new OverrideExportDialog();
-                _ = dialog.ShowDialog(
-                    (Application.Current?.ApplicationLifetime as
-                        IClassicDesktopStyleApplicationLifetime)?.MainWindow);
+                if ((Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow
+                    is Window owner)
+                {
+                    _ = new OverrideExportDialog().ShowDialog(owner);
+                }
             }
         }
     }
 
-    private void ShowPackManagerHandler(object obj)
+    void ShowPackManagerHandler(object obj)
     {
-        PackageManagerWindow window = new PackageManagerWindow();
-        _ = window.ShowDialog(
-            (Application.Current?.ApplicationLifetime as
-                IClassicDesktopStyleApplicationLifetime)?.MainWindow);
+        if ((Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow
+            is Window owner)
+        {
+            _ = new PackageManagerWindow().ShowDialog(owner);
+        }
 
         WindowService.FocusMainWindow();
     }
 
-    Action<Exception> ReportFailure(string title) => e =>
+    Action<Exception> ReportFailure(string title)
     {
-        Log.Error(e, title);
-        PushMarkdownNotification(NotificationType.Error, $"### {title}\n{e.Message}");
-    };
+        return e =>
+        {
+            Log.Error(e, title);
+            PushMarkdownNotification(NotificationType.Error, $"### {title}\n{e.Message}");
+        };
+    }
 
-    private async Task RefreshHandler(object param)
+    async Task RefreshHandler(object param)
     {
         WindowService.SetCursor(new Cursor(StandardCursorType.Wait));
         try
         {
             if (ApplicationSettings.Instance.PromptOnRefreshClose)
             {
-                bool result = await DialogService.ShowYesNoAsync("Warning!", "Refreshing will cause you to lose all unsaved progress. Are you sure you want to refresh?", defaultYes: false);
-                if (!result)
-                    return;
+                var result = await DialogService.ShowYesNoAsync("Warning!",
+                    "Refreshing will cause you to lose all unsaved progress. Are you sure you want to refresh?",
+                    defaultYes: false);
+                if (!result) { return; }
             }
 
             await ReloadFromUiAsync();
@@ -461,15 +487,16 @@ Failed to find or create the active pack's override folder at `{0}`.",
         }
     }
 
-    private async void ResetUserDataHandler(object param)
+    async void ResetUserDataHandler(object param)
     {
         if (ActiveGamePackage != null)
         {
             if (ApplicationSettings.Instance.PromptOnRefreshClose)
             {
-                bool result = await DialogService.ShowYesNoAsync("Warning!", "Clearing overrides will cause you to lose all unsaved progress. Are you sure you want to continue?", defaultYes: false);
-                if (!result)
-                    return;
+                var result = await DialogService.ShowYesNoAsync("Warning!",
+                    "Clearing overrides will cause you to lose all unsaved progress. Are you sure you want to continue?",
+                    defaultYes: false);
+                if (!result) { return; }
             }
 
             ActiveGamePackage.ResetUserOverrides();
@@ -479,136 +506,149 @@ Failed to find or create the active pack's override folder at `{0}`.",
         WindowService.FocusMainWindow();
     }
 
-    private async Task ActivatePackHandler(object obj)
+    async Task ActivatePackHandler(object obj)
     {
-        GamePack package = obj as GamePack;
-        PackVariant variant = obj as PackVariant;
+        var package = obj as GamePack;
+        var variant = obj as PackVariant;
 
         if (variant != null)
-            await ActivatePackageFromUiAsync(variant.Package, variant);
-        else if (package != null)
-            await ActivatePackageFromUiAsync(package, null);
-    }
-
-        #region -- Visual Adjustments --
-
-    int mMainLayoutScale = 100;
-    public int MainLayoutScale
-    {
-        get { return mMainLayoutScale; }
-        set
         {
-            int filteredValue = Math.Min(Math.Max(value, 100), 500);
-            if (SetProperty(ref mMainLayoutScale, filteredValue))
-                NotifyPropertyChanged(nameof(MainLayoutScaleFactor));
+            await ActivatePackageFromUiAsync(variant.Package, variant);
+        }
+        else if (package != null)
+        {
+            await ActivatePackageFromUiAsync(package, null);
         }
     }
 
-    public double MainLayoutScaleFactor
+    #region -- Visual Adjustments --
+
+    public int MainLayoutScale
     {
-        get { return mMainLayoutScale / 100.0; }
-    }
+        get;
+        set
+        {
+            var filteredValue = Math.Min(Math.Max(value, 100), 500);
+            if (SetProperty(ref field, filteredValue))
+            {
+                NotifyPropertyChanged(nameof(MainLayoutScaleFactor));
+            }
+        }
+    } = 100;
+
+    public double MainLayoutScaleFactor => MainLayoutScale / 100.0;
 
     public void IncrementMainLayoutScale(int steps)
     {
         MainLayoutScale = MainLayoutScale + (steps * 10);
     }
 
-    public void ResetLayoutScale(object obj = null)
+    public void ResetLayoutScale(object? obj = null)
     {
         MainLayoutScale = 100;
     }
 
-        #endregion
+    #endregion
 
-        #region -- Save/Load --
+    #region -- Save/Load --
 
-    string mCurrentSavePath;
+    string? _currentSavePath;
 
-    private async Task OpenHandler(object obj)
+    async Task OpenHandler(object obj)
     {
-        string defaultSaveDataPath = Path.Combine(UserDirectory.Path, "saves");
+        var defaultSaveDataPath = Path.Combine(UserDirectory.Path, "saves");
 
-        string filename = await DialogService.OpenFileAsync("EmoTracker Lite Save File (*.json)|*.json", defaultSaveDataPath);
+        var filename =
+            await DialogService.OpenFileAsync("EmoTracker Lite Save File (*.json)|*.json", defaultSaveDataPath);
         if (filename != null)
         {
-            string failure = await LoadSaveFileAsync(filename);
+            var failure = await LoadSaveFileAsync(filename);
             if (failure != null)
             {
-                await DialogService.ShowOKAsync(
+                await DialogService.ShowOkAsync(
                     "Failed to load save data...",
                     failure);
             }
             else
             {
-                mCurrentSavePath = filename;
+                _currentSavePath = filename;
             }
         }
     }
 
-    private bool CanSave(object obj)
+    bool CanSave(object? obj)
     {
         return ActiveGamePackage != null;
     }
 
-    private Task SaveHandler(object obj)
+    Task SaveHandler(object obj)
     {
-        if (string.IsNullOrWhiteSpace(mCurrentSavePath)) { return SaveAsHandler(obj); }
+        if (string.IsNullOrWhiteSpace(_currentSavePath)) { return SaveAsHandler(obj); }
 
-        SaveProgress(mCurrentSavePath);
+        SaveProgress(_currentSavePath);
         return Task.CompletedTask;
     }
 
-    private async Task SaveAsHandler(object obj)
+    async Task SaveAsHandler(object obj)
     {
-        string defaultSaveDataPath = Path.Combine(UserDirectory.Path, "saves");
+        var defaultSaveDataPath = Path.Combine(UserDirectory.Path, "saves");
 
         try
         {
             if (!Directory.Exists(defaultSaveDataPath))
+            {
                 Directory.CreateDirectory(defaultSaveDataPath);
+            }
         }
         catch
         {
-            PushMarkdownNotification(NotificationType.Error, string.Format(
-                @"### Failed to Save Progress
-Failed to create the default save directory at ```{0}```.",
-                defaultSaveDataPath)
+            PushMarkdownNotification(NotificationType.Error, $@"### Failed to Save Progress
+Failed to create the default save directory at ```{defaultSaveDataPath}```."
             );
         }
 
-        string filename = await DialogService.SaveFileAsync("EmoTracker Lite Save File (*.json)|*.json", defaultSaveDataPath);
+        var filename =
+            await DialogService.SaveFileAsync("EmoTracker Lite Save File (*.json)|*.json", defaultSaveDataPath);
         if (filename != null)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(filename));
+            var directory = Path.GetDirectoryName(filename);
+            if (directory != null)
+            {
+                Directory.CreateDirectory(directory);
+            }
+
             SaveProgress(filename);
         }
     }
 
-    EmoTracker.Data.Debugging.LuaDebugServer mLuaDebugServer;
+    LuaDebugServer? _luaDebugServer;
 
     void StartApplicationServices()
     {
-        if (!UserDirectory.IsDevMode) return;
+        if (!UserDirectory.IsDevMode) { return; }
 
-        int port = EmoTracker.Data.Debugging.LuaDebugServer.DefaultPort;
-        string portEnv = Environment.GetEnvironmentVariable("EMOTRACKER_DAP_PORT");
-        if (!string.IsNullOrEmpty(portEnv) && int.TryParse(portEnv, out int envPort))
+        var port = LuaDebugServer.DefaultPort;
+        var portEnv = Environment.GetEnvironmentVariable("EMOTRACKER_DAP_PORT");
+        if (!string.IsNullOrEmpty(portEnv) && int.TryParse(portEnv, out var envPort))
+        {
             port = envPort;
+        }
 
-        EmoTracker.Data.Debugging.LuaDebuggee.Sink = message => Log.Info("{0}", message);
+        LuaDebuggee.Sink = message => Log.Info("{0}", message);
 
         try
         {
-            mLuaDebugServer = new EmoTracker.Data.Debugging.LuaDebugServer(port);
-            mLuaDebugServer.Start();
+            _luaDebugServer = new LuaDebugServer(port);
+            _luaDebugServer.Start();
             Log.Info("[LuaDbg] DAP server listening on port {0}", port);
-            if (EmoTracker.Data.Debugging.LuaDebuggee.sTrace)
+            if (LuaDebuggee.TraceEnabled)
+            {
                 Log.Info("[LuaDbg] EMOTRACKER_DAP_TRACE is on, verbose tracing enabled");
+            }
         }
         catch (Exception e)
         {
-            mLuaDebugServer = null;
+            _luaDebugServer = null;
             Log.Error(e, "[LuaDbg] Failed to start DAP server");
         }
     }
@@ -616,9 +656,11 @@ Failed to create the default save directory at ```{0}```.",
     public void StopApplicationServices()
     {
         PackageManager.Instance.CancelCatalogRefresh();
-        TrackerDispatch.Post(EmoTracker.Data.AutoTracking.AutoTrackerConnection.Instance.Shutdown);
-        try { mLuaDebugServer?.Stop(); } catch (Exception e) { Log.Warn("Lua debugger failed to stop: {0}", e); }
-        mLuaDebugServer = null;
+        TrackerDispatch.Post(AutoTrackerConnection.Instance.Shutdown);
+        try { _luaDebugServer?.Stop(); }
+        catch (Exception e) { Log.Warn("Lua debugger failed to stop: {0}", e); }
+
+        _luaDebugServer = null;
     }
 
     // Pack scripts run while saving, so the save happens on the tracker and reports back here.
@@ -626,12 +668,12 @@ Failed to create the default save directory at ```{0}```.",
     {
         if (!CanSave(null)) { return; }
 
-        TrackerState? target = PrimaryState;
+        var target = PrimaryState;
         if (target == null) { return; }
 
         TrackerRequests.Submit("Saving progress", target, () =>
         {
-            bool saved = SaveOnTracker(target, path, out string? error);
+            var saved = SaveOnTracker(target, path, out var error);
             Dispatcher.UIThread.Post(() => ReportSave(path, saved, error));
         });
     }
@@ -643,11 +685,12 @@ Failed to create the default save directory at ```{0}```.",
         {
             using (target.Activity.Begin("Saving progress"))
             {
-                bool saved = target.SaveProgress(path);
+                var saved = target.SaveProgress(path);
                 if (saved)
                 {
                     target.MarkClean();
                 }
+
                 return saved;
             }
         }
@@ -662,31 +705,24 @@ Failed to create the default save directory at ```{0}```.",
     {
         if (!saved)
         {
-            string failure = string.Format(
-                @"### Failed to Save Progress
-Failed to save progress to ```{0}```.
+            var failure = $@"### Failed to Save Progress
+Failed to save progress to ```{path}```.
 
-{1}",
-                path,
-                error
-            );
+{error}";
             PushMarkdownNotification(NotificationType.Error, failure);
             return;
         }
 
-        mCurrentSavePath = path;
-        string success = string.Format(
-            @"### Progress Saved
-Successfully saved progress to ```{0}```",
-            path
-        );
+        _currentSavePath = path;
+        var success = $@"### Progress Saved
+Successfully saved progress to ```{path}```";
         PushMarkdownNotification(NotificationType.Message, success);
     }
 
     // Returns why the file could not be restored, or null once it has been.
-    internal async Task<string> LoadSaveFileAsync(string path)
+    internal async Task<string?> LoadSaveFileAsync(string path)
     {
-        if (IsPackageLoading) return "Another pack is still loading.";
+        if (IsPackageLoading) { return "Another pack is still loading."; }
 
         JObject root;
         try
@@ -704,30 +740,40 @@ Successfully saved progress to ```{0}```",
         }
 
         // Workspace files nest the tracker progress under "state".
-        JObject saved = root.GetValue<string>("type") == "emotracker_workspace"
+        var saved = root.GetValue<string>("type") == "emotracker_workspace"
             ? root.GetValue<JObject>("state")
             : root;
-        if (saved == null) return "The file does not contain a saved tracker.";
+        if (saved == null) { return "The file does not contain a saved tracker."; }
 
-        string packageUID = saved.GetValue<string>("package_uid");
-        if (string.IsNullOrWhiteSpace(packageUID)) return "The file does not name a pack.";
+        var packageUid = saved.GetValue<string>("package_uid");
+        if (string.IsNullOrWhiteSpace(packageUid)) { return "The file does not name a pack."; }
 
-        var package = PackageManager.Instance.FindInstalledPackage(packageUID);
-        if (package == null) return $"The pack \"{packageUID}\" is not installed.";
+        var package = PackageManager.Instance.FindInstalledPackage(packageUid);
+        if (package == null)
+        {
+            return $"The pack \"{packageUid}\" is not installed.";
+        }
 
         if (!Version.TryParse(saved.GetValue<string>("package_version"), out var packVersion))
+        {
             return "The file does not record a valid pack version.";
+        }
 
         if (package.Version != packVersion)
-            return $"It was saved with version {packVersion} of {package.DisplayName}, but version {package.Version} is installed.";
+        {
+            return
+                $"It was saved with version {packVersion} of {package.DisplayName}, but version {package.Version} is installed.";
+        }
 
-        string packageVariantUID = saved.GetValue<string>("package_variant_uid");
-        var variant = package.FindVariant(packageVariantUID);
-        if (!string.IsNullOrWhiteSpace(packageVariantUID) && variant == null)
-            return $"{package.DisplayName} has no variant \"{packageVariantUID}\".";
+        var packageVariantUid = saved.GetValue<string>("package_variant_uid");
+        var variant = package.FindVariant(packageVariantUid);
+        if (!string.IsNullOrWhiteSpace(packageVariantUid) && variant == null)
+        {
+            return $"{package.DisplayName} has no variant \"{packageVariantUid}\".";
+        }
 
         // Whether a save fits the pack is only known after restoring it, so it goes into a candidate state.
-        bool loaded = await LoadAndActivateCandidateAsync(
+        var loaded = await LoadAndActivateCandidateAsync(
             package,
             variant,
             $"save file {path}",
@@ -749,8 +795,7 @@ Successfully saved progress to ```{0}```",
                     state.Scripts?.InvokeStandardCallback(StandardCallback.PackReady);
                 }
 
-                if (!restored)
-                    throw new InvalidDataException("The saved tracker state could not be restored.");
+                if (!restored) { throw new InvalidDataException("The saved tracker state could not be restored."); }
 
                 state.Scripts?.Output("Finished loading save game \"{0}\"", path);
             },
@@ -759,84 +804,87 @@ Successfully saved progress to ```{0}```",
         return loaded ? null : "The saved data does not match the contents of the installed pack.";
     }
 
-        #endregion
+    #endregion
 
-        #region -- Assistance --
+    #region -- Assistance --
 
-    private bool CanOpenPackageDocumentation(object obj = null)
+    bool CanOpenPackageDocumentation(object? obj = null)
     {
         if (ActiveGamePackage != null)
         {
-            PackageRepositoryEntry entry = PackageManager.Instance.FindRepositoryEntry(ActiveGamePackage.UniqueId);
-            if (entry != null && !string.IsNullOrWhiteSpace(entry.DocumentationURL))
-                return true;
+            var entry = PackageManager.Instance.FindRepositoryEntry(ActiveGamePackage.UniqueId);
+            if (entry != null && !string.IsNullOrWhiteSpace(entry.DocumentationUrl)) { return true; }
         }
 
         return false;
     }
 
-    private void OpenPackageDocumentation(object obj = null)
+    void OpenPackageDocumentation(object? obj = null)
     {
         if (ActiveGamePackage != null)
         {
-            PackageRepositoryEntry entry = PackageManager.Instance.FindRepositoryEntry(ActiveGamePackage.UniqueId);
-            if (entry != null && !string.IsNullOrWhiteSpace(entry.DocumentationURL))
-                WindowService.OpenUrl(entry.DocumentationURL);
+            var entry = PackageManager.Instance.FindRepositoryEntry(ActiveGamePackage.UniqueId);
+            if (entry != null && !string.IsNullOrWhiteSpace(entry.DocumentationUrl))
+            {
+                WindowService.OpenUrl(entry.DocumentationUrl);
+            }
         }
     }
 
-        #endregion
+    #endregion
 
-#region -- ICodeProvider --
+    #region -- ICodeProvider --
 
-    private void GetFilteredCodeAndProvider(ref string code, out ICodeProvider provider)
+    void GetFilteredCodeAndProvider(ref string code, out ICodeProvider? provider)
     {
         var ps = PrimaryState;
 #pragma warning disable CS0618 // legacy fallback before pack-load
-        provider = (ICodeProvider)ps?.Items;
+        provider = ps?.Items;
 #pragma warning restore CS0618
 
         if (code.StartsWith("@"))
         {
             code = code.Substring(1, code.Length - 1);
 #pragma warning disable CS0618 // legacy fallback before pack-load
-            provider = (ICodeProvider)ps?.Locations;
+            provider = ps?.Locations;
 #pragma warning restore CS0618
         }
         else if (code.StartsWith("$"))
         {
             code = code.Substring(1, code.Length - 1);
 #pragma warning disable CS0618 // legacy fallback before pack-load
-            provider = (ICodeProvider)(ps?.Scripts as ScriptManager);
+            provider = ps?.Scripts as ScriptManager;
 #pragma warning restore CS0618
         }
     }
 
-    public object FindObjectForCode(string code)
+    public object? FindObjectForCode(string code)
     {
-        ICodeProvider provider;
-        GetFilteredCodeAndProvider(ref code, out provider);
-
-        return provider.FindObjectForCode(code);
+        GetFilteredCodeAndProvider(ref code, out var provider);
+        return provider?.FindObjectForCode(code);
     }
 
     public uint ProviderCountForCode(string code, out AccessibilityLevel maxAccessibility)
     {
-        ICodeProvider provider;
-        GetFilteredCodeAndProvider(ref code, out provider);
+        GetFilteredCodeAndProvider(ref code, out var provider);
+        if (provider == null)
+        {
+            maxAccessibility = AccessibilityLevel.None;
+            return 0;
+        }
 
         return provider.ProviderCountForCode(code, out maxAccessibility);
     }
 
-#endregion
+    #endregion
 
-#region -- Package Load --
+    #region -- Package Load --
 
     internal async Task ReloadFromUiAsync()
     {
         var pi = PrimaryState?.PackageInstance;
         var package = pi?.GamePackage;
-        if (package == null || IsPackageLoading) return;
+        if (pi == null || package == null || IsPackageLoading) { return; }
 
         ExpireAllNotifications();
         await LoadAndActivateCandidateAsync(
@@ -846,12 +894,12 @@ Successfully saved progress to ```{0}```",
             $"### Couldn't refresh tracker\n\n`{package.DisplayName}` could not be reloaded.");
     }
 
-    internal async Task ActivatePackageFromUiAsync(GamePack package, PackVariant variant)
+    internal async Task ActivatePackageFromUiAsync(GamePack package, PackVariant? variant)
     {
-        if (package == null || IsPackageLoading) return;
+        if (IsPackageLoading) { return; }
 
         variant = SelectPackageVariant(package, variant);
-        var current = mActivePackageInstance;
+        var current = ActivePackageInstance;
         if (current != null
             && ReferenceEquals(current.GamePackage, package)
             && ReferenceEquals(current.ActiveVariant, variant))
@@ -869,21 +917,21 @@ Successfully saved progress to ```{0}```",
 
     async Task<bool> LoadAndActivateCandidateAsync(
         GamePack package,
-        PackVariant variant,
+        PackVariant? variant,
         string logContext,
-        string failureNotification,
-        Action<TrackerState, IProgress<string>> restoreState = null,
-        Action<TrackerState> afterActivation = null)
+        string? failureNotification,
+        Action<TrackerState, IProgress<string>>? restoreState = null,
+        Action<TrackerState>? afterActivation = null)
     {
-        if (package == null || IsPackageLoading) return false;
+        if (IsPackageLoading) { return false; }
 
         IsPackageLoading = true;
         PackageLoadStatus = "Preparing tracker…";
-        EmoTracker.Data.Settings.ApplicationColors.Instance.LoadColors();
+        ApplicationColors.Instance.LoadColors();
 
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
 
-        PackageInstance candidate = null;
+        PackageInstance? candidate = null;
         try
         {
             var progress = new Progress<string>(status => PackageLoadStatus = status);
@@ -891,7 +939,7 @@ Successfully saved progress to ```{0}```",
             await Dispatcher.UIThread.InvokeAsync(() => PrepareForPackageLoad(candidate.State));
 
             var candidateToLoad = candidate;
-            int loadErrors = await Task.Run(() =>
+            var loadErrors = await Task.Run(() =>
             {
                 PackageLoader.LoadCandidateInto(
                     candidateToLoad.State,
@@ -937,7 +985,10 @@ Successfully saved progress to ```{0}```",
             candidate?.Dispose();
             Log.Error("Failed to load {0}: {1}", logContext, e);
             if (!string.IsNullOrWhiteSpace(failureNotification))
+            {
                 PushMarkdownNotification(NotificationType.Error, failureNotification);
+            }
+
             return false;
         }
         finally
@@ -948,54 +999,63 @@ Successfully saved progress to ```{0}```",
         }
     }
 
-    static PackVariant SelectPackageVariant(GamePack package, PackVariant variant)
+    static PackVariant? SelectPackageVariant(GamePack package, PackVariant? variant)
     {
-        if (variant != null && package.AvailableVariants != null
-            && !package.AvailableVariants.Contains(variant))
+        if (variant != null && !package.AvailableVariants.Contains(variant))
         {
             variant = null;
         }
-        if (variant == null && package.AvailableVariants != null)
+
+        if (variant == null)
+        {
             variant = package.AvailableVariants.FirstOrDefault();
+        }
+
         return variant;
     }
 
     async Task ActivateLoadedPackageAsync(
         GamePack package,
-        PackVariant variant,
+        PackVariant? variant,
         PackageInstance pi,
         bool firePackageLoadedFanout = true)
     {
-
         ApplicationSettings.Instance.LastActivePackage = package.UniqueId;
         ApplicationSettings.Instance.LastActivePackageVariant = variant?.UniqueId;
         LoadPhaseTiming.Time("RefreshActiveState", () => PackageManager.Instance.RefreshActiveState());
 
-        TrackerState primary = null;
-        LoadPhaseTiming.Time("PackageInstance.Publish", () => primary = pi.Publish(package.UniqueId));
+        var primary = LoadPhaseTiming.Time("PackageInstance.Publish", () => pi.Publish(package.UniqueId));
         // Views bind as soon as PrimaryState changes, so the copies are filled first.
         await LoadPhaseTiming.TimeAsync("seeding UI copies", () => TrackerCopies.AttachAsync(primary));
 
         ActivePackageInstance = pi;
 
-        var oldState = mPrimaryState;
+        var oldState = _primaryState;
         LoadPhaseTiming.Time("PrimaryState assign (layout rebuild)", () => PrimaryState = primary);
         // Posted before the previous state closes, so the connection moves over instead of being dropped.
-        TrackerDispatch.Post(() => EmoTracker.Data.AutoTracking.AutoTrackerConnection.Instance.Use(primary.AutoTracker));
+        TrackerDispatch.Post(() =>
+            AutoTrackerConnection.Instance.Use(primary.AutoTracker));
         // Re-activating the pack that is already open hands back the same
         // state; tearing it down here would dispose the live one.
         if (oldState != null && !ReferenceEquals(oldState, primary))
+        {
             LoadPhaseTiming.Time("CloseState (previous pack)", () => CloseState(oldState));
+        }
 
         if (firePackageLoadedFanout)
+        {
             FirePackageLoadedFanout(primary);
+        }
     }
 
-    public bool IsActivePackage(string uniqueId) => PrimaryState?.IsActivePackage(uniqueId) ?? false;
+    public bool IsActivePackage(string uniqueId)
+    {
+        return PrimaryState?.IsActivePackage(uniqueId) ?? false;
+    }
 
-    public GamePack ActiveGamePackage => PrimaryState?.PackageInstance?.GamePackage;
+    public GamePack? ActiveGamePackage => PrimaryState?.PackageInstance?.GamePackage;
 
-    public PackVariant ActiveGamePackageVariant => PrimaryState?.PackageInstance?.ActiveVariant;
+    public PackVariant? ActiveGamePackageVariant => PrimaryState?.PackageInstance?.ActiveVariant;
 
     public string DisabledImageFilterSpec => PrimaryState?.DisabledImageFilterSpec ?? "grayscale, dim";
 
@@ -1020,67 +1080,76 @@ Successfully saved progress to ```{0}```",
             IsPackageLoading = false;
         }
 
-        string loadpack = string.IsNullOrEmpty(ApplicationSettings.Instance.CommandLinePackage)
+        var loadpack = string.IsNullOrEmpty(ApplicationSettings.Instance.CommandLinePackage)
             ? ApplicationSettings.Instance.LastActivePackage
             : ApplicationSettings.Instance.CommandLinePackage;
-        string loadvar = string.IsNullOrEmpty(ApplicationSettings.Instance.CommandLinePackageVariant)
+        var loadvar = string.IsNullOrEmpty(ApplicationSettings.Instance.CommandLinePackageVariant)
             ? ApplicationSettings.Instance.LastActivePackageVariant
             : ApplicationSettings.Instance.CommandLinePackageVariant;
 
         var package = PackageManager.Instance.FindInstalledPackage(loadpack);
         if (package == null)
-            return (true, string.Empty);
-
-        PackVariant variant = null;
-        bool found = false;
-        if (package.AvailableVariants != null)
         {
-            if (!string.IsNullOrWhiteSpace(loadvar))
-            {
-                foreach (var v in package.AvailableVariants)
-                {
-                    if (string.Equals(v.UniqueId, loadvar, StringComparison.Ordinal))
-                    {
-                        variant = v;
-                        found = true;
-                        break;
-                    }
-                }
-            }
-            if (variant == null)
-                variant = package.AvailableVariants.FirstOrDefault();
+            return (true, string.Empty);
         }
 
-        bool loaded = await LoadAndActivateCandidateAsync(
+        PackVariant? variant = null;
+        var found = false;
+        if (!string.IsNullOrWhiteSpace(loadvar))
+        {
+            foreach (var v in package.AvailableVariants)
+            {
+                if (string.Equals(v.UniqueId, loadvar, StringComparison.Ordinal))
+                {
+                    variant = v;
+                    found = true;
+                    break;
+                }
+            }
+        }
+
+        if (variant == null)
+        {
+            variant = package.AvailableVariants.FirstOrDefault();
+        }
+
+        var loaded = await LoadAndActivateCandidateAsync(
             package,
             variant,
             $"default package {package.UniqueId}",
             $"### Couldn't load package\n\n`{package.DisplayName}` could not be loaded.");
         if (!loaded)
+        {
             return (false, $"### Package {loadpack} could not be loaded");
+        }
 
         if (!found && !string.IsNullOrWhiteSpace(loadvar))
         {
             if (variant != null)
-                return (false, $"### Package Variant {loadvar} not found, loading default variant `{variant.UniqueId}` for {loadpack}");
+            {
+                return (false,
+                    $"### Package Variant {loadvar} not found, loading default variant `{variant.UniqueId}` for {loadpack}");
+            }
+
             return (false, $"### Package Variant {loadvar} not found, loading default pack for {loadpack}");
         }
+
         return (true, string.Empty);
     }
 
     void PrepareForPackageLoad(TrackerState candidate)
     {
-        mCurrentSavePath = null;
+        _currentSavePath = null;
 
         NotifyPropertyChanged("MainWindowTitle");
-        mPreviousNotifications.Clear();
+        _previousNotifications.Clear();
 
         OpenPackageDocumentationCommand.RaiseCanExecuteChanged();
 
         candidate.AutoTracker.BeginPackLoad();
     }
 
-    void FirePackageLoadedFanout(TrackerState loadedState = null)
+    void FirePackageLoadedFanout(TrackerState? loadedState = null)
     {
         RefreshBroadcastLayout();
         OnActivePackageMetadataChanged();
@@ -1094,35 +1163,31 @@ Successfully saved progress to ```{0}```",
 
         WindowService.FocusMainWindow();
     }
-#endregion
 
-#region -- Package Manager Views & Filtering --
+    #endregion
+
+    #region -- Package Manager Views & Filtering --
 
     public enum AvailablePackageViewFilterType
     {
         All,
         Installed,
-        InstalledAndHasUpdate
+        InstalledAndHasUpdate,
     }
 
-    AvailablePackageViewFilterType mAvailablePackagesViewFilter = AvailablePackageViewFilterType.All;
     public AvailablePackageViewFilterType AvailablePackageViewFilter
     {
-        get { return mAvailablePackagesViewFilter; }
+        get;
         set
         {
-            if (SetProperty(ref mAvailablePackagesViewFilter, value))
+            if (SetProperty(ref field, value))
             {
                 RefreshPackageCollectionView();
             }
         }
-    }
+    } = AvailablePackageViewFilterType.All;
 
-    DelegateCommand mSetAvailablePackageViewFilterCommand;
-    public DelegateCommand SetAvailablePackageViewFilterCommand
-    {
-        get { return mSetAvailablePackageViewFilterCommand; }
-    }
+    public DelegateCommand SetAvailablePackageViewFilterCommand { get; private set; }
 
     public void SetAvailablePackageViewFilter(object param)
     {
@@ -1146,96 +1211,100 @@ Successfully saved progress to ```{0}```",
     List<PackageGroup> BuildAvailablePackageGroups()
     {
         List<PackageRepositoryEntry> entries =
-            (PackageManager.Instance.AvailablePackages ?? Enumerable.Empty<PackageRepositoryEntry>()).ToList();
-        var repositoryUids = new HashSet<string>(entries.Select(e => e.UID), StringComparer.OrdinalIgnoreCase);
-        entries.AddRange((PackageManager.Instance.InstalledPackages ?? Enumerable.Empty<GamePack>())
+            [.. (PackageManager.Instance.AvailablePackages ?? [])];
+        var repositoryUids = new HashSet<string>(entries.Select(e => e.Uid), StringComparer.OrdinalIgnoreCase);
+        entries.AddRange((PackageManager.Instance.InstalledPackages ?? [])
             .Where(p => !repositoryUids.Contains(p.UniqueId))
             .Select(PackageRepositoryEntry.FromInstalledPackage));
-        entries = entries.Where(e => PackageFilter(e)).ToList();
+        entries = [.. entries.Where(e => PackageFilter(e))];
 
         entries.Sort((a, b) =>
         {
-            PackageManager.Game x = PackageManager.Instance.FindGame(a.Game);
-            PackageManager.Game y = PackageManager.Instance.FindGame(b.Game);
+            var x = PackageManager.Instance.FindGame(a.Game);
+            var y = PackageManager.Instance.FindGame(b.Game);
 
             if (x != null && x.Key.Equals("Other", StringComparison.OrdinalIgnoreCase)) { return 1; }
+
             if (y != null && y.Key.Equals("Other", StringComparison.OrdinalIgnoreCase)) { return -1; }
 
-            int result = (x?.SeriesPriority ?? 0).CompareTo(y?.SeriesPriority ?? 0);
+            var result = (x?.SeriesPriority ?? 0).CompareTo(y?.SeriesPriority ?? 0);
             if (result != 0) { return result; }
+
             result = CompareStringOrdinal(x?.Series, y?.Series);
             if (result != 0) { return result; }
+
             result = (x?.Priority ?? 0).CompareTo(y?.Priority ?? 0);
             if (result != 0) { return result; }
+
             result = CompareStringOrdinal(x?.Name, y?.Name);
             if (result != 0) { return result; }
+
             result = ComparePreferBool(a.Flags.HasFlag(PackageFlags.Official), b.Flags.HasFlag(PackageFlags.Official));
             if (result != 0) { return result; }
+
             result = ComparePreferBool(a.Flags.HasFlag(PackageFlags.Featured), b.Flags.HasFlag(PackageFlags.Featured));
-            if (result != 0) { return result; }
-            return CompareStringOrdinal(a.Author, b.Author);
+            return result != 0 ? result : CompareStringOrdinal(a.Author, b.Author);
         });
 
-        return entries
-            .GroupBy(e => PackageGroupName(e.Game))
-            .Select(g => new PackageGroup(g.Key, g, PackageManager.Instance.FindGame(g.Key)))
-            .ToList();
+        return
+        [
+            .. entries
+                .GroupBy(e => PackageGroupName(e.Game))
+                .Select(g => new PackageGroup(g.Key, g, PackageManager.Instance.FindGame(g.Key))),
+        ];
     }
 
-    static string PackageGroupName(string gameName)
+    static string PackageGroupName(string? gameName)
     {
-        PackageManager.Game game = PackageManager.Instance.FindGame(gameName);
+        var game = PackageManager.Instance.FindGame(gameName);
         return game == PackageManager.Instance.DefaultGame && !string.IsNullOrWhiteSpace(gameName)
             ? gameName
             : game.Name;
     }
 
-    private static int CompareStringOrdinal(string x, string y)
+    static int CompareStringOrdinal(string? x, string? y)
     {
-        if (!string.IsNullOrWhiteSpace(x) && string.IsNullOrWhiteSpace(y)) return -1;
-        if (string.IsNullOrWhiteSpace(x) && !string.IsNullOrWhiteSpace(y)) return 1;
-        return string.CompareOrdinal(x, y);
+        if (!string.IsNullOrWhiteSpace(x) && string.IsNullOrWhiteSpace(y)) { return -1; }
+
+        return string.IsNullOrWhiteSpace(x) && !string.IsNullOrWhiteSpace(y) ? 1 : string.CompareOrdinal(x, y);
     }
 
-    private static int ComparePreferBool(bool x, bool y)
+    static int ComparePreferBool(bool x, bool y)
     {
-        if (x && !y) return -1;
-        if (!x && y) return 1;
-        return 0;
+        if (x && !y) { return -1; }
+
+        return !x && y ? 1 : 0;
     }
 
     public IEnumerable<GamePack> InstalledPackagesView =>
-        PackageManager.Instance.InstalledPackages ?? Enumerable.Empty<GamePack>();
+        PackageManager.Instance.InstalledPackages ?? [];
 
     public IEnumerable<InstalledPackageGroup> InstalledPackagesGroupedView
     {
         get
         {
-            var packages = (PackageManager.Instance.InstalledPackages ?? Enumerable.Empty<GamePack>()).ToList();
+            var packages = (PackageManager.Instance.InstalledPackages ?? []).ToList();
 
             packages.Sort((a, b) =>
             {
                 var x = PackageManager.Instance.FindGame(a.Game);
                 var y = PackageManager.Instance.FindGame(b.Game);
 
-                if (x != null && x.Key.Equals("Other", StringComparison.OrdinalIgnoreCase))
-                    return 1;
-                if (y != null && y.Key.Equals("Other", StringComparison.OrdinalIgnoreCase))
-                    return -1;
+                if (x != null && x.Key.Equals("Other", StringComparison.OrdinalIgnoreCase)) { return 1; }
 
-                int result = CompareStringOrdinal(x?.Series, y?.Series);
-                if (result != 0) return result;
+                if (y != null && y.Key.Equals("Other", StringComparison.OrdinalIgnoreCase)) { return -1; }
+
+                var result = CompareStringOrdinal(x?.Series, y?.Series);
+                if (result != 0) { return result; }
 
                 result = (x?.SeriesPriority ?? 0).CompareTo(y?.SeriesPriority ?? 0);
-                if (result != 0) return result;
+                if (result != 0) { return result; }
 
                 result = (x?.Priority ?? 0).CompareTo(y?.Priority ?? 0);
-                if (result != 0) return result;
+                if (result != 0) { return result; }
 
                 result = CompareStringOrdinal(x?.Name, y?.Name);
-                if (result != 0) return result;
-
-                return CompareStringOrdinal(a.Author, b.Author);
+                return result != 0 ? result : CompareStringOrdinal(a.Author, b.Author);
             });
 
             return packages
@@ -1244,59 +1313,48 @@ Successfully saved progress to ```{0}```",
         }
     }
 
-    public class InstalledPackageGroup
+    public class InstalledPackageGroup(string name, IEnumerable<GamePack> items)
     {
-        public string Name { get; }
-        public IEnumerable<GamePack> Items { get; }
-        public InstalledPackageGroup(string name, IEnumerable<GamePack> items)
-        {
-            Name = name;
-            Items = items;
-        }
+        public string Name { get; } = name;
+        public IEnumerable<GamePack> Items { get; } = items;
     }
 
-    public class PackageGroup
+    public class PackageGroup(string name, IEnumerable<PackageRepositoryEntry> items, PackageManager.Game? game = null)
     {
-        public string Name { get; }
-        public IEnumerable<PackageRepositoryEntry> Items { get; }
-        public PackageManager.Game Game { get; }
-        public PackageGroup(string name, IEnumerable<PackageRepositoryEntry> items, PackageManager.Game game = null)
-        {
-            Name = name;
-            Items = items;
-            Game = game;
-        }
+        public string Name { get; } = name;
+        public IEnumerable<PackageRepositoryEntry> Items { get; } = items;
+        public PackageManager.Game? Game { get; } = game;
     }
 
+    [MemberNotNull(nameof(SetAvailablePackageViewFilterCommand))]
     void InitializePackageManagerViews()
     {
-        mSetAvailablePackageViewFilterCommand = new DelegateCommand(new Action<object>(SetAvailablePackageViewFilter));
+        SetAvailablePackageViewFilterCommand = new DelegateCommand(new Action<object>(SetAvailablePackageViewFilter));
 
         PackageManager.Instance.OnInstalledPackagesChanged += PackageManager_OnInstalledPackagesChanged;
         PackageManager.Instance.OnRepositoryUpdated += PackageManager_OnRepositoryUpdated;
     }
 
-    private void PackageManager_OnRepositoryUpdated(object sender, PackageRepository e)
+    void PackageManager_OnRepositoryUpdated(object? sender, PackageRepository e)
     {
         OpenPackageDocumentationCommand.RaiseCanExecuteChanged();
         RefreshPackageCollectionView();
         NotifyPropertyChanged(nameof(InstalledPackagesGroupedView));
     }
 
-    private void PackageManager_OnInstalledPackagesChanged(object sender, EventArgs e)
+    void PackageManager_OnInstalledPackagesChanged(object? sender, EventArgs e)
     {
         RefreshPackageCollectionView();
         NotifyPropertyChanged(nameof(InstalledPackagesView));
         NotifyPropertyChanged(nameof(InstalledPackagesGroupedView));
     }
 
-    private string mPackFilterText;
-    public string PackFilterText
+    public string? PackFilterText
     {
-        get { return mPackFilterText; }
+        get;
         set
         {
-            if (SetProperty(ref mPackFilterText, value))
+            if (SetProperty(ref field, value))
             {
                 RefreshPackageCollectionView();
             }
@@ -1305,19 +1363,19 @@ Successfully saved progress to ```{0}```",
 
     void RefreshPackageCollectionView()
     {
-        List<PackageGroup> desired = BuildAvailablePackageGroups();
-        Dictionary<string, PackageListHeader> existingHeaders = _availablePackageRows
+        var desired = BuildAvailablePackageGroups();
+        var existingHeaders = _availablePackageRows
             .OfType<PackageListHeader>()
-            .GroupBy(h => h.Name ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(h => h.Name, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         var rows = new List<object>();
 
-        foreach (PackageGroup group in desired)
+        foreach (var group in desired)
         {
-            string key = group.Name ?? string.Empty;
-            if (!existingHeaders.TryGetValue(key, out PackageListHeader? header))
+            var key = group.Name;
+            if (!existingHeaders.TryGetValue(key, out var header))
             {
-                header = new PackageListHeader(group.Name, group.Game);
+                header = new PackageListHeader(key, group.Game);
             }
             else
             {
@@ -1333,18 +1391,19 @@ Successfully saved progress to ```{0}```",
 
     static void ReconcileCollection<T>(ObservableCollection<T> target, IEnumerable<T> desiredItems)
     {
-        List<T> desired = desiredItems.ToList();
-        for (int i = target.Count - 1; i >= 0; --i)
+        List<T> desired = [.. desiredItems];
+        for (var i = target.Count - 1; i >= 0; --i)
         {
             if (!desired.Contains(target[i]))
             {
                 target.RemoveAt(i);
             }
         }
-        for (int i = 0; i < desired.Count; ++i)
+
+        for (var i = 0; i < desired.Count; ++i)
         {
-            T item = desired[i];
-            int current = target.IndexOf(item);
+            var item = desired[i];
+            var current = target.IndexOf(item);
             if (current < 0)
             {
                 target.Insert(i, item);
@@ -1356,110 +1415,95 @@ Successfully saved progress to ```{0}```",
         }
     }
 
-    private bool PackageFilter(object obj)
+    bool PackageFilter(PackageRepositoryEntry entry)
     {
-        PackageRepositoryEntry entry = obj as PackageRepositoryEntry;
-        bool bAccept = true;
+        var accept = true;
 
         if (!string.IsNullOrWhiteSpace(PackFilterText))
         {
-            string filterText = PackFilterText.ToLower();
-            bAccept = false;
+            var filterText = PackFilterText.ToLower();
+            var game = PackageManager.Instance.FindGame(entry.Game);
 
-            if (entry != null)
-            {
-                PackageManager.Game game = PackageManager.Instance.FindGame(entry.Game);
-
-                bAccept = (!string.IsNullOrWhiteSpace(entry.Name) && entry.Name.ToLower().Contains(filterText)) ||
-                    (!string.IsNullOrWhiteSpace(game.Name) && game.Name.ToLower().Contains(filterText)) ||
-                    (!string.IsNullOrWhiteSpace(game.Series) && game.Series.ToLower().Contains(filterText)) ||
-                    (!string.IsNullOrWhiteSpace(entry.Author) && entry.Author.ToLower().Contains(filterText)) ||
-                    (entry.Flags.ToString().ToLower().Contains(filterText));
-            }
+            accept = (!string.IsNullOrWhiteSpace(entry.Name) && entry.Name.ToLower().Contains(filterText)) ||
+                     (!string.IsNullOrWhiteSpace(game.Name) && game.Name.ToLower().Contains(filterText)) ||
+                     (!string.IsNullOrWhiteSpace(game.Series) && game.Series.ToLower().Contains(filterText)) ||
+                     (!string.IsNullOrWhiteSpace(entry.Author) && entry.Author.ToLower().Contains(filterText)) ||
+                     (entry.Flags.ToString().ToLower().Contains(filterText));
         }
 
-        if (bAccept)
+        if (accept)
         {
             switch (AvailablePackageViewFilter)
             {
                 case AvailablePackageViewFilterType.Installed:
+                {
+                    switch (entry.Status)
                     {
-                        switch (entry.Status)
-                        {
-                            case PackageRepositoryEntry.PackageStatus.Installed:
-                            case PackageRepositoryEntry.PackageStatus.UpdateAvailable:
-                                break;
+                        case PackageRepositoryEntry.PackageStatus.Installed:
+                        case PackageRepositoryEntry.PackageStatus.UpdateAvailable:
+                            break;
 
-                            default:
-                                bAccept = false;
-                                break;
-                        }
+                        default:
+                            accept = false;
+                            break;
                     }
+                }
                     break;
 
                 case AvailablePackageViewFilterType.InstalledAndHasUpdate:
+                {
+                    switch (entry.Status)
                     {
-                        switch (entry.Status)
-                        {
-                            case PackageRepositoryEntry.PackageStatus.UpdateAvailable:
-                                break;
+                        case PackageRepositoryEntry.PackageStatus.UpdateAvailable:
+                            break;
 
-                            default:
-                                bAccept = false;
-                                break;
-                        }
+                        default:
+                            accept = false;
+                            break;
                     }
+                }
                     break;
             }
         }
 
-        return bAccept;
+        return accept;
     }
 
-        #region -- Notification Service --
+    #region -- Notification Service --
 
-    ObservableCollection<Notification> mPreviousNotifications = new ObservableCollection<Notification>();
-    public IEnumerable<Notification> PreviousNotifications
-    {
-        get { return mPreviousNotifications; }
-    }
+    readonly ObservableCollection<Notification> _previousNotifications = [];
+    public IEnumerable<Notification> PreviousNotifications => _previousNotifications;
 
-    ObservableCollection<Notification> mNotifications = new ObservableCollection<Notification>();
-    public IEnumerable<Notification> Notifications
-    {
-        get { return mNotifications; }
-    }
+    readonly ObservableCollection<Notification> _notifications = [];
+    public IEnumerable<Notification> Notifications => _notifications;
 
-    public bool HasPendingNotifications
-    {
-        get { return mNotifications.Count > 0; }
-    }
+    public bool HasPendingNotifications => _notifications.Count > 0;
 
-    Timer mNotificationUpdateTimer;
+    readonly Timer _notificationUpdateTimer = new Timer(500);
 
     void InitializeNotifications()
     {
-        mNotificationUpdateTimer = new Timer(500);
-        mNotificationUpdateTimer.Elapsed += (s, e) => Dispatch.BeginInvoke(() => NotificationExpirationTimer_Tick(s, e));
-        mNotificationUpdateTimer.AutoReset = true;
-        mNotificationUpdateTimer.Start();
-        mNotifications.CollectionChanged += Notifications_CollectionChanged;
+        _notificationUpdateTimer.Elapsed +=
+            (s, e) => Dispatch.BeginInvoke(() => NotificationExpirationTimer_Tick(s, e));
+        _notificationUpdateTimer.AutoReset = true;
+        _notificationUpdateTimer.Start();
+        _notifications.CollectionChanged += Notifications_CollectionChanged;
     }
 
     void ExpireAllNotifications()
     {
-        foreach (Notification n in mNotifications)
+        foreach (var n in _notifications)
         {
             n.Expired = true;
         }
     }
 
-    private void NotificationExpirationTimer_Tick(object sender, EventArgs e)
+    void NotificationExpirationTimer_Tick(object? sender, EventArgs e)
     {
-        List<Notification> toRemove = new List<Notification>();
-        DateTime now = DateTime.Now;
+        List<Notification> toRemove = [];
+        var now = DateTime.Now;
 
-        foreach (Notification n in mNotifications)
+        foreach (var n in _notifications)
         {
             if (n.ExpirationTime <= now || n.Expired)
             {
@@ -1472,22 +1516,22 @@ Successfully saved progress to ```{0}```",
             }
         }
 
-        foreach (Notification n in toRemove)
+        foreach (var n in toRemove)
         {
-            mNotifications.Remove(n);
+            _notifications.Remove(n);
         }
     }
 
-    private void OnNotificationForceExpired(object sender, EventArgs e)
+    void OnNotificationForceExpired(object? sender, EventArgs e)
     {
         if (sender is Notification n)
         {
             n.ForceExpired -= OnNotificationForceExpired;
-            mNotifications.Remove(n);
+            _notifications.Remove(n);
         }
     }
 
-    private void Notifications_CollectionChanged(object sender, NotifyCollectionChangedEventArgs e)
+    void Notifications_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         NotifyPropertyChanged("HasPendingNotifications");
     }
@@ -1498,25 +1542,25 @@ Successfully saved progress to ```{0}```",
         {
             Dispatch.BeginInvoke(() =>
             {
-                MarkdownNotification notification = new MarkdownNotification(timeout)
+                var notification = new MarkdownNotification(timeout)
                 {
                     Markdown = markdown,
-                    Type = type
+                    Type = type,
                 };
 
-                while (mPreviousNotifications.Count >= 10)
+                while (_previousNotifications.Count >= 10)
                 {
-                    mPreviousNotifications.RemoveAt(9);
+                    _previousNotifications.RemoveAt(9);
                 }
 
                 notification.ForceExpired += OnNotificationForceExpired;
-                mPreviousNotifications.Insert(0, notification);
-                mNotifications.Insert(0, notification);
+                _previousNotifications.Insert(0, notification);
+                _notifications.Insert(0, notification);
             });
         }
     }
 
-#endregion
+    #endregion
 
-#endregion
+    #endregion
 }

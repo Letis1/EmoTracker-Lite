@@ -1,27 +1,27 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
-
 using Avalonia.Controls;
 
-namespace EmoTracker.UI.Controls
+namespace EmoTracker.UI.Controls;
+
+public class ObservableUserControl : UserControl
 {
-    public class ObservableUserControl : UserControl
+    public new event PropertyChangedEventHandler PropertyChanged;
+
+    protected void NotifyPropertyChanged([CallerMemberName] string propertyName = null)
     {
-        public new event PropertyChangedEventHandler PropertyChanged;
-        protected void NotifyPropertyChanged([CallerMemberName] string propertyName = null)
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+    }
+
+    protected bool SetProperty<T>(ref T field, T value, [CallerMemberName] string propertyName = null)
+    {
+        if (!Equals(field, value))
         {
-            if (PropertyChanged != null)
-                PropertyChanged(this, new PropertyChangedEventArgs(propertyName));
+            field = value;
+            NotifyPropertyChanged(propertyName);
+            return true;
         }
-        protected bool SetProperty<T>(ref T field, T value, [CallerMemberName] string propertyName = null)
-        {
-            if (!object.Equals(field, value))
-            {
-                field = value;
-                NotifyPropertyChanged(propertyName);
-                return true;
-            }
-            return false;
-        }
+
+        return false;
     }
 }

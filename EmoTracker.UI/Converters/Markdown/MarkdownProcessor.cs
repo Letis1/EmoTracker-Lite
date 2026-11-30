@@ -1,18 +1,9 @@
-using Markdig;
-using System;
+namespace EmoTracker.UI.Converters.Markdown;
 
-
-namespace EmoTracker.UI.Converters.Markdown
+public class MarkdownProcessor
 {
-    public class MarkdownProcessor
+    public static string AsHtml(string markdown)
     {
-
-        public static string AsHtml(string markdown)
-        {
-            if (!string.IsNullOrWhiteSpace(markdown))
-                return Markdig.Markdown.ToHtml(markdown);
-            else
-                return null;
-        }
+        return !string.IsNullOrWhiteSpace(markdown) ? Markdig.Markdown.ToHtml(markdown) : null;
     }
 }

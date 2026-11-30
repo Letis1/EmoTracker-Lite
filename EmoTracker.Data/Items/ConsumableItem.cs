@@ -1,262 +1,267 @@
+using EmoTracker.Data.JSON;
+using EmoTracker.Data.Media;
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
-using EmoTracker.Core;
-using EmoTracker.Data.JSON;
-using EmoTracker.Data.Media;
 
-namespace EmoTracker.Data.Items
+namespace EmoTracker.Data.Items;
+
+public class ConsumableItem : ItemBase
 {
-    public class ConsumableItem : ItemBase
+    ImageReference _emptyIcon;
+    ImageReference _fullIcon;
+    readonly CodeProvider _codeProvider = new CodeProvider();
+
+    public bool SwapActions
     {
-        ImageReference mEmptyIcon;
-        ImageReference mFullIcon;
-        CodeProvider mCodeProvider = new CodeProvider();
+        get;
+        set => SetProperty(ref field, value);
+    }
 
-        private bool _swapActions;
-        public bool SwapActions
+    public bool DisplayAsFractionOfMax
+    {
+        get;
+        set
         {
-            get => _swapActions;
-            set => SetProperty(ref _swapActions, value);
-        }
-
-        private bool _displayAsFractionOfMax;
-        public bool DisplayAsFractionOfMax
-        {
-            get => _displayAsFractionOfMax;
-            set
+            if (SetProperty(ref field, value))
             {
-                if (SetProperty(ref _displayAsFractionOfMax, value))
-                    UpdateBadgeAndIcon();
+                UpdateBadgeAndIcon();
             }
         }
+    }
 
-        private int _acquiredCount;
-        public int AcquiredCount
+    public int AcquiredCount
+    {
+        get;
+        set
         {
-            get => _acquiredCount;
-            set
+            var filteredValue = Math.Min(Math.Max(Math.Max(value, ConsumedCount), MinCount), MaxCount);
+            if (SetProperty(ref field, filteredValue))
             {
-                int filteredValue = Math.Min(Math.Max(Math.Max(value, ConsumedCount), MinCount), MaxCount);
-                if (SetProperty(ref _acquiredCount, filteredValue))
-                {
-                    NotifyPropertyChanged("AvailableCount");
-                    UpdateBadgeAndIcon();
-                    var locDb = this.OwnerState?.Locations;
-                    locDb?.RefreshAccessibility();
-                }
+                NotifyPropertyChanged("AvailableCount");
+                UpdateBadgeAndIcon();
+                var locDb = OwnerState?.Locations;
+                locDb?.RefreshAccessibility();
             }
         }
+    }
 
-        private int _consumedCount;
-        public int ConsumedCount
+    public int ConsumedCount
+    {
+        get;
+        set
         {
-            get => _consumedCount;
-            set
+            var filteredValue = Math.Max(Math.Min(value, AvailableCount), 0);
+            if (SetProperty(ref field, filteredValue))
             {
-                int filteredValue = Math.Max(Math.Min(value, AvailableCount), 0);
-                if (SetProperty(ref _consumedCount, filteredValue))
-                {
-                    NotifyPropertyChanged("AvailableCount");
-                    UpdateBadgeAndIcon();
-                    var locDb = this.OwnerState?.Locations;
-                    locDb?.RefreshAccessibility();
-                }
+                NotifyPropertyChanged("AvailableCount");
+                UpdateBadgeAndIcon();
+                var locDb = OwnerState?.Locations;
+                locDb?.RefreshAccessibility();
             }
         }
+    }
 
-        public int AvailableCount => AcquiredCount - ConsumedCount;
+    public int AvailableCount => AcquiredCount - ConsumedCount;
 
-        private int _countIncrement = 1;
-        public int CountIncrement
+    public int CountIncrement
+    {
+        get;
+        set => SetProperty(ref field, value);
+    } = 1;
+
+    public int MinCount
+    {
+        get;
+        set
         {
-            get => _countIncrement;
-            set => SetProperty(ref _countIncrement, value);
-        }
-
-        private int _minCount;
-        public int MinCount
-        {
-            get => _minCount;
-            set
+            if (field != value)
             {
-                if (_minCount != value)
-                {
-                    NotifyPropertyChanging();
-                    _minCount = value;
-                    AcquiredCount = AcquiredCount;
-                    ConsumedCount = ConsumedCount;
-                    UpdateBadgeAndIcon();
-                    NotifyPropertyChanged();
-                }
+                NotifyPropertyChanging();
+                field = value;
+                AcquiredCount = AcquiredCount;
+                ConsumedCount = ConsumedCount;
+                UpdateBadgeAndIcon();
+                NotifyPropertyChanged();
             }
         }
+    }
 
-        private int _maxCount = int.MaxValue;
-        public int MaxCount
+    public int MaxCount
+    {
+        get;
+        set
         {
-            get => _maxCount;
-            set
+            if (field != value)
             {
-                if (_maxCount != value)
-                {
-                    NotifyPropertyChanging();
-                    _maxCount = value;
-                    AcquiredCount = AcquiredCount;
-                    ConsumedCount = ConsumedCount;
-                    UpdateBadgeAndIcon();
-                    NotifyPropertyChanged();
-                }
+                NotifyPropertyChanging();
+                field = value;
+                AcquiredCount = AcquiredCount;
+                ConsumedCount = ConsumedCount;
+                UpdateBadgeAndIcon();
+                NotifyPropertyChanged();
             }
         }
+    } = int.MaxValue;
 
-        public override bool CanProvideCode(string code)
+    public override bool CanProvideCode(string code)
+    {
+        return _codeProvider.ProvidesCode(code);
+    }
+
+    public override IEnumerable<string> GetAllProvidedCodes()
+    {
+        return _codeProvider.ProvidedCodes;
+    }
+
+    public override uint ProvidesCode(string code)
+    {
+        return AvailableCount > 0 && _codeProvider.ProvidesCode(code) ? (uint)AvailableCount : 0;
+    }
+
+    public override void AdvanceToCode(string code = null)
+    {
+        OnLeftClick();
+    }
+
+    public override void OnLeftClick()
+    {
+        if (!SwapActions)
         {
-            return mCodeProvider.ProvidesCode(code);
+            Increment();
         }
-
-        public override IEnumerable<string> GetAllProvidedCodes() => mCodeProvider.ProvidedCodes;
-
-        public override uint ProvidesCode(string code)
+        else
         {
-            if (AvailableCount > 0 && mCodeProvider.ProvidesCode(code))
-                return (uint)AvailableCount;
-
-            return 0;
+            Decrement();
         }
+    }
 
-        public override void AdvanceToCode(string code = null)
+    public int Increment(int count = 1)
+    {
+        var newCount = Math.Min(MaxCount, Math.Max(MinCount, AcquiredCount + (CountIncrement * count)));
+        AcquiredCount = newCount;
+        return newCount;
+    }
+
+    public int Decrement(int count = 1)
+    {
+        var newCount = Math.Min(MaxCount, Math.Max(MinCount, AcquiredCount - (CountIncrement * count)));
+        AcquiredCount = newCount;
+        return newCount;
+    }
+
+    public override void OnRightClick()
+    {
+        if (!SwapActions)
         {
-            OnLeftClick();
+            Decrement();
         }
-
-        public override void OnLeftClick()
+        else
         {
-            if (!SwapActions)
-                Increment();
-            else
-                Decrement();
+            Increment();
         }
+    }
 
-        public int Increment(int count = 1)
+    public bool Consume(int quantity = 1)
+    {
+        if (AvailableCount >= quantity)
         {
-            int newCount = Math.Min(MaxCount, Math.Max(MinCount, AcquiredCount + (CountIncrement * count)));
-            AcquiredCount = newCount;
-            return newCount;
-        }
-
-        public int Decrement(int count = 1)
-        {
-            int newCount = Math.Min(MaxCount, Math.Max(MinCount, AcquiredCount - (CountIncrement * count)));
-            AcquiredCount = newCount;
-            return newCount;
-        }
-
-        public override void OnRightClick()
-        {
-            if (!SwapActions)
-                Decrement();
-            else
-                Increment();
-        }
-
-        public bool Consume(int quantity = 1)
-        {
-            if (AvailableCount >= quantity)
-            {
-                ConsumedCount += quantity;
-                return true;
-            }
-
-            return false;
-        }
-
-        public bool Release(int quantity = 1)
-        {
-            if (ConsumedCount >= quantity)
-            {
-                ConsumedCount -= quantity;
-                return true;
-            }
-
-            return false;
-        }
-
-        protected void UpdateBadgeAndIcon()
-        {
-            if (AvailableCount == 0)
-            {
-                Icon = AcquiredCount > 0 ? mFullIcon : mEmptyIcon;
-                BadgeText = null;
-            }
-            else
-            {
-                Icon = mFullIcon;
-                if (!DisplayAsFractionOfMax)
-                    BadgeText = AvailableCount.ToString();
-                else
-                    BadgeText = string.Format("{0}/{1}", AvailableCount.ToString(), MaxCount.ToString());
-            }
-
-            if (AcquiredCount >= MaxCount)
-                BadgeTextColor = "#00ff00";
-            else
-                BadgeTextColor = "WhiteSmoke";
-        }
-
-        #region Serialization
-
-        internal void InitializePack(
-            ImageReference fullIcon,
-            ImageReference emptyIcon,
-            string codes,
-            int maximumQuantity,
-            int minimumQuantity,
-            int initialQuantity,
-            int increment,
-            bool swapActions,
-            bool displayAsFractionOfMaximum)
-        {
-            mCodeProvider.Clear();
-            mCodeProvider.AddCodes(codes);
-            mFullIcon = fullIcon;
-            mEmptyIcon = emptyIcon;
-            MaxCount = maximumQuantity;
-            MinCount = minimumQuantity;
-            AcquiredCount = initialQuantity;
-            CountIncrement = increment;
-            SwapActions = swapActions;
-            DisplayAsFractionOfMax = displayAsFractionOfMaximum;
-            UpdateBadgeAndIcon();
-        }
-
-        protected override bool Save(JObject data)
-        {
-            data["acquired_count"] = AcquiredCount;
-            data["consumed_count"] = ConsumedCount;
-            data["max_count"] = MaxCount;
-            data["min_count"] = MinCount;
-
+            ConsumedCount += quantity;
             return true;
         }
 
-        protected override bool Load(JObject data)
+        return false;
+    }
+
+    public bool Release(int quantity = 1)
+    {
+        if (ConsumedCount >= quantity)
         {
-            int acquired = data.GetValue<int>("acquired_count", -1);
-            int consumed = data.GetValue<int>("consumed_count", -1);
-
-            if (acquired < 0 || consumed < 0)
-                return false;
-
-            AcquiredCount = acquired;
-            ConsumedCount = consumed;
-
-            MaxCount = data.GetValue<int>("max_count", MaxCount);
-            MinCount = data.GetValue<int>("min_count", MinCount);
-
+            ConsumedCount -= quantity;
             return true;
         }
 
-        #endregion
+        return false;
+    }
+
+    protected void UpdateBadgeAndIcon()
+    {
+        if (AvailableCount == 0)
+        {
+            Icon = AcquiredCount > 0 ? _fullIcon : _emptyIcon;
+            BadgeText = null;
+        }
+        else
+        {
+            Icon = _fullIcon;
+            if (!DisplayAsFractionOfMax)
+            {
+                BadgeText = AvailableCount.ToString();
+            }
+            else
+            {
+                BadgeText = $"{AvailableCount.ToString()}/{MaxCount.ToString()}";
+            }
+        }
+
+        if (AcquiredCount >= MaxCount)
+        {
+            BadgeTextColor = "#00ff00";
+        }
+        else
+        {
+            BadgeTextColor = "WhiteSmoke";
+        }
+    }
+
+
+    internal void InitializePack(
+        ImageReference fullIcon,
+        ImageReference emptyIcon,
+        string codes,
+        int maximumQuantity,
+        int minimumQuantity,
+        int initialQuantity,
+        int increment,
+        bool swapActions,
+        bool displayAsFractionOfMaximum)
+    {
+        _codeProvider.Clear();
+        _codeProvider.AddCodes(codes);
+        _fullIcon = fullIcon;
+        _emptyIcon = emptyIcon;
+        MaxCount = maximumQuantity;
+        MinCount = minimumQuantity;
+        AcquiredCount = initialQuantity;
+        CountIncrement = increment;
+        SwapActions = swapActions;
+        DisplayAsFractionOfMax = displayAsFractionOfMaximum;
+        UpdateBadgeAndIcon();
+    }
+
+    protected override bool Save(JObject data)
+    {
+        data["acquired_count"] = AcquiredCount;
+        data["consumed_count"] = ConsumedCount;
+        data["max_count"] = MaxCount;
+        data["min_count"] = MinCount;
+
+        return true;
+    }
+
+    protected override bool Load(JObject data)
+    {
+        var acquired = data.GetValue<int>("acquired_count", -1);
+        var consumed = data.GetValue<int>("consumed_count", -1);
+
+        if (acquired < 0 || consumed < 0) { return false; }
+
+        AcquiredCount = acquired;
+        ConsumedCount = consumed;
+
+        MaxCount = data.GetValue<int>("max_count", MaxCount);
+        MinCount = data.GetValue<int>("min_count", MinCount);
+
+        return true;
     }
 }

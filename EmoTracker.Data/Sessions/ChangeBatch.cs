@@ -1,4 +1,5 @@
 #nullable enable
+using EmoTracker.Data.Abstracts;
 using EmoTracker.Data.AutoTracking;
 using EmoTracker.Data.Items;
 using EmoTracker.Data.Layout;
@@ -85,7 +86,7 @@ public sealed class ChangeBatch
         List<NoteSnapshot> notes = [];
         List<AutoTrackerSnapshot> autoTrackers = [];
 
-        foreach (object model in models)
+        foreach (var model in models)
         {
             switch (model)
             {

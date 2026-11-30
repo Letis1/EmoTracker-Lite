@@ -1,14 +1,13 @@
 using EmoTracker.Data.Sessions;
 using System;
 
-namespace EmoTracker.UI
+namespace EmoTracker.UI;
+
+public sealed class TerminalCommand
 {
-    public sealed class TerminalCommand
-    {
-        public string Name { get; init; }
+    public string Name { get; init; }
 
-        public string Description { get; init; }
+    public string Description { get; init; }
 
-        public Action<TrackerState, string> Execute { get; init; }
-    }
+    public Action<TrackerState, string> Execute { get; init; }
 }

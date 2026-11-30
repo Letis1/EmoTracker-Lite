@@ -1,9 +1,9 @@
 #nullable enable
+using EmoTracker.Data.JSON;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using EmoTracker.Data.JSON;
 
 namespace EmoTracker.Data.Items.Schema.V1;
 
@@ -28,8 +28,12 @@ public static class V1ItemSchema
     }
 
     public static IReadOnlyList<ItemDto> ParseItemList(string json)
-        => JsonSerializer.Deserialize<List<ItemDto>>(TolerantJson.ToStrict(json).Span, Options) ?? new List<ItemDto>();
+    {
+        return JsonSerializer.Deserialize<List<ItemDto>>(TolerantJson.ToStrict(json).Span, Options) ?? [];
+    }
 
     public static IReadOnlyList<ItemDto> ParseItemList(Stream stream)
-        => ParseItemList(new StreamReader(stream).ReadToEnd());
+    {
+        return ParseItemList(new StreamReader(stream).ReadToEnd());
+    }
 }

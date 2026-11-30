@@ -1,246 +1,251 @@
 using EmoTracker.Core;
+using EmoTracker.Data.Abstracts;
+using EmoTracker.Data.AutoTracking;
+using EmoTracker.Data.Debugging;
+using EmoTracker.Data.Layout;
 using EmoTracker.Data.Locations;
 using EmoTracker.Data.Media;
+using EmoTracker.Data.Packages;
 using EmoTracker.Data.Scripting;
-using Newtonsoft.Json;
-using NLua;
-using NLua.Exceptions;
+using EmoTracker.Data.Sessions;
+using EmoTracker.Data.Settings;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Text;
 using System.Threading;
-using EmoTracker.Data.Packages;
+using KeraLua;
+using Newtonsoft.Json;
+using NLua;
+using NLua.Event;
+using NLua.Exceptions;
+using Lua = NLua.Lua;
+using LuaFunction = NLua.LuaFunction;
 
 #pragma warning disable CS0618
 
-namespace EmoTracker.Data
+namespace EmoTracker.Data;
+
+class ImageReferenceProvider(TrackerState state)
 {
-    class ImageReferenceProvider
+    readonly TrackerState _state = state ?? throw new ArgumentNullException(nameof(state));
+
+    public ImageReference FromPackRelativePath(string path, string filter = null)
     {
-        readonly Sessions.TrackerState mState;
+        return ImageReference.FromPackRelativePath(_state.PackageInstance, path, filter);
+    }
 
-        public ImageReferenceProvider(Sessions.TrackerState state)
+    public ImageReference FromImageReference(ImageReference existingReference, string filter = null)
+    {
+        return ImageReference.FromImageReference(existingReference, filter);
+    }
+
+    public ImageReference FromLayeredImageReferences(params ImageReference[] layers)
+    {
+        return ImageReference.FromLayeredImageReferences(layers);
+    }
+}
+
+class TrackerScriptInterface(TrackerState state)
+{
+    readonly TrackerState _state = state ?? throw new ArgumentNullException(nameof(state));
+
+    public void AddItems(string path)
+    {
+        var pkg = _state.PackageInstance?.GamePackage;
+        if (pkg == null) { return; }
+
+        _state.Items.IncrementalLoad(path, pkg, legacy: false, state: _state);
+    }
+
+    public void AddMaps(string path)
+    {
+        var pkg = _state.PackageInstance?.GamePackage;
+        if (pkg == null) { return; }
+
+        _state.Maps.IncrementalLoad(path, pkg, state: _state);
+    }
+
+    public void AddLocations(string path)
+    {
+        var pkg = _state.PackageInstance?.GamePackage;
+        if (pkg == null) { return; }
+
+        _state.Locations.IncrementalLoad(path, pkg, legacy: false, state: _state);
+    }
+
+    public void AddLayouts(string path)
+    {
+        var pkg = _state.PackageInstance?.GamePackage;
+        if (pkg == null) { return; }
+
+        _state.Layouts.IncrementalLoad(path, pkg);
+    }
+
+    ICodeProvider GetProvider(ref string code)
+    {
+        if (code.StartsWith("@"))
         {
-            mState = state ?? throw new ArgumentNullException(nameof(state));
+            code = code.Substring(1);
+            return _state.Locations;
         }
 
-        public ImageReference FromPackRelativePath(string path, string filter = null)
+        if (code.StartsWith("$"))
         {
-            return ImageReference.FromPackRelativePath(mState.PackageInstance, path, filter);
+            code = code.Substring(1);
+            return _state.Scripts;
         }
 
-        public ImageReference FromImageReference(ImageReference existingReference, string filter = null)
+        return _state.Items;
+    }
+
+    public object FindObjectForCode(string code)
+    {
+        var provider = GetProvider(ref code);
+        return provider?.FindObjectForCode(code);
+    }
+
+    public uint ProviderCountForCode(string code, out AccessibilityLevel maxAccessibility)
+    {
+        var provider = GetProvider(ref code);
+        if (provider == null)
         {
-            return ImageReference.FromImageReference(existingReference, filter);
+            maxAccessibility = AccessibilityLevel.None;
+            return 0;
         }
 
-        public ImageReference FromLayeredImageReferences(params ImageReference[] layers)
+        return provider.ProviderCountForCode(code, out maxAccessibility);
+    }
+
+    // Reachable from pack Lua by this name.
+    public string ActiveVariantUID => _state.ActiveVariantUid;
+
+    public Location RootLocation => _state.Locations.Root;
+
+    public bool DisplayAllLocations
+    {
+        get => _state.Settings.DisplayAllLocations;
+        set => _state.Settings.DisplayAllLocations = value;
+    }
+
+    public bool AlwaysAllowClearing
+    {
+        get => _state.Settings.AlwaysAllowClearing;
+        set => _state.Settings.AlwaysAllowClearing = value;
+    }
+
+    public bool PinLocationsOnItemCapture
+    {
+        get => _state.Settings.PinLocationsOnItemCapture;
+        set => _state.Settings.PinLocationsOnItemCapture = value;
+    }
+
+    public bool AutoUnpinLocationsOnClear
+    {
+        get => _state.Settings.AutoUnpinLocationsOnClear;
+        set => _state.Settings.AutoUnpinLocationsOnClear = value;
+    }
+
+    public string CurrentPlatform
+    {
+        get
         {
-            return ImageReference.FromLayeredImageReferences(layers);
+            if (OperatingSystem.IsWindows()) { return "windows"; }
+
+            if (OperatingSystem.IsMacOS()) { return "macos"; }
+
+            return OperatingSystem.IsLinux() ? "linux" : "unknown";
         }
     }
 
-    class TrackerScriptInterface
+    public string UserDirectory => Core.UserDirectory.Path;
+
+    public string ConcatenatePaths(params string[] paths)
     {
-        readonly Sessions.TrackerState mState;
+        return Path.Combine(paths);
+    }
+}
 
-        public TrackerScriptInterface(Sessions.TrackerState state)
+class LayoutScriptInterface(TrackerState state)
+{
+    readonly TrackerState _state = state ?? throw new ArgumentNullException(nameof(state));
+
+    public Layout.Layout FindLayout(string key)
+    {
+        return _state.Layouts?.FindLayout(key);
+    }
+
+    public LayoutItem FindElement(string uid)
+    {
+        return _state.Layouts?.FindElement(uid);
+    }
+
+    public string GetColorForAccessibility(AccessibilityLevel accessibility)
+    {
+        switch (accessibility)
         {
-            mState = state ?? throw new ArgumentNullException(nameof(state));
+            case AccessibilityLevel.None:
+                return ApplicationColors.Instance.AccessibilityColorNone;
+
+            case AccessibilityLevel.Cleared:
+                return ApplicationColors.Instance.AccessibilityColorCleared;
+
+            case AccessibilityLevel.Inspect:
+                return ApplicationColors.Instance.AccessibilityColorInspect;
+
+            case AccessibilityLevel.Partial:
+                return ApplicationColors.Instance.AccessibilityColorPartial;
+
+            case AccessibilityLevel.SequenceBreak:
+                return ApplicationColors.Instance.AccessibilityColorSequenceBreak;
+
+            case AccessibilityLevel.Normal:
+                return ApplicationColors.Instance.AccessibilityColorNormal;
         }
 
-        public void AddItems(string path)
-        {
-            var pkg = mState.PackageInstance?.GamePackage;
-            if (pkg == null) return;
-            mState.Items.IncrementalLoad(path, pkg, bLegacy: false, state: mState);
-        }
+        return null;
+    }
+}
 
-        public void AddMaps(string path)
-        {
-            var pkg = mState.PackageInstance?.GamePackage;
-            if (pkg == null) return;
-            mState.Maps.IncrementalLoad(path, pkg, state: mState);
-        }
+public class LoggingBlock : IDisposable
+{
+    readonly ScriptManager _scripts;
 
-        public void AddLocations(string path)
+    public LoggingBlock(ScriptManager scripts)
+    {
+        _scripts = scripts;
+        if (_scripts != null)
         {
-            var pkg = mState.PackageInstance?.GamePackage;
-            if (pkg == null) return;
-            mState.Locations.IncrementalLoad(path, pkg, bLegacy: false, state: mState);
-        }
-
-        public void AddLayouts(string path)
-        {
-            var pkg = mState.PackageInstance?.GamePackage;
-            if (pkg == null) return;
-            mState.Layouts.IncrementalLoad(path, pkg);
-        }
-
-        ICodeProvider GetProvider(ref string code)
-        {
-            if (code.StartsWith("@"))
-            {
-                code = code.Substring(1);
-                return mState.Locations;
-            }
-            if (code.StartsWith("$"))
-            {
-                code = code.Substring(1);
-                return mState.Scripts;
-            }
-            return mState.Items;
-        }
-
-        public object FindObjectForCode(string code)
-        {
-            var provider = GetProvider(ref code);
-            return provider?.FindObjectForCode(code);
-        }
-
-        public uint ProviderCountForCode(string code, out AccessibilityLevel maxAccessibility)
-        {
-            var provider = GetProvider(ref code);
-            if (provider == null)
-            {
-                maxAccessibility = AccessibilityLevel.None;
-                return 0;
-            }
-            return provider.ProviderCountForCode(code, out maxAccessibility);
-        }
-
-        public string ActiveVariantUID
-        {
-            get { return mState.ActiveVariantUID; }
-        }
-
-        public Location RootLocation
-        {
-            get { return mState.Locations.Root; }
-        }
-
-        public bool DisplayAllLocations
-        {
-            get { return mState.Settings.DisplayAllLocations; }
-            set { mState.Settings.DisplayAllLocations = value; }
-        }
-
-        public bool AlwaysAllowClearing
-        {
-            get { return mState.Settings.AlwaysAllowClearing; }
-            set { mState.Settings.AlwaysAllowClearing = value; }
-        }
-
-        public bool PinLocationsOnItemCapture
-        {
-            get { return mState.Settings.PinLocationsOnItemCapture; }
-            set { mState.Settings.PinLocationsOnItemCapture = value; }
-        }
-
-        public bool AutoUnpinLocationsOnClear
-        {
-            get { return mState.Settings.AutoUnpinLocationsOnClear; }
-            set { mState.Settings.AutoUnpinLocationsOnClear = value; }
-        }
-
-        public string CurrentPlatform
-        {
-            get
-            {
-                if (OperatingSystem.IsWindows()) return "windows";
-                if (OperatingSystem.IsMacOS()) return "macos";
-                if (OperatingSystem.IsLinux()) return "linux";
-                return "unknown";
-            }
-        }
-
-        public string UserDirectory
-        {
-            get { return EmoTracker.Core.UserDirectory.Path; }
-        }
-
-        public string ConcatenatePaths(params string[] paths)
-        {
-            return System.IO.Path.Combine(paths);
+            _scripts.LogIndent++;
         }
     }
 
-    class LayoutScriptInterface
+    public void Dispose()
     {
-        readonly Sessions.TrackerState mState;
-
-        public LayoutScriptInterface(Sessions.TrackerState state)
+        if (_scripts != null)
         {
-            mState = state ?? throw new ArgumentNullException(nameof(state));
-        }
-
-        public Layout.Layout FindLayout(string key)
-        {
-            return mState.Layouts?.FindLayout(key);
-        }
-
-        public Layout.LayoutItem FindElement(string uid)
-        {
-            return mState.Layouts?.FindElement(uid);
-        }
-
-        public string GetColorForAccessibility(AccessibilityLevel accessibility)
-        {
-            switch (accessibility)
-            {
-                case AccessibilityLevel.None:
-                    return Settings.ApplicationColors.Instance.AccessibilityColor_None;
-
-                case AccessibilityLevel.Cleared:
-                    return Settings.ApplicationColors.Instance.AccessibilityColor_Cleared;
-
-                case AccessibilityLevel.Inspect:
-                    return Settings.ApplicationColors.Instance.AccessibilityColor_Inspect;
-                
-                case AccessibilityLevel.Partial:
-                    return Settings.ApplicationColors.Instance.AccessibilityColor_Partial;
-
-                case AccessibilityLevel.SequenceBreak:
-                    return Settings.ApplicationColors.Instance.AccessibilityColor_SequenceBreak;
-
-                case AccessibilityLevel.Normal:
-                    return Settings.ApplicationColors.Instance.AccessibilityColor_Normal;                
-            }
-
-            return null;
+            _scripts.LogIndent--;
         }
     }
+}
 
-    public class LoggingBlock : IDisposable
+public class ScriptManager : ModelTypeBase, ICodeProvider
+{
+    public class LogLine
     {
-        readonly ScriptManager mScripts;
-        public LoggingBlock(ScriptManager scripts)
-        {
-            mScripts = scripts;
-            if (mScripts != null) mScripts.LogIndent++;
-        }
-
-        public void Dispose()
-        {
-            if (mScripts != null) mScripts.LogIndent--;
-        }
+        public string Text { get; set; }
+        public string Color { get; set; }
     }
 
-    public class ScriptManager : ModelTypeBase, ICodeProvider
-    {
-        public class LogLine
-        {
-            public string Text { get; set; }
-            public string Color { get; set; }
-        }
+    readonly ObservableCollection<LogLine> _logOutput = [];
 
-        ObservableCollection<LogLine> mLogOutput = new ObservableCollection<LogLine>();
-        DelegateCommand mClearLogCommand;
-
-        static readonly string SystemLua =
-@"
+    static readonly string SystemLua =
+        @"
 
 import = function () end
 
@@ -379,939 +384,1002 @@ function __et_wrap_model_ref(modelRef, defIdString)
 end
  ";
 
-        GamePack mPackage;
-        Lua mLua;
+    GamePack _package;
+    Lua _lua;
 
-        public sealed class CallStats
+    public sealed class CallStats
+    {
+        public string Source;
+        public int Line;
+        public string Name;
+        public long TotalTicks;
+        public long MaxTicks;
+        public int Count;
+    }
+
+    static readonly bool CallTimingEnabled = UserDirectory.IsDevMode;
+
+    readonly ConcurrentDictionary<string, CallStats> _callStats =
+        new ConcurrentDictionary<string, CallStats>();
+
+    readonly ConditionalWeakTable<LuaFunction, CallStats> _funcStatsCache =
+        [];
+
+    public List<CallStats> GetCallStatsSnapshot()
+    {
+        return [.. _callStats.Values];
+    }
+
+    public void ResetCallStats()
+    {
+        _callStats.Clear();
+    }
+
+    [LuaHide]
+    CallStats GetOrCreateStatsFor(LuaFunction func)
+    {
+        if (_funcStatsCache.TryGetValue(func, out var cached)) { return cached; }
+
+        var source = "?";
+        var line = 0;
+        var name = "";
+        try
         {
-            public string Source;
-            public int Line;
-            public string Name;
-            public long TotalTicks;
-            public long MaxTicks;
-            public int Count;
-        }
-
-        static readonly bool sCallTimingEnabled = UserDirectory.IsDevMode;
-
-        readonly System.Collections.Concurrent.ConcurrentDictionary<string, CallStats> mCallStats =
-            new System.Collections.Concurrent.ConcurrentDictionary<string, CallStats>();
-
-        readonly System.Runtime.CompilerServices.ConditionalWeakTable<LuaFunction, CallStats> mFuncStatsCache =
-            new System.Runtime.CompilerServices.ConditionalWeakTable<LuaFunction, CallStats>();
-
-        public List<CallStats> GetCallStatsSnapshot()
-        {
-            return new List<CallStats>(mCallStats.Values);
-        }
-
-        public void ResetCallStats()
-        {
-            mCallStats.Clear();
-        }
-
-        [NLua.LuaHide]
-        CallStats GetOrCreateStatsFor(LuaFunction func)
-        {
-            if (mFuncStatsCache.TryGetValue(func, out var cached))
-                return cached;
-
-            string source = "?";
-            int line = 0;
-            string name = "";
-            try
+            using (var keyFn = _lua["__et_func_key"] as LuaFunction)
             {
-                using (var keyFn = mLua["__et_func_key"] as LuaFunction)
+                if (keyFn != null)
                 {
-                    if (keyFn != null)
+                    var r = keyFn.Call(func);
+                    if (r != null && r.Length >= 1)
                     {
-                        var r = keyFn.Call(func);
-                        if (r != null && r.Length >= 1) source = r[0] as string ?? "?";
-                        if (r != null && r.Length >= 2) line = Convert.ToInt32(r[1] ?? 0);
-                        if (r != null && r.Length >= 3) name = r[2] as string ?? "";
+                        source = r[0] as string ?? "?";
+                    }
+
+                    if (r != null && r.Length >= 2)
+                    {
+                        line = Convert.ToInt32(r[1] ?? 0);
+                    }
+
+                    if (r != null && r.Length >= 3)
+                    {
+                        name = r[2] as string ?? "";
                     }
                 }
             }
-            catch { }
+        }
+        catch { }
 
-            if (!string.IsNullOrEmpty(source) && (source[0] == '@' || source[0] == '='))
-                source = source.Substring(1);
-
-            string key = string.IsNullOrEmpty(name)
-                ? string.Format("{0}:{1}", source, line)
-                : string.Format("{0}:{1} ({2})", source, line, name);
-
-            var stats = mCallStats.GetOrAdd(key, _ => new CallStats { Source = source, Line = line, Name = name });
-            try { mFuncStatsCache.Add(func, stats); } catch (ArgumentException) { }
-            return stats;
+        if (!string.IsNullOrEmpty(source) && (source[0] == '@' || source[0] == '='))
+        {
+            source = source.Substring(1);
         }
 
-        [NLua.LuaHide]
-        void RecordCall(LuaFunction func, long elapsedTicks)
+        var key = string.IsNullOrEmpty(name)
+            ? $"{source}:{line}"
+            : $"{source}:{line} ({name})";
+
+        var stats = _callStats.GetOrAdd(key, _ => new CallStats { Source = source, Line = line, Name = name });
+        try { _funcStatsCache.Add(func, stats); }
+        catch (ArgumentException) { }
+
+        return stats;
+    }
+
+    [LuaHide]
+    void RecordCall(LuaFunction func, long elapsedTicks)
+    {
+        var stats = GetOrCreateStatsFor(func);
+        Interlocked.Add(ref stats.TotalTicks, elapsedTicks);
+        Interlocked.Increment(ref stats.Count);
+        long curMax;
+        do
         {
-            var stats = GetOrCreateStatsFor(func);
-            System.Threading.Interlocked.Add(ref stats.TotalTicks, elapsedTicks);
-            System.Threading.Interlocked.Increment(ref stats.Count);
-            long curMax;
-            do
+            curMax = stats.MaxTicks;
+            if (elapsedTicks <= curMax) { return; }
+        } while (Interlocked.CompareExchange(ref stats.MaxTicks, elapsedTicks, curMax) != curMax);
+    }
+
+    public LuaDebuggee Debuggee { get; private set; }
+
+    public event Action<LogLine> LineLogged;
+
+    public event Action LogCleared;
+
+    [LuaHide] public IEnumerable<LogLine> LogOutput => _logOutput;
+
+    public DelegateCommand ClearLogCommand { get; }
+
+    static readonly string FirstIndentString = "   ";
+    static readonly string IndentString = "   ";
+    static readonly string LastIndentString = "   ";
+
+    string _indentText = "";
+
+    public int LogIndent
+    {
+        get;
+        set
+        {
+            field = Math.Max(value, 0);
+
+            _indentText = "";
+            for (var i = 0; i < field; ++i)
             {
-                curMax = stats.MaxTicks;
-                if (elapsedTicks <= curMax) return;
-            }
-            while (System.Threading.Interlocked.CompareExchange(ref stats.MaxTicks, elapsedTicks, curMax) != curMax);
-        }
-
-        public Debugging.LuaDebuggee Debuggee { get; private set; }
-
-        public event Action<LogLine> LineLogged;
-
-        public event Action LogCleared;
-
-        [NLua.LuaHide]
-        public IEnumerable<LogLine> LogOutput
-        {
-            get { return mLogOutput; }
-        }
-
-        public DelegateCommand ClearLogCommand
-        {
-            get { return mClearLogCommand; }
-        }
-
-        static readonly string kFirstIndentString = "   ";
-        static readonly string kIndentString = "   ";
-        static readonly string kLastIndentString = "   ";
-
-        string mIndentText = "";
-        int mLogIndent = 0;
-        public int LogIndent
-        {
-            get { return mLogIndent; }
-            set
-            {
-                mLogIndent = Math.Max(value, 0);
-
-                mIndentText = "";
-                for (int i = 0; i < mLogIndent; ++i)
+                if (i == 0)
                 {
-                    if (i == 0)
-                        mIndentText += kFirstIndentString;
-                    else if (i == mLogIndent - 1)
-                        mIndentText += kLastIndentString;
+                    _indentText += FirstIndentString;
+                }
+                else if (i == field - 1)
+                {
+                    _indentText += LastIndentString;
+                }
+                else
+                {
+                    _indentText += IndentString;
+                }
+            }
+        }
+    } = 0;
+
+    readonly Dictionary<string, object> _globals = [];
+
+    [LuaHide]
+    public void SetGlobalObject(string key, object value)
+    {
+        try
+        {
+            _globals[key] = value;
+
+            _lua?[key] = value;
+        }
+        catch
+        {
+        }
+    }
+
+    [LuaHide]
+    object[] LoadScript(GamePack package, string path)
+    {
+        Output($"Loading Script: {path}");
+        using (var block = new LoggingBlock(this))
+        {
+            try
+            {
+                object[] result = null;
+
+                var variant = OwnerState?.PackageInstance?.ActiveVariant;
+                using (var s = package.Open(path, variant))
+                {
+                    if (s != null && s.Length > 0)
+                    {
+                        var buffer = new byte[s.Length];
+                        if (s.Read(buffer, 0, buffer.Length) == buffer.Length)
+                        {
+                            result = LoadAndRunBuffer(buffer, "@" + path);
+                        }
+                    }
                     else
-                        mIndentText += kIndentString;
+                    {
+                        Output("Script not found");
+                    }
                 }
+
+                return result;
+            }
+            catch (Exception e)
+            {
+                Output($"A C# exception occurred while loading script: {path}");
+                using (var excBlock = new LoggingBlock(this))
+                {
+                    for (var ex = e; ex != null; ex = ex.InnerException)
+                    {
+                        OutputError("[{0}] {1}", ex.GetType().Name, ex.Message);
+                        if (!string.IsNullOrEmpty(ex.StackTrace))
+                        {
+                            OutputError(ex.StackTrace);
+                        }
+                    }
+                }
+
+                return null;
             }
         }
+    }
 
-        Dictionary<string, object> mGlobals = new Dictionary<string, object>();
+    public object[] LoadScript(string path)
+    {
+        return LoadScript(_package, path);
+    }
 
-        [NLua.LuaHide]
-        public void SetGlobalObject(string key, object value)
+    [LuaHide]
+    object[] LoadAndRunBuffer(byte[] buffer, string chunkName)
+    {
+        VerifyTrackerAccess();
+        var lua = _lua.State;
+        var topBefore = lua.GetTop();
+
+        var loadStatus = lua.LoadBuffer(buffer, chunkName);
+        if (loadStatus != LuaStatus.OK)
+        {
+            var err = lua.ToString(-1, callMetamethod: false) ?? "load error";
+            lua.SetTop(topBefore);
+            throw new LuaScriptException(err, chunkName);
+        }
+
+        var callStatus = lua.PCall(0, -1, 0);
+        if (callStatus != LuaStatus.OK)
+        {
+            var err = lua.ToString(-1, callMetamethod: false) ?? "runtime error";
+            lua.SetTop(topBefore);
+            throw new LuaScriptException(err, chunkName);
+        }
+
+        var top = lua.GetTop();
+        var count = top - topBefore;
+        if (count <= 0) { return null; }
+
+        var results = new object[count];
+        for (var i = 0; i < count; ++i)
+        {
+            var idx = topBefore + 1 + i;
+            results[i] = ConvertStackValue(lua, idx);
+        }
+
+        lua.SetTop(topBefore);
+        return results;
+    }
+
+    static object ConvertStackValue(KeraLua.Lua lua, int idx)
+    {
+        switch (lua.Type(idx))
+        {
+            case LuaType.Nil: return null;
+            case LuaType.Boolean: return lua.ToBoolean(idx);
+            case LuaType.Number:
+                return lua.IsInteger(idx) ? (object)lua.ToInteger(idx) : (object)lua.ToNumber(idx);
+            case LuaType.String: return lua.ToString(idx, callMetamethod: false);
+            default: return lua.ToString(idx, callMetamethod: false);
+        }
+    }
+
+    public ScriptManager()
+    {
+        ClearLogCommand = new DelegateCommand(ClearLogOutput);
+    }
+
+    void ClearLogOutput(object obj = null)
+    {
+        _logOutput.Clear();
+        LogCleared?.Invoke();
+    }
+
+    // The auto tracker polls these from a timer thread, so a change replaces the array instead of editing it.
+    volatile LuaMemorySegment[] _memorySegments = [];
+    public IReadOnlyList<LuaMemorySegment> MemorySegments => _memorySegments;
+
+    volatile MemoryTimer[] _memoryTimers = [];
+    public IReadOnlyList<MemoryTimer> MemoryTimers => _memoryTimers;
+
+    public void SetNotificationService(INotificationService service)
+    {
+        NotificationService = service;
+    }
+
+    [LuaHide]
+    public void Load(GamePack package)
+    {
+        _package = package;
+        if (_package != null)
+        {
+            DisposeObjectAndDefault(ref _lua);
+
+            BootstrapInterpreter();
+
+            LoadScript(_package, "scripts/init.lua");
+        }
+    }
+
+    internal void BootstrapInterpreter()
+    {
+        _lua = new Lua();
+        _lua.DebugHook += MLua_DebugHook;
+        _lua.HookException += MLua_HookException;
+        _lua.RegisterFunction("_output", this, GetType().GetMethod("OutputRaw"));
+
+        try
+        {
+            using (var os = (LuaTable)_lua["os"])
+            {
+                os["execute"] = null;
+                os["exit"] = null;
+                os["setlocale"] = null;
+            }
+        }
+        catch
+        {
+        }
+
+        if (_package != null && !_package.FlaggedAsUnsafe)
         {
             try
             {
-                mGlobals[key] = value;
-
-                if (mLua != null)
-                    mLua[key] = value;
-            }
-            catch
-            {
-            }
-        }
-
-        [NLua.LuaHide]
-        private object[] LoadScript(GamePack package, string path)
-        {
-            Output(string.Format("Loading Script: {0}", path));
-            using (LoggingBlock block = new LoggingBlock(this))
-            {
-                try
+                using (var os = (LuaTable)_lua["os"])
                 {
-                    object[] result = null;
-
-                    var variant = this.OwnerState?.PackageInstance?.ActiveVariant;
-                    using (Stream s = package.Open(path, variant))
-                    {
-                        if (s != null && s.Length > 0)
-                        {
-                            byte[] buffer = new byte[s.Length];
-                            if (s.Read(buffer, 0, buffer.Length) == buffer.Length)
-                            {
-                                result = LoadAndRunBuffer(buffer, "@" + path);
-                            }
-                        }
-                        else
-                        {
-                            Output("Script not found");
-                        }
-                    }
-
-                    return result;
-                }
-                catch (Exception e)
-                {
-                    Output(string.Format("A C# exception occurred while loading script: {0}", path));
-                    using (LoggingBlock excBlock = new LoggingBlock(this))
-                    {
-                        for (Exception ex = e; ex != null; ex = ex.InnerException)
-                        {
-                            OutputError("[{0}] {1}", ex.GetType().Name, ex.Message);
-                            if (!string.IsNullOrEmpty(ex.StackTrace))
-                                OutputError(ex.StackTrace);
-                        }
-                    }
-                    return null;
-                }
-            }
-        }
-
-        public object[] LoadScript(string path)
-        {
-            return LoadScript(mPackage, path);
-        }
-
-        [NLua.LuaHide]
-        object[] LoadAndRunBuffer(byte[] buffer, string chunkName)
-        {
-            VerifyTrackerAccess();
-            var L = mLua.State;
-            int topBefore = L.GetTop();
-
-            var loadStatus = L.LoadBuffer(buffer, chunkName);
-            if (loadStatus != KeraLua.LuaStatus.OK)
-            {
-                string err = L.ToString(-1, callMetamethod: false) ?? "load error";
-                L.SetTop(topBefore);
-                throw new NLua.Exceptions.LuaScriptException(err, chunkName);
-            }
-
-            var callStatus = L.PCall(0, -1, 0);
-            if (callStatus != KeraLua.LuaStatus.OK)
-            {
-                string err = L.ToString(-1, callMetamethod: false) ?? "runtime error";
-                L.SetTop(topBefore);
-                throw new NLua.Exceptions.LuaScriptException(err, chunkName);
-            }
-
-            int top = L.GetTop();
-            int count = top - topBefore;
-            if (count <= 0) return null;
-
-            var results = new object[count];
-            for (int i = 0; i < count; ++i)
-            {
-                int idx = topBefore + 1 + i;
-                results[i] = ConvertStackValue(L, idx);
-            }
-            L.SetTop(topBefore);
-            return results;
-        }
-
-        static object ConvertStackValue(KeraLua.Lua L, int idx)
-        {
-            switch (L.Type(idx))
-            {
-                case KeraLua.LuaType.Nil: return null;
-                case KeraLua.LuaType.Boolean: return L.ToBoolean(idx);
-                case KeraLua.LuaType.Number:
-                    return L.IsInteger(idx) ? (object)L.ToInteger(idx) : (object)L.ToNumber(idx);
-                case KeraLua.LuaType.String: return L.ToString(idx, callMetamethod: false);
-                default: return L.ToString(idx, callMetamethod: false);
-            }
-        }
-
-        public ScriptManager()
-        {
-            mClearLogCommand = new DelegateCommand(ClearLogOutput);
-        }
-
-        private void ClearLogOutput(object obj = null)
-        {
-            mLogOutput.Clear();
-            LogCleared?.Invoke();
-        }
-
-        // The auto tracker polls these from a timer thread, so a change replaces the array instead of editing it.
-        volatile AutoTracking.LuaMemorySegment[] mMemorySegments = [];
-        public IReadOnlyList<AutoTracking.LuaMemorySegment> MemorySegments => mMemorySegments;
-
-        volatile AutoTracking.MemoryTimer[] mMemoryTimers = [];
-        public IReadOnlyList<AutoTracking.MemoryTimer> MemoryTimers => mMemoryTimers;
-
-        INotificationService mNotificationService = null;
-        public void SetNotificationService(INotificationService service)
-        {
-            mNotificationService = service;
-        }
-
-        [NLua.LuaHide]
-        public void Load(GamePack package)
-        {
-            mPackage = package;
-            if (mPackage != null)
-            {
-                DisposeObjectAndDefault(ref mLua);
-
-                BootstrapInterpreter();
-
-                LoadScript(mPackage, "scripts/init.lua");
-            }
-        }
-
-        internal void BootstrapInterpreter()
-        {
-            mLua = new Lua();
-            mLua.DebugHook += MLua_DebugHook;
-            mLua.HookException += MLua_HookException;
-            mLua.RegisterFunction("_output", this, this.GetType().GetMethod("OutputRaw"));
-
-            try
-            {
-                using (LuaTable os = (LuaTable)mLua["os"])
-                {
-                    os["execute"] = null;
-                    os["exit"] = null;
-                    os["setlocale"] = null;
+                    os["tmpname"] = null;
+                    os["rename"] = null;
+                    os["getenv"] = null;
+                    os["remove"] = null;
                 }
             }
             catch
             {
+                _lua["os"] = null;
             }
 
-            if (mPackage != null && !mPackage.FlaggedAsUnsafe)
+            _lua["io"] = null;
+        }
+
+        var ownerState = OwnerState;
+        if (ownerState == null)
+        {
+            throw new InvalidOperationException(
+                "ScriptManager.BootstrapInterpreter requires the manager's OwnerState " +
+                "to be set to its TrackerState before bootstrapping. Bridge globals " +
+                "(Tracker, Layout) cannot be constructed without a state context.");
+        }
+
+        _lua["Tracker"] = new TrackerScriptInterface(ownerState);
+        _lua["Layout"] = new LayoutScriptInterface(ownerState);
+        _lua["AccessibilityLevel"] = new AccessibilityLevel();
+        _lua["NotificationType"] = new NotificationType();
+        _lua["ScriptHost"] = this;
+        _lua["ImageReference"] = new ImageReferenceProvider(ownerState);
+
+        if (ApplicationSettings.Instance.SupportLua53VersionChecks)
+        {
+            _lua["_VERSION"] = "Lua 5.3";
+        }
+
+        foreach (var entry in _globals)
+        {
+            _lua[entry.Key] = entry.Value;
+        }
+
+        LoadAndRunBuffer(Encoding.UTF8.GetBytes(SystemLua), "@<system>");
+
+        if (LuaDebugServer.Instance != null)
+        {
+            try
             {
-                try
+                var label = ownerState.Name;
+                if (string.IsNullOrEmpty(label))
                 {
-                    using (LuaTable os = (LuaTable)mLua["os"])
+                    label = "lua:" + DefinitionId.ToString("N").Substring(0, 8);
+                }
+
+                Debuggee = new LuaDebuggee(_lua, label);
+                LuaDebugServer.Instance.RegisterDebuggee(Debuggee);
+
+                Debuggee.PackRootPathResolver = () =>
+                {
+                    try
                     {
-                        os["tmpname"] = null;
-                        os["rename"] = null;
-                        os["getenv"] = null;
-                        os["remove"] = null;
+                        return OwnerState
+                                   ?.PackageInstance?.GamePackage?.RootPath
+                               ?? _package?.RootPath;
                     }
-                }
-                catch
-                {
-                    mLua["os"] = null;
-                }
-
-                mLua["io"] = null;
+                    catch { return null; }
+                };
             }
-
-            var ownerState = this.OwnerState;
-            if (ownerState == null)
-                throw new InvalidOperationException(
-                    "ScriptManager.BootstrapInterpreter requires the manager's OwnerState " +
-                    "to be set to its TrackerState before bootstrapping. Bridge globals " +
-                    "(Tracker, Layout) cannot be constructed without a state context.");
-            mLua["Tracker"] = new TrackerScriptInterface(ownerState);
-            mLua["Layout"] = new LayoutScriptInterface(ownerState);
-            mLua["AccessibilityLevel"] = new AccessibilityLevel();
-            mLua["NotificationType"] = new NotificationType();
-            mLua["ScriptHost"] = this;
-            mLua["ImageReference"] = new ImageReferenceProvider(ownerState);
-
-            if (ApplicationSettings.Instance.SupportLua53VersionChecks)
-                mLua["_VERSION"] = "Lua 5.3";
-
-            foreach (var entry in mGlobals)
+            catch (Exception ex)
             {
-                mLua[entry.Key] = entry.Value;
-            }
-
-            LoadAndRunBuffer(System.Text.Encoding.UTF8.GetBytes(SystemLua), "@<system>");
-
-            if (Debugging.LuaDebugServer.Instance != null)
-            {
-                try
-                {
-                    string label = ownerState?.Name;
-                    if (string.IsNullOrEmpty(label))
-                        label = "lua:" + this.DefinitionId.ToString("N").Substring(0, 8);
-                    Debuggee = new Debugging.LuaDebuggee(mLua, label);
-                    Debugging.LuaDebugServer.Instance.RegisterDebuggee(Debuggee);
-
-                    Debuggee.PackRootPathResolver = () =>
-                    {
-                        try
-                        {
-                            return this.OwnerState
-                                ?.PackageInstance?.GamePackage?.RootPath
-                                ?? mPackage?.RootPath;
-                        }
-                        catch { return null; }
-                    };
-                }
-                catch (Exception ex)
-                {
-                    OutputWarning("[Debugger] failed to register state: {0}", ex.Message);
-                    Debuggee = null;
-                }
-            }
-        }
-
-        public void OnLuaErrorForDap(string err, string traceback)
-        {
-            Debugging.LuaDebuggee.Info("OnLuaErrorForDap: state='{0}' err='{1}'",
-                this.OwnerState?.Name ?? "?",
-                err == null ? "" : (err.Length > 120 ? err.Substring(0, 120) + "…" : err));
-
-            try { Debuggee?.EnterExceptionPause(err, traceback); }
-            catch { }
-        }
-
-        [NLua.LuaHide]
-        public void OutputRaw(string text, string color = "Goldenrod")
-        {
-            if (text != null)
-            {
-                using (StringReader reader = new StringReader(text))
-                {
-                    string s = reader.ReadLine();
-                    while (s != null)
-                    {
-                        while (mLogOutput.Count > 500)
-                            mLogOutput.RemoveAt(0);
-
-                        LogLine line = new LogLine() { Text = string.Format("{0}{1}", mIndentText, s), Color = color };
-                        mLogOutput.Add(line);
-                        LineLogged?.Invoke(line);
-                        s = reader.ReadLine();
-                    }
-                }
-            }
-        }
-
-        [NLua.LuaHide]
-        public void Output(string text)
-        {
-            if (text != null)
-                OutputRaw(text, "DarkGray");
-        }
-
-        [NLua.LuaHide]
-        public void Output(string format, params object[] args)
-        {
-            if (format != null)
-                OutputRaw(string.Format(format, args), "DarkGray");
-        }
-
-        int mErrorCount;
-
-        // Errors logged since the last reset, so a pack load can tell whether anything failed.
-        [NLua.LuaHide]
-        public int ErrorCount => Volatile.Read(ref mErrorCount);
-
-        [NLua.LuaHide]
-        public void OutputException(Exception e)
-        {
-            Interlocked.Increment(ref mErrorCount);
-            JsonReaderException jsonException = e as JsonReaderException;
-            LuaException luaException = e as LuaException;
-            if (jsonException != null)
-            {
-                WriteError("JSON Parse Error");
-                using (new LoggingBlock(this))
-                {
-                    WriteError(jsonException.Message);
-
-                    if (!string.IsNullOrWhiteSpace(jsonException.HelpLink))
-                        WriteError(string.Format("  For more information, see: {0}", jsonException.HelpLink));
-                }
-            }
-            else if (luaException != null)
-            {
-                WriteError("Lua Execution Error");
-                using (new LoggingBlock(this))
-                {
-                    WriteError(luaException.Message);
-                }
-            }
-            else
-            {
-                WriteError(string.Format("Exception: {0}\n{1}", e.Message, e.StackTrace));
-            }
-        }
-
-        [NLua.LuaHide]
-        public void OutputError(string text)
-        {
-            if (text == null) { return; }
-
-            Interlocked.Increment(ref mErrorCount);
-            WriteError(text);
-        }
-
-        void WriteError(string text) => OutputRaw(text, "Red");
-
-        [NLua.LuaHide]
-        public void OutputError(string format, params object[] args)
-        {
-            if (format != null)
-                OutputError(string.Format(format, args));
-        }
-
-        [NLua.LuaHide]
-        public void OutputWarning(string text)
-        {
-            if (text != null)
-                OutputRaw(text, "Yellow");
-        }
-
-        [NLua.LuaHide]
-        public void OutputWarning(string format, params object[] args)
-        {
-            if (format != null)
-                OutputWarning(string.Format(format, args));
-        }
-
-        private void MLua_HookException(object sender, NLua.Event.HookExceptionEventArgs e)
-        {
-            if (e != null)
-                OutputError(e.ToString());
-
-            System.Diagnostics.Debug.WriteLine(e);
-        }
-
-        private void MLua_DebugHook(object sender, NLua.Event.DebugHookEventArgs e)
-        {
-            if (e != null)
-                OutputError(e.ToString());
-
-            System.Diagnostics.Debug.WriteLine(e);
-        }
-
-        [NLua.LuaHide]
-        public void Reset()
-        {
-            VerifyTrackerAccess();
-            if (Debuggee != null)
-            {
-                try { Debugging.LuaDebugServer.Instance?.UnregisterDebuggee(Debuggee); } catch { }
-                try { Debuggee.Dispose(); } catch { }
+                OutputWarning("[Debugger] failed to register state: {0}", ex.Message);
                 Debuggee = null;
             }
-
-            if (mNewTableFunc != null)
-            {
-                try { mNewTableFunc.Dispose(); } catch { }
-                mNewTableFunc = null;
-            }
-
-            if (mLua != null)
-            {
-                mLua.Close();
-                mLua = null;
-            }
-
-            AutoTracking.LuaMemorySegment[] segments = mMemorySegments;
-            mMemorySegments = [];
-            foreach (var seg in segments)
-            {
-                try { seg.Dispose(); } catch { }
-            }
-            if (segments.Length > 0)
-                NotifyPropertyChanged(nameof(MemorySegments));
-
-            AutoTracking.MemoryTimer[] timers = mMemoryTimers;
-            mMemoryTimers = [];
-            foreach (var t in timers)
-            {
-                try { t.Dispose(); } catch { }
-            }
-            if (timers.Length > 0)
-                NotifyPropertyChanged(nameof(MemoryTimers));
-
-            mExpressionCache.Clear();
-
-            ClearLogOutput();
-            Volatile.Write(ref mErrorCount, 0);
         }
+    }
 
-        public override void Dispose()
+    public void OnLuaErrorForDap(string err, string traceback)
+    {
+        LuaDebuggee.Info("OnLuaErrorForDap: state='{0}' err='{1}'",
+            OwnerState?.Name ?? "?",
+            err == null ? "" : (err.Length > 120 ? err.Substring(0, 120) + "…" : err));
+
+        try { Debuggee?.EnterExceptionPause(err, traceback); }
+        catch { }
+    }
+
+    [LuaHide]
+    public void OutputRaw(string text, string color = "Goldenrod")
+    {
+        if (text != null)
         {
-            Reset();
-            base.Dispose();
-        }
-
-        [NLua.LuaHide]
-        public object[] SafeCall(LuaFunction func, params object[] args)
-        {
-            VerifyTrackerAccess();
-            if (mLua == null)
-                throw new InvalidOperationException("No Lua environment is loaded");
-
-            using (OwnerState?.Activity.Begin("Running pack scripts"))
-            using (LuaFunction safeCall = mLua["_safe_call"] as LuaFunction)
+            using (var reader = new StringReader(text))
             {
-                if (safeCall == null)
-                    return func.Call(args);
-
-                object[] callArgs = new object[args.Length + 1];
-                callArgs[0] = func;
-                Array.Copy(args, 0, callArgs, 1, args.Length);
-
-                long startTicks = sCallTimingEnabled ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-                object[] result;
-                try
+                var s = reader.ReadLine();
+                while (s != null)
                 {
-                    result = safeCall.Call(callArgs);
-                }
-                finally
-                {
-                    if (sCallTimingEnabled)
+                    while (_logOutput.Count > 500)
                     {
-                        long elapsed = System.Diagnostics.Stopwatch.GetTimestamp() - startTicks;
-                        try { RecordCall(func, elapsed); }
-                        catch { }
+                        _logOutput.RemoveAt(0);
                     }
+
+                    var line = new LogLine() { Text = $"{_indentText}{s}", Color = color };
+                    _logOutput.Add(line);
+                    LineLogged?.Invoke(line);
+                    s = reader.ReadLine();
                 }
-
-                if (result == null || result.Length == 0)
-                    return null;
-
-                bool ok = Convert.ToBoolean(result[0]);
-                if (!ok)
-                {
-                    string errorMsg = result.Length > 1 ? result[1]?.ToString() : "Unknown Lua error";
-                    throw new LuaException(errorMsg);
-                }
-
-                if (result.Length <= 1)
-                    return null;
-
-                object[] actualResults = new object[result.Length - 1];
-                Array.Copy(result, 1, actualResults, 0, actualResults.Length);
-                return actualResults;
             }
         }
+    }
 
-        [NLua.LuaHide]
-        public object[] ExecuteLuaString(string luaCode)
+    [LuaHide]
+    public void Output(string text)
+    {
+        if (text != null)
         {
-            VerifyTrackerAccess();
-            if (mLua == null)
-                throw new InvalidOperationException("No Lua environment is loaded");
-            return mLua.DoString(luaCode);
+            OutputRaw(text, "DarkGray");
         }
+    }
 
-        [NLua.LuaHide]
-        public object GetLuaGlobal(string name)
+    [LuaHide]
+    public void Output(string format, params object[] args)
+    {
+        if (format != null)
         {
-            VerifyTrackerAccess();
-            if (mLua == null)
-                throw new InvalidOperationException("No Lua environment is loaded");
-            return mLua[name];
+            OutputRaw(string.Format(format, args), "DarkGray");
         }
+    }
 
-        [NLua.LuaHide]
-        public bool IsLuaLoaded
+    int _errorCount;
+
+    // Errors logged since the last reset, so a pack load can tell whether anything failed.
+    [LuaHide] public int ErrorCount => Volatile.Read(ref _errorCount);
+
+    [LuaHide]
+    public void OutputException(Exception e)
+    {
+        Interlocked.Increment(ref _errorCount);
+        var jsonException = e as JsonReaderException;
+        var luaException = e as LuaException;
+        if (jsonException != null)
         {
-            get { return mLua != null; }
-        }
-
-        [NLua.LuaHide]
-        public object FindObjectForCode(string code)
-        {
-            return null;
-        }
-
-        struct CacheEntry
-        {
-            public uint count;
-            public AccessibilityLevel maxAccessibility;
-        }
-
-        private Dictionary<string, CacheEntry> mExpressionCache = new Dictionary<string, CacheEntry>();
-
-        [NLua.LuaHide]
-        public uint ProviderCountForCode(string code, out AccessibilityLevel maxAccessibility)
-        {
-            maxAccessibility = AccessibilityLevel.Normal;
-            uint count = 0;
-
-            CacheEntry cachedResult;
-            if (mExpressionCache.TryGetValue(code, out cachedResult))
+            WriteError("JSON Parse Error");
+            using (new LoggingBlock(this))
             {
-                maxAccessibility = cachedResult.maxAccessibility;
-                return cachedResult.count;
+                WriteError(jsonException.Message);
+
+                if (!string.IsNullOrWhiteSpace(jsonException.HelpLink))
+                {
+                    WriteError($"  For more information, see: {jsonException.HelpLink}");
+                }
+            }
+        }
+        else if (luaException != null)
+        {
+            WriteError("Lua Execution Error");
+            using (new LoggingBlock(this))
+            {
+                WriteError(luaException.Message);
+            }
+        }
+        else
+        {
+            WriteError($"Exception: {e.Message}\n{e.StackTrace}");
+        }
+    }
+
+    [LuaHide]
+    public void OutputError(string text)
+    {
+        if (text == null) { return; }
+
+        Interlocked.Increment(ref _errorCount);
+        WriteError(text);
+    }
+
+    void WriteError(string text)
+    {
+        OutputRaw(text, "Red");
+    }
+
+    [LuaHide]
+    public void OutputError(string format, params object[] args)
+    {
+        if (format != null)
+        {
+            OutputError(string.Format(format, args));
+        }
+    }
+
+    [LuaHide]
+    public void OutputWarning(string text)
+    {
+        if (text != null)
+        {
+            OutputRaw(text, "Yellow");
+        }
+    }
+
+    [LuaHide]
+    public void OutputWarning(string format, params object[] args)
+    {
+        if (format != null)
+        {
+            OutputWarning(string.Format(format, args));
+        }
+    }
+
+    void MLua_HookException(object sender, HookExceptionEventArgs e)
+    {
+        if (e != null)
+        {
+            OutputError(e.ToString());
+        }
+
+        Debug.WriteLine(e);
+    }
+
+    void MLua_DebugHook(object sender, DebugHookEventArgs e)
+    {
+        if (e != null)
+        {
+            OutputError(e.ToString());
+        }
+
+        Debug.WriteLine(e);
+    }
+
+    [LuaHide]
+    public void Reset()
+    {
+        VerifyTrackerAccess();
+        if (Debuggee != null)
+        {
+            try { LuaDebugServer.Instance?.UnregisterDebuggee(Debuggee); }
+            catch { }
+
+            try { Debuggee.Dispose(); }
+            catch { }
+
+            Debuggee = null;
+        }
+
+        if (_newTableFunc != null)
+        {
+            try { _newTableFunc.Dispose(); }
+            catch { }
+
+            _newTableFunc = null;
+        }
+
+        _lua?.Close();
+        _lua = null;
+
+        var segments = _memorySegments;
+        _memorySegments = [];
+        foreach (var seg in segments)
+        {
+            try { seg.Dispose(); }
+            catch { }
+        }
+
+        if (segments.Length > 0)
+        {
+            NotifyPropertyChanged(nameof(MemorySegments));
+        }
+
+        var timers = _memoryTimers;
+        _memoryTimers = [];
+        foreach (var t in timers)
+        {
+            try { t.Dispose(); }
+            catch { }
+        }
+
+        if (timers.Length > 0)
+        {
+            NotifyPropertyChanged(nameof(MemoryTimers));
+        }
+
+        _expressionCache.Clear();
+
+        ClearLogOutput();
+        Volatile.Write(ref _errorCount, 0);
+    }
+
+    public override void Dispose()
+    {
+        Reset();
+        base.Dispose();
+    }
+
+    [LuaHide]
+    public object[] SafeCall(LuaFunction func, params object[] args)
+    {
+        VerifyTrackerAccess();
+        if (_lua == null) { throw new InvalidOperationException("No Lua environment is loaded"); }
+
+        using (OwnerState?.Activity.Begin("Running pack scripts"))
+        using (var safeCall = _lua["_safe_call"] as LuaFunction)
+        {
+            if (safeCall == null)
+            {
+                return func.Call(args);
             }
 
+            var callArgs = new object[args.Length + 1];
+            callArgs[0] = func;
+            Array.Copy(args, 0, callArgs, 1, args.Length);
+
+            var startTicks = CallTimingEnabled ? Stopwatch.GetTimestamp() : 0;
+            object[] result;
             try
             {
-                string[] tokens = code.Split('|');
-                for (int i = 0; i < tokens.Length; ++i)
+                result = safeCall.Call(callArgs);
+            }
+            finally
+            {
+                if (CallTimingEnabled)
                 {
-                    tokens[i] = tokens[i].Trim();
+                    var elapsed = Stopwatch.GetTimestamp() - startTicks;
+                    try { RecordCall(func, elapsed); }
+                    catch { }
                 }
+            }
 
-                using (LuaFunction func = mLua[tokens[0]] as LuaFunction)
+            if (result == null || result.Length == 0) { return null; }
+
+            var ok = Convert.ToBoolean(result[0]);
+            if (!ok)
+            {
+                var errorMsg = result.Length > 1 ? result[1]?.ToString() : "Unknown Lua error";
+                throw new LuaException(errorMsg);
+            }
+
+            if (result.Length <= 1) { return null; }
+
+            var actualResults = new object[result.Length - 1];
+            Array.Copy(result, 1, actualResults, 0, actualResults.Length);
+            return actualResults;
+        }
+    }
+
+    [LuaHide]
+    public object[] ExecuteLuaString(string luaCode)
+    {
+        VerifyTrackerAccess();
+        return _lua == null
+            ? throw new InvalidOperationException("No Lua environment is loaded")
+            : _lua.DoString(luaCode);
+    }
+
+    [LuaHide]
+    public object GetLuaGlobal(string name)
+    {
+        VerifyTrackerAccess();
+        return _lua == null ? throw new InvalidOperationException("No Lua environment is loaded") : _lua[name];
+    }
+
+    [LuaHide] public bool IsLuaLoaded => _lua != null;
+
+    [LuaHide]
+    public object FindObjectForCode(string code)
+    {
+        return null;
+    }
+
+    struct CacheEntry
+    {
+        public uint Count;
+        public AccessibilityLevel MaxAccessibility;
+    }
+
+    readonly Dictionary<string, CacheEntry> _expressionCache = [];
+
+    [LuaHide]
+    public uint ProviderCountForCode(string code, out AccessibilityLevel maxAccessibility)
+    {
+        maxAccessibility = AccessibilityLevel.Normal;
+        uint count = 0;
+
+        CacheEntry cachedResult;
+        if (_expressionCache.TryGetValue(code, out cachedResult))
+        {
+            maxAccessibility = cachedResult.MaxAccessibility;
+            return cachedResult.Count;
+        }
+
+        try
+        {
+            var tokens = code.Split('|');
+            for (var i = 0; i < tokens.Length; ++i)
+            {
+                tokens[i] = tokens[i].Trim();
+            }
+
+            using (var func = _lua[tokens[0]] as LuaFunction)
+            {
+                if (func != null)
                 {
-                    if (func != null)
+                    object[] result;
+
+                    var args = tokens.Skip(1);
+                    if (args.Any())
                     {
-                        object[] result;
-
-                        IEnumerable<string> args = tokens.Skip(1);
-                        if (args != null && args.Any())
-                        {
-                            result = SafeCall(func, args.ToArray<object>());
-                        }
-                        else
-                        {
-                            result = SafeCall(func);
-                        }
-
-                        if (result == null)
-                        {
-                            OutputError("Lua function `{0}` did not return a count. All Lua functions used as logical expressions must return a count.", code);
-                        }
-                        else
-                        {
-                            if (result.Length >= 2)
-                            {
-                                AccessibilityLevel? luaLevel = result[1] as AccessibilityLevel?;
-                                if (luaLevel != null && luaLevel.HasValue)
-                                    maxAccessibility = luaLevel.Value;
-                            }
-
-                            count = Convert.ToUInt32(result.First());
-                        }
+                        result = SafeCall(func, [.. args]);
                     }
                     else
                     {
-                        OutputError("Couldn't execute lua function `{0}` because it does not exist", code);
+                        result = SafeCall(func);
+                    }
+
+                    if (result == null)
+                    {
+                        OutputError(
+                            "Lua function `{0}` did not return a count. All Lua functions used as logical expressions must return a count.",
+                            code);
+                    }
+                    else
+                    {
+                        if (result.Length >= 2)
+                        {
+                            var luaLevel = result[1] as AccessibilityLevel?;
+                            if (luaLevel.HasValue)
+                            {
+                                maxAccessibility = luaLevel.Value;
+                            }
+                        }
+
+                        count = Convert.ToUInt32(result.First());
+                    }
+                }
+                else
+                {
+                    OutputError("Couldn't execute lua function `{0}` because it does not exist", code);
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            Output(e.ToString());
+        }
+
+        _expressionCache[code] = new CacheEntry() { Count = count, MaxAccessibility = maxAccessibility };
+
+        return count;
+    }
+
+    [LuaHide]
+    internal void ClearExpressionCache()
+    {
+        _expressionCache.Clear();
+    }
+
+    bool _inPostLogicUpdate = false;
+
+    int _coalesceLocationCallbacks;
+    object _pendingLocationSection;
+    bool _hasPendingLocationCallback;
+
+    public sealed class CoalesceLocationCallbackScope : IDisposable
+    {
+        readonly ScriptManager _target;
+
+        public CoalesceLocationCallbackScope(ScriptManager target)
+        {
+            _target = target;
+            if (_target != null)
+            {
+                _target._coalesceLocationCallbacks++;
+            }
+        }
+
+        public void Dispose()
+        {
+            if (_target == null) { return; }
+
+            _target._coalesceLocationCallbacks--;
+            if (_target._coalesceLocationCallbacks == 0)
+            {
+                _target.FlushPendingLocationCallback();
+            }
+        }
+    }
+
+    void FlushPendingLocationCallback()
+    {
+        if (!_hasPendingLocationCallback) { return; }
+
+        var section = _pendingLocationSection;
+        _hasPendingLocationCallback = false;
+        _pendingLocationSection = null;
+        InvokeStandardCallback(StandardCallback.LocationUpdating, section);
+        InvokeStandardCallback(StandardCallback.LocationUpdated, section);
+    }
+
+    [LuaHide]
+    public void InvokeStandardCallback(StandardCallback callback, params object[] args)
+    {
+        if (_coalesceLocationCallbacks > 0 &&
+            (callback == StandardCallback.LocationUpdating || callback == StandardCallback.LocationUpdated))
+        {
+            _hasPendingLocationCallback = true;
+            if (args != null && args.Length > 0)
+            {
+                _pendingLocationSection = args[0];
+            }
+
+            return;
+        }
+
+        string functionName = null;
+        switch (callback)
+        {
+            case StandardCallback.AccessibilityUpdating:
+                functionName = "tracker_on_accessibility_updating";
+                break;
+
+            case StandardCallback.AccessibilityUpdated:
+                functionName = "tracker_on_accessibility_updated";
+                break;
+
+            case StandardCallback.StartLoadingSaveFile:
+                functionName = "tracker_on_begin_loading_save_file";
+                break;
+
+            case StandardCallback.FinishLoadingSaveFile:
+                functionName = "tracker_on_finish_loading_save_file";
+                break;
+
+            case StandardCallback.PackReady:
+                functionName = "tracker_on_pack_ready";
+                break;
+
+            case StandardCallback.AutoTrackerStarted:
+                functionName = "autotracker_started";
+                break;
+
+            case StandardCallback.AutoTrackerStopped:
+                functionName = "autotracker_stopped";
+                break;
+
+            case StandardCallback.LocationUpdating:
+                functionName = "tracker_on_location_updating";
+                break;
+
+            case StandardCallback.LocationUpdated:
+                functionName = "tracker_on_location_updated";
+                break;
+        }
+
+        if (!_inPostLogicUpdate)
+        {
+            try
+            {
+                _inPostLogicUpdate = true;
+
+                if (!string.IsNullOrWhiteSpace(functionName))
+                {
+                    using (var func = _lua[functionName] as LuaFunction)
+                    {
+                        if (func != null)
+                        {
+                            SafeCall(func, args);
+                        }
                     }
                 }
             }
             catch (Exception e)
             {
-                Output(e.ToString());
+                OutputException(e);
             }
-
-            mExpressionCache[code] = new CacheEntry() { count = count, maxAccessibility = maxAccessibility };
-
-            return count;
-        }
-
-        [LuaHide]
-        internal void ClearExpressionCache()
-        {
-            mExpressionCache.Clear();
-        }
-
-        bool mbInPostLogicUpdate = false;
-
-        int mCoalesceLocationCallbacks;
-        object mPendingLocationSection;
-        bool mHasPendingLocationCallback;
-
-        public sealed class CoalesceLocationCallbackScope : IDisposable
-        {
-            readonly ScriptManager mTarget;
-
-            public CoalesceLocationCallbackScope(ScriptManager target)
+            finally
             {
-                mTarget = target;
-                if (mTarget != null) mTarget.mCoalesceLocationCallbacks++;
-            }
-
-            public void Dispose()
-            {
-                if (mTarget == null) return;
-                mTarget.mCoalesceLocationCallbacks--;
-                if (mTarget.mCoalesceLocationCallbacks == 0)
-                    mTarget.FlushPendingLocationCallback();
+                _inPostLogicUpdate = false;
             }
         }
+    }
 
-        void FlushPendingLocationCallback()
+    public LuaMemorySegment AddMemoryWatch(string name, ulong startAddress, ulong length,
+        LuaFunction callback, int period = 1000)
+    {
+        var segment = new LuaMemorySegment(name, startAddress, length, period);
+        segment.OwnerState = OwnerState;
+        segment.Callback = callback;
+        _memorySegments = [.. _memorySegments, segment];
+        NotifyPropertyChanged(nameof(MemorySegments));
+        return segment;
+    }
+
+    public void RemoveMemoryWatch(IMemorySegment segment)
+    {
+        if (segment is LuaMemorySegment lms)
         {
-            if (!mHasPendingLocationCallback) return;
-            object section = mPendingLocationSection;
-            mHasPendingLocationCallback = false;
-            mPendingLocationSection = null;
-            InvokeStandardCallback(StandardCallback.LocationUpdating, section);
-            InvokeStandardCallback(StandardCallback.LocationUpdated, section);
-        }
-
-        [LuaHide]
-        public void InvokeStandardCallback(StandardCallback callback, params object[] args)
-        {
-            if (mCoalesceLocationCallbacks > 0 &&
-                (callback == StandardCallback.LocationUpdating || callback == StandardCallback.LocationUpdated))
+            var segments = _memorySegments;
+            if (Array.IndexOf(segments, lms) >= 0)
             {
-                mHasPendingLocationCallback = true;
-                if (args != null && args.Length > 0)
-                    mPendingLocationSection = args[0];
-                return;
-            }
-
-            string functionName = null;
-            switch (callback)
-            {
-                case StandardCallback.AccessibilityUpdating:
-                    functionName = "tracker_on_accessibility_updating";
-                    break;
-
-                case StandardCallback.AccessibilityUpdated:
-                    functionName = "tracker_on_accessibility_updated";
-                    break;
-
-                case StandardCallback.StartLoadingSaveFile:
-                    functionName = "tracker_on_begin_loading_save_file";
-                    break;
-
-                case StandardCallback.FinishLoadingSaveFile:
-                    functionName = "tracker_on_finish_loading_save_file";
-                    break;
-
-                case StandardCallback.PackReady:
-                    functionName = "tracker_on_pack_ready";
-                    break;
-
-                case StandardCallback.AutoTrackerStarted:
-                    functionName = "autotracker_started";
-                    break;
-
-                case StandardCallback.AutoTrackerStopped:
-                    functionName = "autotracker_stopped";
-                    break;
-
-                case StandardCallback.LocationUpdating:
-                    functionName = "tracker_on_location_updating";
-                    break;
-
-                case StandardCallback.LocationUpdated:
-                    functionName = "tracker_on_location_updated";
-                    break;
-            }
-
-            if (!mbInPostLogicUpdate)
-            {
-                try
-                {
-                    mbInPostLogicUpdate = true;
-
-                    if (!string.IsNullOrWhiteSpace(functionName))
-                    {
-                        using (LuaFunction func = mLua[functionName] as LuaFunction)
-                        {
-                            if (func != null)
-                                SafeCall(func, args);
-                        }
-                    }
-                }
-                catch (Exception e)
-                {
-                    OutputException(e);
-                }
-                finally
-                { 
-                    mbInPostLogicUpdate = false;
-                }
+                _memorySegments = Array.FindAll(segments, s => s != lms);
+                lms.Dispose();
+                NotifyPropertyChanged(nameof(MemorySegments));
             }
         }
+    }
 
-        public AutoTracking.LuaMemorySegment AddMemoryWatch(string name, ulong startAddress, ulong length, LuaFunction callback, int period = 1000)
-        {
-            var segment = new AutoTracking.LuaMemorySegment(name, startAddress, length, period);
-            segment.OwnerState = this.OwnerState;
-            segment.Callback = callback;
-            mMemorySegments = [.. mMemorySegments, segment];
-            NotifyPropertyChanged(nameof(MemorySegments));
-            return segment;
-        }
+    public MemoryTimer AddMemoryTimer(string name,
+        Func<IAutoTrackingProvider, PackageManager.Game, bool> callback,
+        int period = 500)
+    {
+        var timer = new MemoryTimer(name, callback, period);
+        _memoryTimers = [.. _memoryTimers, timer];
+        NotifyPropertyChanged(nameof(MemoryTimers));
+        return timer;
+    }
 
-        public void RemoveMemoryWatch(IMemorySegment segment)
-        {
-            if (segment is AutoTracking.LuaMemorySegment lms)
-            {
-                AutoTracking.LuaMemorySegment[] segments = mMemorySegments;
-                if (Array.IndexOf(segments, lms) >= 0)
-                {
-                    mMemorySegments = Array.FindAll(segments, s => s != lms);
-                    lms.Dispose();
-                    NotifyPropertyChanged(nameof(MemorySegments));
-                }
-            }
-        }
+    public void RemoveMemoryTimer(MemoryTimer timer)
+    {
+        if (timer == null) { return; }
 
-        public AutoTracking.MemoryTimer AddMemoryTimer(string name,
-            Func<AutoTracking.IAutoTrackingProvider, Packages.PackageManager.Game, bool> callback,
-            int period = 500)
+        var timers = _memoryTimers;
+        if (Array.IndexOf(timers, timer) >= 0)
         {
-            var timer = new AutoTracking.MemoryTimer(name, callback, period);
-            mMemoryTimers = [.. mMemoryTimers, timer];
+            _memoryTimers = Array.FindAll(timers, t => t != timer);
+            timer.Dispose();
             NotifyPropertyChanged(nameof(MemoryTimers));
-            return timer;
         }
+    }
 
-        public void RemoveMemoryTimer(AutoTracking.MemoryTimer timer)
+    public INotificationService NotificationService { get; private set; } = null;
+
+    public void PushMarkdownNotification(NotificationType type, string markdown, int timeout = -1)
+    {
+        NotificationService?.PushMarkdownNotification(type, markdown, timeout);
+    }
+
+    [LuaHide]
+    public LuaTable WrapAsLuaProxy(ModelTypeBase target)
+    {
+        VerifyTrackerAccess();
+        if (target == null) { return null; }
+
+        if (_lua == null) { return null; }
+
+        if (target.DefinitionId == Guid.Empty) { return null; }
+
+        var modelRef = new LuaModelRef(target);
+
+        using (var wrapFunc = _lua["__et_wrap_model_ref"] as LuaFunction)
         {
-            if (timer == null) return;
-            AutoTracking.MemoryTimer[] timers = mMemoryTimers;
-            if (Array.IndexOf(timers, timer) >= 0)
-            {
-                mMemoryTimers = Array.FindAll(timers, t => t != timer);
-                timer.Dispose();
-                NotifyPropertyChanged(nameof(MemoryTimers));
-            }
-        }
+            if (wrapFunc == null) { return null; }
 
-        public INotificationService NotificationService
+            var result = wrapFunc.Call(modelRef, modelRef.DefinitionIdString);
+            return result == null || result.Length == 0 ? null : result[0] as LuaTable;
+        }
+    }
+
+    LuaFunction _newTableFunc;
+
+    [LuaHide]
+    public LuaTable CreateTable()
+    {
+        VerifyTrackerAccess();
+        if (_lua == null) { return null; }
+
+        _newTableFunc ??= _lua["__et_new_table"] as LuaFunction;
+        var result = _newTableFunc?.Call();
+        return result != null && result.Length > 0 ? result[0] as LuaTable : null;
+    }
+
+    public LuaItem CreateLuaItem()
+    {
+        var item = new LuaItem();
+        var ownerState = OwnerState;
+        if (ownerState != null)
         {
-            get { return mNotificationService; }
+            item.OwnerState = ownerState;
+            ownerState.Items.RegisterItem(item);
         }
 
-        public void PushMarkdownNotification(NotificationType type, string markdown, int timeout = -1)
-        {
-            if (mNotificationService != null)
-                mNotificationService.PushMarkdownNotification(type, markdown, timeout);
-        }
-
-        [NLua.LuaHide]
-        public LuaTable WrapAsLuaProxy(ModelTypeBase target)
-        {
-            VerifyTrackerAccess();
-            if (target == null) return null;
-            if (mLua == null) return null;
-            if (target.DefinitionId == Guid.Empty) return null;
-
-            var modelRef = new LuaModelRef(target);
-
-            using (var wrapFunc = mLua["__et_wrap_model_ref"] as LuaFunction)
-            {
-                if (wrapFunc == null) return null;
-                var result = wrapFunc.Call(modelRef, modelRef.DefinitionIdString);
-                if (result == null || result.Length == 0) return null;
-                return result[0] as LuaTable;
-            }
-        }
-
-        LuaFunction mNewTableFunc;
-
-        [NLua.LuaHide]
-        public LuaTable CreateTable()
-        {
-            VerifyTrackerAccess();
-            if (mLua == null) return null;
-            mNewTableFunc ??= mLua["__et_new_table"] as LuaFunction;
-            var result = mNewTableFunc?.Call();
-            return result != null && result.Length > 0 ? result[0] as LuaTable : null;
-        }
-
-        public LuaItem CreateLuaItem()
-        {
-            LuaItem item = new LuaItem();
-            var ownerState = this.OwnerState;
-            if (ownerState != null)
-            {
-                item.OwnerState = ownerState;
-                ownerState.Items.RegisterItem(item);
-            }
-            return item;
-        }
+        return item;
     }
 }

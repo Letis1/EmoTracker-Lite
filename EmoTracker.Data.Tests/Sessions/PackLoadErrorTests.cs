@@ -1,8 +1,7 @@
-#nullable enable
-using System;
-using System.IO;
 using EmoTracker.Data.Packages;
 using EmoTracker.Data.Sessions;
+using System;
+using System.IO;
 using Xunit;
 
 namespace EmoTracker.Data.Tests.Sessions;
@@ -32,11 +31,11 @@ public sealed class PackLoadErrorTests : IDisposable
             Path.Combine(_root, "manifest.json"),
             """{"package_uid":"test","package_version":"1.0","name":"Test"}""");
         File.WriteAllText(Path.Combine(_root, "items.json"), itemsJson);
-        GamePack? package = GamePack.TryLoad(new PackDirectory(_root));
+        var package = GamePack.TryLoad(new PackDirectory(_root));
         Assert.NotNull(package);
 
-        TrackerState state = new TrackerState("test");
-        using PackageInstance instance = PackageInstance.Adopt(state, package, null);
+        var state = new TrackerState("test");
+        using var instance = PackageInstance.Adopt(state, package, null);
         PackageLoader.LoadCandidateInto(state, package, null, null);
         return state.Scripts.ErrorCount;
     }

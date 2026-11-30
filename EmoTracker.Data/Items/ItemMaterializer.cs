@@ -1,15 +1,15 @@
 #nullable enable
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using EmoTracker.Data.Items.Schema.V1;
 using EmoTracker.Data.Locations;
 using EmoTracker.Data.Media;
 using EmoTracker.Data.Sessions;
+using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace EmoTracker.Data.Items;
 
-internal static class ItemMaterializer
+static class ItemMaterializer
 {
     // Null for a type the engine does not build from JSON; packs create those from Lua.
     public static ItemBase? Materialize(ItemDto dto, TrackerState? state)
@@ -46,12 +46,12 @@ internal static class ItemMaterializer
 
     static ToggleItem CreateToggle(ToggleItemDto dto, TrackerState? state)
     {
-        ToggleItem item = Initialize(new ToggleItem(), dto, state, dto.Capturable ?? true);
+        var item = Initialize(new ToggleItem(), dto, state, dto.Capturable ?? true);
 
-        ImageReference? activeIcon = ResolveImage(state, dto.Img, dto.ImgMods);
-        string disabledModifiers = dto.DisabledImgMods ?? dto.DisabledImgSpec ?? item.DisabledImageFilterSpec;
-        ImageReference? inactiveIcon = ResolveImage(state, dto.DisabledImg, disabledModifiers)
-            ?? ImageReference.FromImageReference(activeIcon, disabledModifiers);
+        var activeIcon = ResolveImage(state, dto.Img, dto.ImgMods);
+        var disabledModifiers = dto.DisabledImgMods ?? dto.DisabledImgSpec ?? item.DisabledImageFilterSpec;
+        var inactiveIcon = ResolveImage(state, dto.DisabledImg, disabledModifiers)
+                           ?? ImageReference.FromImageReference(activeIcon, disabledModifiers);
 
         item.InitializePack(
             activeIcon,
@@ -65,19 +65,19 @@ internal static class ItemMaterializer
 
     static StaticItem CreateStatic(StaticItemDto dto, TrackerState? state)
     {
-        StaticItem item = Initialize(new StaticItem(), dto, state, dto.Capturable ?? false);
+        var item = Initialize(new StaticItem(), dto, state, dto.Capturable ?? false);
         item.InitializePack(ResolveImage(state, dto.Img, dto.ImgMods), dto.Codes);
         return item;
     }
 
     static ConsumableItem CreateConsumable(ConsumableItemDto dto, TrackerState? state)
     {
-        ConsumableItem item = Initialize(new ConsumableItem(), dto, state, dto.Capturable ?? true);
+        var item = Initialize(new ConsumableItem(), dto, state, dto.Capturable ?? true);
 
-        ImageReference? fullIcon = ResolveImage(state, dto.Img, dto.ImgMods);
-        string disabledModifiers = dto.DisabledImgMods ?? item.DisabledImageFilterSpec;
-        ImageReference? emptyIcon = ResolveImage(state, dto.DisabledImg, disabledModifiers)
-            ?? ImageReference.FromImageReference(fullIcon, disabledModifiers);
+        var fullIcon = ResolveImage(state, dto.Img, dto.ImgMods);
+        var disabledModifiers = dto.DisabledImgMods ?? item.DisabledImageFilterSpec;
+        var emptyIcon = ResolveImage(state, dto.DisabledImg, disabledModifiers)
+                        ?? ImageReference.FromImageReference(fullIcon, disabledModifiers);
 
         item.InitializePack(
             fullIcon,
@@ -94,68 +94,78 @@ internal static class ItemMaterializer
 
     static ProgressiveItem CreateProgressive(ProgressiveItemDto dto, TrackerState? state)
     {
-        ProgressiveItem item = Initialize(new ProgressiveItem(), dto, state, dto.Capturable ?? true);
-        bool allowDisabled = dto.AllowDisabled ?? true;
+        var item = Initialize(new ProgressiveItem(), dto, state, dto.Capturable ?? true);
+        var allowDisabled = dto.AllowDisabled ?? true;
         item.InitializePack(dto.Loop ?? false, dto.DisabledImgMods);
 
-        string inheritedCodes = "";
-        foreach (ItemStageDto stageDto in dto.Stages ?? [])
+        var inheritedCodes = "";
+        foreach (var stageDto in dto.Stages ?? [])
         {
-            ImageReference? icon = ResolveImage(state, stageDto.Img, stageDto.ImgMods);
+            var icon = ResolveImage(state, stageDto.Img, stageDto.ImgMods);
             if (!(stageDto.InheritCodes ?? true))
+            {
                 inheritedCodes = "";
+            }
 
-            if (icon == null)
-                continue;
+            if (icon == null) { continue; }
 
             var stage = new ProgressiveItem.Stage { Icon = icon };
             if (!string.IsNullOrWhiteSpace(stageDto.Codes))
+            {
                 inheritedCodes = $"{inheritedCodes},{stageDto.Codes}";
+            }
+
             if (!string.IsNullOrWhiteSpace(inheritedCodes))
+            {
                 stage.AddCodes(inheritedCodes);
+            }
 
             item.AddStage(stage, allowDisabled);
         }
 
-        int initialStage = dto.InitialStageIdx ?? -1;
+        var initialStage = dto.InitialStageIdx ?? -1;
         if (initialStage >= 0 && item.StageCount > 0)
         {
-            int disabledStageOffset = allowDisabled ? 1 : 0;
+            var disabledStageOffset = allowDisabled ? 1 : 0;
             item.CurrentStage = (initialStage + disabledStageOffset) % item.StageCount;
         }
+
         return item;
     }
 
     static ProgressiveToggleItem CreateProgressiveToggle(ProgressiveToggleItemDto dto, TrackerState? state)
     {
-        ProgressiveToggleItem item = Initialize(new ProgressiveToggleItem(), dto, state, dto.Capturable ?? true);
+        var item = Initialize(new ProgressiveToggleItem(), dto, state, dto.Capturable ?? true);
         item.SwapActions = dto.SwapActions ?? false;
 
         uint stageIndex = 0;
-        foreach (ItemStageDto stageDto in dto.Stages ?? [])
+        foreach (var stageDto in dto.Stages ?? [])
         {
-            ImageReference? icon = ResolveImage(state, stageDto.Img, stageDto.ImgMods);
-            ImageReference? disabledIcon = ResolveImage(
+            var icon = ResolveImage(state, stageDto.Img, stageDto.ImgMods);
+            var disabledIcon = ResolveImage(
                 state,
                 stageDto.DisabledImg,
                 stageDto.DisabledImgMods ?? item.DisabledImageFilterSpec);
 
-            if (icon == null)
-                continue;
+            if (icon == null) { continue; }
 
             var stage = new ProgressiveToggleItem.Stage { Icon = icon };
             if (!string.IsNullOrWhiteSpace(stageDto.Codes))
+            {
                 stage.AddCodes(stageDto.Codes);
+            }
+
             if (!string.IsNullOrWhiteSpace(stageDto.SecondaryCodes))
+            {
                 stage.PrivateCodes.AddCodes(stageDto.SecondaryCodes);
+            }
 
             item.AddStage(stageIndex++, stage, disabledIcon);
         }
 
-        if (item.StageCount == 0)
-            return item;
+        if (item.StageCount == 0) { return item; }
 
-        uint initialStage = dto.InitialStageIdx is >= 0 ? (uint)dto.InitialStageIdx.Value : 0;
+        var initialStage = dto.InitialStageIdx is >= 0 ? (uint)dto.InitialStageIdx.Value : 0;
         item.CurrentStage = initialStage % item.StageCount;
         item.Active = dto.InitialActiveState ?? false;
         return item;
@@ -163,8 +173,8 @@ internal static class ItemMaterializer
 
     static ToggleBadgedItem CreateToggleBadged(ToggleBadgedItemDto dto, TrackerState? state)
     {
-        ToggleBadgedItem item = Initialize(new ToggleBadgedItem(), dto, state, dto.Capturable ?? true);
-        string disabledModifiers = dto.DisabledImgMods ?? dto.DisabledImgSpec ?? item.DisabledImageFilterSpec;
+        var item = Initialize(new ToggleBadgedItem(), dto, state, dto.Capturable ?? true);
+        var disabledModifiers = dto.DisabledImgMods ?? dto.DisabledImgSpec ?? item.DisabledImageFilterSpec;
         item.InitializePack(
             state?.Items.FindProvidingItemForCode(dto.BaseItem),
             ResolveImage(state, dto.Img, dto.ImgMods),
@@ -176,12 +186,12 @@ internal static class ItemMaterializer
 
     static CompositeToggleItem CreateComposite(CompositeToggleItemDto dto, TrackerState? state)
     {
-        CompositeToggleItem item = Initialize(new CompositeToggleItem(), dto, state, capturable: false);
+        var item = Initialize(new CompositeToggleItem(), dto, state, capturable: false);
 
         var icons = new Dictionary<KeyValuePair<bool, bool>, ImageReference>();
-        foreach (CompositeToggleImageDto imageDto in dto.Images ?? [])
+        foreach (var imageDto in dto.Images ?? [])
         {
-            ImageReference? icon = ResolveImage(state, imageDto.Img, imageDto.ImgMods);
+            var icon = ResolveImage(state, imageDto.Img, imageDto.ImgMods);
             if (icon != null)
             {
                 icons[new KeyValuePair<bool, bool>(imageDto.Left ?? false, imageDto.Right ?? false)] = icon;
@@ -198,16 +208,20 @@ internal static class ItemMaterializer
 
     static SectionChestsProxyItem CreateSectionChests(SectionChestsItemDto dto, TrackerState? state)
     {
-        SectionChestsProxyItem item = Initialize(new SectionChestsProxyItem(), dto, state, dto.Capturable ?? true);
+        var item = Initialize(new SectionChestsProxyItem(), dto, state, dto.Capturable ?? true);
         item.InitializePack(dto.Codes, ResolveSection(state, dto.Section));
         return item;
     }
 
     static ImageReference? ResolveImage(TrackerState? state, string? path, string? modifiers)
-        => ImageReference.FromPackRelativePath(state?.PackageInstance, path, modifiers);
+    {
+        return ImageReference.FromPackRelativePath(state?.PackageInstance, path, modifiers);
+    }
 
     static Section? ResolveSection(TrackerState? state, string? code)
-        => state != null && !string.IsNullOrWhiteSpace(code)
+    {
+        return state != null && !string.IsNullOrWhiteSpace(code)
             ? state.FindObjectForCode(code) as Section
             : null;
+    }
 }

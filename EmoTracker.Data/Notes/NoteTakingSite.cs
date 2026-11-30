@@ -1,184 +1,187 @@
 using EmoTracker.Core;
+using EmoTracker.Data.Abstracts;
 using EmoTracker.Data.JSON;
-using Newtonsoft.Json.Linq;
+using EmoTracker.Data.Sessions;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using Newtonsoft.Json.Linq;
 
-namespace EmoTracker.Data.Notes
+namespace EmoTracker.Data.Notes;
+
+public class NoteTakingSite : ObservableObject, INoteTaking
 {
-    public class NoteTakingSite : ObservableObject, INoteTaking
+    internal ModelTypeBase Owner { get; set; }
+
+    public void SetOwnerState(TrackerState state)
     {
-        internal EmoTracker.Data.ModelTypeBase Owner { get; set; }
+        OwnerState = state;
+    }
 
-        Sessions.TrackerState mOwnerStateOverride;
+    TrackerState OwnerState
+    {
+        get => field ?? Owner?.OwnerState;
+        set;
+    }
 
-        public void SetOwnerState(Sessions.TrackerState state)
+    readonly ObservableCollection<Note> _notes = [];
+
+    public IEnumerable<Note> Notes => _notes;
+
+    public bool Any => _notes.Count > 0;
+
+    public bool Empty => _notes.Count == 0;
+
+    public bool AddNote(Note note)
+    {
+        if (!_notes.Contains(note))
         {
-            mOwnerStateOverride = state;
+            note.PropertyChanged += Note_PropertyChanged;
+            _notes.Add(note);
+            OwnerState?.RecordChange(note);
+            return true;
         }
 
-        Sessions.TrackerState OwnerState
-            => mOwnerStateOverride ?? Owner?.OwnerState;
-        ObservableCollection<Note> mNotes = new ObservableCollection<Note>();
+        return false;
+    }
 
-        public IEnumerable<Note> Notes
+    public bool RemoveNote(Note note)
+    {
+        if (_notes.Contains(note))
         {
-            get { return mNotes; }
+            note.PropertyChanged -= Note_PropertyChanged;
+            _notes.Remove(note);
+            return true;
         }
 
-        public bool Any
-        {
-            get { return mNotes.Count > 0; }
-        }
+        return false;
+    }
 
-        public bool Empty
-        {
-            get { return mNotes.Count == 0; }
-        }
+    public void Clear()
+    {
+        _notes.Clear();
+    }
 
-        public bool AddNote(Note note)
+    public JArray AsJsonArray()
+    {
+        try
         {
-            if (!mNotes.Contains(note))
+            JArray notesDataArray = [];
             {
-                note.PropertyChanged += Note_PropertyChanged;
-                mNotes.Add(note);
-                OwnerState?.RecordChange(note);
-                return true;
-            }
-
-            return false;
-        }
-
-        public bool RemoveNote(Note note)
-        {
-            if (mNotes.Contains(note))
-            {
-                note.PropertyChanged -= Note_PropertyChanged;
-                mNotes.Remove(note);
-                return true;
-            }
-
-            return false;
-        }
-
-        public void Clear()
-        {
-            mNotes.Clear();
-        }
-
-        public JArray AsJsonArray()
-        {
-            try
-            {
-                JArray notesDataArray = new JArray();
+                foreach (var rawNote in Notes)
                 {
-                    foreach (Notes.Note rawNote in Notes)
+                    var note = rawNote as MarkdownTextWithItemsNote;
+                    if (note != null)
                     {
-                        Notes.MarkdownTextWithItemsNote note = rawNote as Notes.MarkdownTextWithItemsNote;
-                        if (note != null)
+                        JObject noteData = [];
+
+                        if (!string.IsNullOrWhiteSpace(note.MarkdownSource))
                         {
-                            JObject noteData = new JObject();
+                            noteData["markdown_source"] = note.MarkdownSource;
+                        }
 
-                            if (!string.IsNullOrWhiteSpace(note.MarkdownSource))
-                                noteData["markdown_source"] = note.MarkdownSource;
-
-                            JArray itemsArray = new JArray();
-                            foreach (ITrackableItem item in note.Items)
+                        JArray itemsArray = [];
+                        foreach (var item in note.Items)
+                        {
+                            try
                             {
-                                try
+                                var persistableItemRef = OwnerState?.Items.GetPersistableItemReference(item);
+                                if (!string.IsNullOrWhiteSpace(persistableItemRef))
                                 {
-                                    string persistableItemRef = OwnerState?.Items.GetPersistableItemReference(item);
-                                    if (!string.IsNullOrWhiteSpace(persistableItemRef))
-                                        itemsArray.Add(JToken.FromObject(persistableItemRef));
-                                }
-                                catch
-                                {
+                                    itemsArray.Add(JToken.FromObject(persistableItemRef));
                                 }
                             }
-
-                            if (itemsArray.Count > 0)
-                                noteData["items"] = itemsArray;
-
-                            notesDataArray.Add(noteData);
-                        }
-                    }
-                }
-
-                if (notesDataArray.Count > 0)
-                    return notesDataArray;
-            }
-            catch
-            {
-            }
-
-            return null;
-        }
-
-        public bool PopulateWithJsonArray(JArray array)
-        {
-            try
-            {
-                Clear();
-
-                if (array != null && array.Count > 0)
-                {
-                    foreach (JObject noteData in array)
-                    {
-                        Notes.MarkdownTextWithItemsNote note = new Notes.MarkdownTextWithItemsNote();
-                        note.MarkdownSource = noteData.GetValue<string>("markdown_source");
-
-                        JArray itemsArray = noteData.GetValue<JArray>("items");
-                        if (itemsArray != null)
-                        {
-                            foreach (string itemRef in itemsArray)
+                            catch
                             {
-                                ITrackableItem item = OwnerState?.Items.ResolvePersistableItemReference(itemRef);
-                                if (item != null)
-                                    note.AddItem(item);
                             }
                         }
 
-                        AddNote(note);
+                        if (itemsArray.Count > 0)
+                        {
+                            noteData["items"] = itemsArray;
+                        }
+
+                        notesDataArray.Add(noteData);
                     }
                 }
-
-                return true;
             }
-            catch
+
+            if (notesDataArray.Count > 0) { return notesDataArray; }
+        }
+        catch
+        {
+        }
+
+        return null;
+    }
+
+    public bool PopulateWithJsonArray(JArray array)
+    {
+        try
+        {
+            Clear();
+
+            if (array != null && array.Count > 0)
             {
+                foreach (JObject noteData in array)
+                {
+                    var note = new MarkdownTextWithItemsNote();
+                    note.MarkdownSource = noteData.GetValue<string>("markdown_source");
+
+                    var itemsArray = noteData.GetValue<JArray>("items");
+                    if (itemsArray != null)
+                    {
+                        foreach (string itemRef in itemsArray)
+                        {
+                            var item = OwnerState?.Items.ResolvePersistableItemReference(itemRef);
+                            if (item != null)
+                            {
+                                note.AddItem(item);
+                            }
+                        }
+                    }
+
+                    AddNote(note);
+                }
             }
 
-            return false;
+            return true;
         }
- 
-        public NoteTakingSite()
+        catch
         {
-            mNotes.CollectionChanged += Notes_CollectionChanged;
         }
 
-        private void Notes_CollectionChanged(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
-        {
-            NotifyPropertyChanged("Any");
-            NotifyPropertyChanged("Empty");
-        }
+        return false;
+    }
 
-        private void Note_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
-        {
-            OwnerState?.RecordChange(sender);
-        }
+    public NoteTakingSite()
+    {
+        _notes.CollectionChanged += Notes_CollectionChanged;
+    }
 
-        protected override void NotifyPropertyChanged([CallerMemberName] string propertyName = null)
-        {
-            OwnerState?.RecordChange(this);
-            // A location's copy shows whether it has notes.
-            Owner?.OwnerState?.RecordChange(Owner);
-            base.NotifyPropertyChanged(propertyName);
-        }
+    void Notes_CollectionChanged(object sender, NotifyCollectionChangedEventArgs e)
+    {
+        NotifyPropertyChanged("Any");
+        NotifyPropertyChanged("Empty");
+    }
 
-        public override void Dispose()
-        {
-            DisposeCollection(mNotes);
-        }
+    void Note_PropertyChanged(object sender, PropertyChangedEventArgs e)
+    {
+        OwnerState?.RecordChange(sender);
+    }
+
+    protected override void NotifyPropertyChanged([CallerMemberName] string propertyName = null)
+    {
+        OwnerState?.RecordChange(this);
+        // A location's copy shows whether it has notes.
+        Owner?.OwnerState?.RecordChange(Owner);
+        base.NotifyPropertyChanged(propertyName);
+    }
+
+    public override void Dispose()
+    {
+        DisposeCollection(_notes);
     }
 }

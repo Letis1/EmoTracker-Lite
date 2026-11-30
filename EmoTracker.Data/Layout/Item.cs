@@ -1,26 +1,26 @@
-using EmoTracker.Core;
+using EmoTracker.Data.Abstracts;
 
-namespace EmoTracker.Data.Layout
+namespace EmoTracker.Data.Layout;
+
+public class Item : LayoutItem
 {
-    public class Item : LayoutItem
+    ITrackableItem _data;
+
+    public ITrackableItem Data
     {
-        ITrackableItem mData;
-
-        public ITrackableItem Data
+        get => _data;
+        set
         {
-            get { return mData; }
-            set
-            {
-                if (ReferenceEquals(mData, value)) return;
-                NotifyPropertyChanging();
-                mData = value;
-                NotifyPropertyChanged();
-            }
-        }
+            if (ReferenceEquals(_data, value)) { return; }
 
-        internal void InitializePack(ITrackableItem data)
-        {
-            mData = data;
+            NotifyPropertyChanging();
+            _data = value;
+            NotifyPropertyChanged();
         }
+    }
+
+    internal void InitializePack(ITrackableItem data)
+    {
+        _data = data;
     }
 }

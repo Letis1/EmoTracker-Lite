@@ -1,12 +1,5 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+namespace EmoTracker.Data.Media;
 
-namespace EmoTracker.Data.Media
+public struct SolidColor
 {
-    public struct SolidColor
-    {
-    }
 }

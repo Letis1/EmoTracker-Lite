@@ -1,3 +1,9 @@
+using System;
+using System.Collections.Concurrent;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media.Imaging;
@@ -7,181 +13,553 @@ using Avalonia.Threading;
 using NewTek;
 using NewTek.NDI;
 using Serilog;
-using System;
-using System.Collections.Concurrent;
-using System.ComponentModel;
-using System.Runtime.InteropServices;
-using System.Threading;
-using System.Threading.Tasks;
 
-namespace EmoTracker.UI.Ndi
+namespace EmoTracker.UI.Ndi;
+
+public class NdiSendContainer : ContentControl, INotifyPropertyChanged, IDisposable
 {
-    public class NdiSendContainer : ContentControl, INotifyPropertyChanged, IDisposable
+    public static readonly StyledProperty<string> NdiNameProperty =
+        AvaloniaProperty.Register<NdiSendContainer, string>(nameof(NdiName), "Unnamed - Fix Me.");
+
+    public string NdiName
     {
-        public static readonly StyledProperty<string> NdiNameProperty =
-            AvaloniaProperty.Register<NdiSendContainer, string>(nameof(NdiName), "Unnamed - Fix Me.");
+        get => GetValue(NdiNameProperty);
+        set => SetValue(NdiNameProperty, value);
+    }
 
-        public string NdiName
+    public static readonly StyledProperty<int> NdiFrameRateNumeratorProperty =
+        AvaloniaProperty.Register<NdiSendContainer, int>(nameof(NdiFrameRateNumerator), 30000);
+
+    public int NdiFrameRateNumerator
+    {
+        get => GetValue(NdiFrameRateNumeratorProperty);
+        set => SetValue(NdiFrameRateNumeratorProperty, value);
+    }
+
+    public static readonly StyledProperty<int> NdiFrameRateDenominatorProperty =
+        AvaloniaProperty.Register<NdiSendContainer, int>(nameof(NdiFrameRateDenominator), 1000);
+
+    public int NdiFrameRateDenominator
+    {
+        get => GetValue(NdiFrameRateDenominatorProperty);
+        set => SetValue(NdiFrameRateDenominatorProperty, value);
+    }
+
+    public static readonly StyledProperty<int> NdiIntegerScaleProperty =
+        AvaloniaProperty.Register<NdiSendContainer, int>(nameof(NdiIntegerScale), 1);
+
+    public int NdiIntegerScale
+    {
+        get => GetValue(NdiIntegerScaleProperty);
+        set => SetValue(NdiIntegerScaleProperty, value);
+    }
+
+    public static readonly StyledProperty<bool> NdiDropShadowProperty =
+        AvaloniaProperty.Register<NdiSendContainer, bool>(nameof(NdiDropShadow), false);
+
+    public bool NdiDropShadow
+    {
+        get => GetValue(NdiDropShadowProperty);
+        set => SetValue(NdiDropShadowProperty, value);
+    }
+
+    public static readonly StyledProperty<bool> NdiClockToVideoProperty =
+        AvaloniaProperty.Register<NdiSendContainer, bool>(nameof(NdiClockToVideo), true);
+
+    public bool NdiClockToVideo
+    {
+        get => GetValue(NdiClockToVideoProperty);
+        set => SetValue(NdiClockToVideoProperty, value);
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (_attached && (change.Property == NdiNameProperty || change.Property == NdiClockToVideoProperty))
         {
-            get => GetValue(NdiNameProperty);
-            set => SetValue(NdiNameProperty, value);
+            InitializeNdi();
         }
+    }
 
-        public static readonly StyledProperty<int> NdiFrameRateNumeratorProperty =
-            AvaloniaProperty.Register<NdiSendContainer, int>(nameof(NdiFrameRateNumerator), 30000);
-
-        public int NdiFrameRateNumerator
+    public bool IsSendPaused
+    {
+        get;
+        private set
         {
-            get => GetValue(NdiFrameRateNumeratorProperty);
-            set => SetValue(NdiFrameRateNumeratorProperty, value);
+            if (field == value) { return; }
+
+            field = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSendPaused)));
         }
+    } = true;
 
-        public static readonly StyledProperty<int> NdiFrameRateDenominatorProperty =
-            AvaloniaProperty.Register<NdiSendContainer, int>(nameof(NdiFrameRateDenominator), 1000);
+    public new event PropertyChangedEventHandler PropertyChanged;
 
-        public int NdiFrameRateDenominator
+    readonly object _sendInstanceLock = new object();
+    IntPtr _sendInstancePtr = IntPtr.Zero;
+
+    DispatcherTimer _captureTimer;
+    Thread _sendThread;
+    bool _exitThread;
+    bool _attached;
+    bool _disposed;
+
+    bool _ndiInitialized;
+
+    bool _captureInProgress;
+
+    RenderTargetBitmap _rtb;
+
+    readonly BlockingCollection<PendingFrame> _pendingFrames = [];
+
+    struct PendingFrame
+    {
+        public byte[] Pixels;
+        public int Width, Height, Stride;
+        public int FrameRateNum, FrameRateDen;
+        public int Scale;
+        public bool DropShadow;
+        public NDIlib.FourCC_type_e FourCc;
+    }
+
+    byte[] _lastSentPixels;
+    int _lastSentWidth;
+    int _lastSentHeight;
+    int _lastSentStride;
+    int _lastSentFrameRateNum;
+    int _lastSentFrameRateDen;
+    float _lastSentAspect;
+    NDIlib.FourCC_type_e _lastSentFourCc;
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _attached = true;
+
+        Log.Debug("[NDI] NdiSendContainer attached (Name={Name})", NdiName);
+
+        try
         {
-            get => GetValue(NdiFrameRateDenominatorProperty);
-            set => SetValue(NdiFrameRateDenominatorProperty, value);
-        }
+            NdiLibrary.EnsureRuntimeOnPath();
 
-        public static readonly StyledProperty<int> NdiIntegerScaleProperty =
-            AvaloniaProperty.Register<NdiSendContainer, int>(nameof(NdiIntegerScale), 1);
-
-        public int NdiIntegerScale
-        {
-            get => GetValue(NdiIntegerScaleProperty);
-            set => SetValue(NdiIntegerScaleProperty, value);
-        }
-
-        public static readonly StyledProperty<bool> NdiDropShadowProperty =
-            AvaloniaProperty.Register<NdiSendContainer, bool>(nameof(NdiDropShadow), false);
-
-        public bool NdiDropShadow
-        {
-            get => GetValue(NdiDropShadowProperty);
-            set => SetValue(NdiDropShadowProperty, value);
-        }
-
-        public static readonly StyledProperty<bool> NdiClockToVideoProperty =
-            AvaloniaProperty.Register<NdiSendContainer, bool>(nameof(NdiClockToVideo), true);
-
-        public bool NdiClockToVideo
-        {
-            get => GetValue(NdiClockToVideoProperty);
-            set => SetValue(NdiClockToVideoProperty, value);
-        }
-
-        protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
-        {
-            base.OnPropertyChanged(change);
-            if (_attached && (change.Property == NdiNameProperty || change.Property == NdiClockToVideoProperty))
-                InitializeNdi();
-        }
-
-        private bool _isSendPaused = true;
-        public bool IsSendPaused
-        {
-            get => _isSendPaused;
-            private set
+            if (!NDIlib.initialize())
             {
-                if (_isSendPaused == value) return;
-                _isSendPaused = value;
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSendPaused)));
+                Log.Warning("[NDI] NDIlib.initialize() returned false. CPU unsupported or runtime not installed.");
+                return;
             }
+
+            _ndiInitialized = true;
+
+            InitializeNdi();
+            if (_sendInstancePtr == IntPtr.Zero)
+            {
+                Log.Warning("[NDI] NDIlib.send_create returned IntPtr.Zero for {Name}", NdiName);
+                return;
+            }
+            else
+            {
+                Log.Information("[NDI] Sender created for {Name} (ptr={Ptr:X})", NdiName, _sendInstancePtr.ToInt64());
+            }
+
+            _exitThread = false;
+            _sendThread = new Thread(SendThreadProc) { IsBackground = true, Name = "AvaloniaNdiSendThread" };
+            _sendThread.Start();
+
+            StartCaptureTimer();
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "[NDI] Failed to initialize NDI: {Msg}", ex.Message);
+        }
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        _attached = false;
+        Dispose();
+    }
+
+    void InitializeNdi()
+    {
+        if (string.IsNullOrEmpty(NdiName)) { return; }
+
+        lock (_sendInstanceLock)
+        {
+            if (_sendInstancePtr != IntPtr.Zero)
+            {
+                NDIlib.send_destroy(_sendInstancePtr);
+                _sendInstancePtr = IntPtr.Zero;
+            }
+
+            var namePtr = UTF.StringToUtf8(NdiName);
+
+            var desc = new NDIlib.send_create_t
+            {
+                p_ndi_name = namePtr,
+                p_groups = IntPtr.Zero,
+                clock_video = NdiClockToVideo,
+                clock_audio = false,
+            };
+
+            _sendInstancePtr = NDIlib.send_create(ref desc);
+
+            Marshal.FreeHGlobal(namePtr);
+        }
+    }
+
+    bool _formatWarningLogged = false;
+
+    void LogUnsupportedFormatWarning(PixelFormat? format)
+    {
+        if (_formatWarningLogged) { return; }
+
+        _formatWarningLogged = true;
+        Log.Warning("[NDI] Unsupported snapshot pixel format {Format}; defaulting to platform default.", format);
+    }
+
+    DateTime _lastCaptureHeartbeatUtc = DateTime.MinValue;
+    int _capturesSinceLastHeartbeat;
+
+    void LogCaptureHeartbeat(int width, int height)
+    {
+        _capturesSinceLastHeartbeat++;
+        var now = DateTime.UtcNow;
+        if ((now - _lastCaptureHeartbeatUtc).TotalSeconds < 5) { return; }
+
+        Log.Debug("[NDI] Captured {Count} frames in last interval ({W}x{H})",
+            _capturesSinceLastHeartbeat, width, height);
+        _lastCaptureHeartbeatUtc = now;
+        _capturesSinceLastHeartbeat = 0;
+    }
+
+    void StartCaptureTimer()
+    {
+        var fps = NdiFrameRateNumerator / (double)NdiFrameRateDenominator;
+        var intervalMs = 1000.0 / Math.Max(fps, 1.0);
+
+        _captureTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(intervalMs),
+        };
+        _captureTimer.Tick += OnCaptureTick;
+        _captureTimer.Start();
+    }
+
+    async void OnCaptureTick(object sender, EventArgs e)
+    {
+        await CaptureAsync();
+    }
+
+    async Task CaptureAsync()
+    {
+        if (_captureInProgress || _disposed) { return; }
+
+        if (_sendInstancePtr == IntPtr.Zero) { return; }
+
+        var hasReceivers = NDIlib.send_get_no_connections(_sendInstancePtr, 0) > 0;
+        IsSendPaused = !hasReceivers;
+
+        if (!hasReceivers) { return; }
+
+        if (!IsMeasureValid)
+        {
+            Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         }
 
-        public new event PropertyChangedEventHandler PropertyChanged;
-
-        private readonly object _sendInstanceLock = new();
-        private IntPtr _sendInstancePtr = IntPtr.Zero;
-
-        private DispatcherTimer _captureTimer;
-        private Thread _sendThread;
-        private bool _exitThread;
-        private bool _attached;
-        private bool _disposed;
-
-        private bool _ndiInitialized;
-
-        private bool _captureInProgress;
-
-        private RenderTargetBitmap _rtb;
-
-        private readonly BlockingCollection<PendingFrame> _pendingFrames = new();
-
-        private struct PendingFrame
+        if (!IsArrangeValid)
         {
-            public byte[] Pixels;
-            public int Width, Height, Stride;
-            public int FrameRateNum, FrameRateDen;
-            public int Scale;
-            public bool DropShadow;
-            public NDIlib.FourCC_type_e FourCC;
+            Arrange(new Rect(DesiredSize));
         }
 
-        private byte[] _lastSentPixels;
-        private int _lastSentWidth;
-        private int _lastSentHeight;
-        private int _lastSentStride;
-        private int _lastSentFrameRateNum;
-        private int _lastSentFrameRateDen;
-        private float _lastSentAspect;
-        private NDIlib.FourCC_type_e _lastSentFourCC;
+        if (Bounds.Width < 8 || Bounds.Height < 8) { return; }
 
-        protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+        var compositionVisual = ElementComposition.GetElementVisual(this);
+        if (compositionVisual == null) { return; }
+
+        var renderScale = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1.0;
+
+        _captureInProgress = true;
+        try
         {
-            base.OnAttachedToVisualTree(e);
-            _attached = true;
+            using var snapshot = await compositionVisual.Compositor
+                .CreateCompositionVisualSnapshot(compositionVisual, renderScale);
 
-            Log.Debug("[NDI] NdiSendContainer attached (Name={Name})", NdiName);
+            if (_disposed) { return; }
 
+            var width = snapshot.PixelSize.Width;
+            var height = snapshot.PixelSize.Height;
+            var stride = width * 4;
+            var bufferSize = height * stride;
+
+            if (_rtb == null ||
+                _rtb.PixelSize.Width != width ||
+                _rtb.PixelSize.Height != height)
+            {
+                _rtb?.Dispose();
+                _rtb = new RenderTargetBitmap(
+                    new PixelSize(width, height),
+                    new Vector(96 * renderScale, 96 * renderScale));
+            }
+
+            using (var ctx = _rtb.CreateDrawingContext())
+            {
+                ctx.DrawImage(snapshot, new Rect(0, 0, width / renderScale, height / renderScale));
+            }
+
+            var platformDefault = RuntimeInformation.IsOSPlatform(OSPlatform.OSX)
+                ? NDIlib.FourCC_type_e.FourCC_type_RGBA
+                : NDIlib.FourCC_type_e.FourCC_type_BGRA;
+
+            var rtbFormat = _rtb.Format;
+            NDIlib.FourCC_type_e ndiFormat;
+            if (rtbFormat == PixelFormat.Bgra8888)
+            {
+                ndiFormat = NDIlib.FourCC_type_e.FourCC_type_BGRA;
+            }
+            else if (rtbFormat == PixelFormat.Rgba8888)
+            {
+                ndiFormat = NDIlib.FourCC_type_e.FourCC_type_RGBA;
+            }
+            else
+            {
+                LogUnsupportedFormatWarning(rtbFormat);
+                ndiFormat = platformDefault;
+            }
+
+            var pixels = new byte[bufferSize];
+
+            var gch = GCHandle.Alloc(pixels, GCHandleType.Pinned);
             try
             {
-                NdiLibrary.EnsureRuntimeOnPath();
-
-                if (!NDIlib.initialize())
-                {
-                    Log.Warning("[NDI] NDIlib.initialize() returned false. CPU unsupported or runtime not installed.");
-                    return;
-                }
-                _ndiInitialized = true;
-
-                InitializeNdi();
-                if (_sendInstancePtr == IntPtr.Zero)
-                {
-                    Log.Warning("[NDI] NDIlib.send_create returned IntPtr.Zero for {Name}", NdiName);
-                    return;
-                }
-                else
-                {
-                    Log.Information("[NDI] Sender created for {Name} (ptr={Ptr:X})", NdiName, _sendInstancePtr.ToInt64());
-                }
-
-                _exitThread = false;
-                _sendThread = new Thread(SendThreadProc) { IsBackground = true, Name = "AvaloniaNdiSendThread" };
-                _sendThread.Start();
-
-                StartCaptureTimer();
+                _rtb.CopyPixels(
+                    new PixelRect(0, 0, width, height),
+                    gch.AddrOfPinnedObject(),
+                    bufferSize,
+                    stride);
             }
-            catch (Exception ex)
+            finally
             {
-                Log.Warning(ex, "[NDI] Failed to initialize NDI: {Msg}", ex.Message);
+                gch.Free();
+            }
+
+            _pendingFrames.Add(new PendingFrame
+            {
+                Pixels = pixels,
+                Width = width,
+                Height = height,
+                Stride = stride,
+                FrameRateNum = NdiFrameRateNumerator,
+                FrameRateDen = NdiFrameRateDenominator,
+                Scale = Math.Max(NdiIntegerScale, 1),
+                DropShadow = NdiDropShadow,
+                FourCc = ndiFormat,
+            });
+
+            LogCaptureHeartbeat(width, height);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "[NDI] Capture failed: {Msg}", ex.Message);
+        }
+        finally
+        {
+            _captureInProgress = false;
+        }
+    }
+
+    void SendThreadProc()
+    {
+        Log.Debug("[NDI] Send thread started.");
+        try
+        {
+            while (!_exitThread)
+            {
+                try
+                {
+                    ProcessOneFrame();
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    LogSendFailure(ex);
+                }
             }
         }
-
-        protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+        finally
         {
-            base.OnDetachedFromVisualTree(e);
-            _attached = false;
-            Dispose();
+            Log.Debug("[NDI] Send thread exiting (exitRequested={Exit}).", _exitThread);
+        }
+    }
+
+    void ProcessOneFrame()
+    {
+        if (!_pendingFrames.TryTake(out var frame, 250))
+        {
+            SendCachedHeartbeatFrame();
+            return;
         }
 
-        private void InitializeNdi()
+        while (_pendingFrames.Count > 1)
         {
-            if (string.IsNullOrEmpty(NdiName))
-                return;
+            _pendingFrames.TryTake(out _);
+        }
 
+        NdiImageProcessing.UnPremultiply(frame.Pixels);
+
+        var pixels = frame.DropShadow
+            ? NdiImageProcessing.FastDropShadow(frame.Pixels, frame.Width, frame.Height, frame.Stride)
+            : frame.Pixels;
+
+        pixels = NdiImageProcessing.ScaleBuffer(pixels, frame.Width, frame.Height, frame.Stride, frame.Scale);
+
+        var scaledWidth = frame.Width * frame.Scale;
+        var scaledHeight = frame.Height * frame.Scale;
+        var stride = scaledWidth * 4;
+        var aspect = (float)frame.Width / frame.Height;
+
+        if (SendVideoFrame(pixels, scaledWidth, scaledHeight, stride,
+                frame.FourCc, frame.FrameRateNum, frame.FrameRateDen, aspect))
+        {
+            _lastSentPixels = pixels;
+            _lastSentWidth = scaledWidth;
+            _lastSentHeight = scaledHeight;
+            _lastSentStride = stride;
+            _lastSentFrameRateNum = frame.FrameRateNum;
+            _lastSentFrameRateDen = frame.FrameRateDen;
+            _lastSentAspect = aspect;
+            _lastSentFourCc = frame.FourCc;
+        }
+    }
+
+    void SendCachedHeartbeatFrame()
+    {
+        if (_lastSentPixels == null || _disposed || _exitThread) { return; }
+
+        if (_sendInstancePtr == IntPtr.Zero) { return; }
+
+        SendVideoFrame(_lastSentPixels, _lastSentWidth, _lastSentHeight,
+            _lastSentStride, _lastSentFourCc,
+            _lastSentFrameRateNum, _lastSentFrameRateDen,
+            _lastSentAspect);
+    }
+
+    bool SendVideoFrame(byte[] pixels, int width, int height,
+        int stride,
+        NDIlib.FourCC_type_e fourCc, int frameRateNum,
+        int frameRateDen, float aspect)
+    {
+        var bufferSize = height * stride;
+        var bufferPtr = Marshal.AllocHGlobal(bufferSize);
+        var sent = false;
+        try
+        {
+            Marshal.Copy(pixels, 0, bufferPtr, bufferSize);
+
+            var videoFrame = new NDIlib.video_frame_v2_t
+            {
+                xres = width,
+                yres = height,
+                FourCC = fourCc,
+                frame_rate_N = frameRateNum,
+                frame_rate_D = frameRateDen,
+                picture_aspect_ratio = aspect,
+                frame_format_type = NDIlib.frame_format_type_e.frame_format_type_progressive,
+                timecode = NDIlib.send_timecode_synthesize,
+                p_data = bufferPtr,
+                line_stride_in_bytes = stride,
+                p_metadata = IntPtr.Zero,
+                timestamp = 0,
+            };
+
+            if (Monitor.TryEnter(_sendInstanceLock, 250))
+            {
+                try
+                {
+                    if (_sendInstancePtr != IntPtr.Zero)
+                    {
+                        NDIlib.send_send_video_v2(_sendInstancePtr, ref videoFrame);
+                        sent = true;
+                    }
+                }
+                finally
+                {
+                    Monitor.Exit(_sendInstanceLock);
+                }
+            }
+
+            if (sent)
+            {
+                LogSendHeartbeat();
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(bufferPtr);
+        }
+
+        return sent;
+    }
+
+    DateTime _lastSendHeartbeatUtc = DateTime.MinValue;
+    int _sendsSinceLastHeartbeat;
+
+    void LogSendHeartbeat()
+    {
+        _sendsSinceLastHeartbeat++;
+        var now = DateTime.UtcNow;
+        if ((now - _lastSendHeartbeatUtc).TotalSeconds < 5) { return; }
+
+        Log.Debug("[NDI] Sent {Count} frames in last interval.", _sendsSinceLastHeartbeat);
+        _lastSendHeartbeatUtc = now;
+        _sendsSinceLastHeartbeat = 0;
+    }
+
+    DateTime _lastSendFailureLogUtc = DateTime.MinValue;
+
+    void LogSendFailure(Exception ex)
+    {
+        var now = DateTime.UtcNow;
+        if ((now - _lastSendFailureLogUtc).TotalSeconds < 5) { return; }
+
+        _lastSendFailureLogUtc = now;
+        Log.Error(ex, "[NDI] Send thread frame processing failed: {Msg}", ex.Message);
+    }
+
+    public void Dispose()
+    {
+        Dispose(true);
+        GC.SuppressFinalize(this);
+    }
+
+    ~NdiSendContainer() => Dispose(false);
+
+    protected virtual void Dispose(bool disposing)
+    {
+        if (_disposed) { return; }
+
+        _disposed = true;
+
+        if (disposing)
+        {
+            _captureTimer?.Stop();
+            _captureTimer = null;
+
+            _exitThread = true;
+            _sendThread?.Join(500);
+            _sendThread = null;
+
+            _pendingFrames.CompleteAdding();
+            _rtb?.Dispose();
+            _rtb = null;
+            _lastSentPixels = null;
+        }
+
+        try
+        {
             lock (_sendInstanceLock)
             {
                 if (_sendInstancePtr != IntPtr.Zero)
@@ -189,382 +567,22 @@ namespace EmoTracker.UI.Ndi
                     NDIlib.send_destroy(_sendInstancePtr);
                     _sendInstancePtr = IntPtr.Zero;
                 }
-
-                IntPtr namePtr = UTF.StringToUtf8(NdiName);
-
-                NDIlib.send_create_t desc = new NDIlib.send_create_t
-                {
-                    p_ndi_name  = namePtr,
-                    p_groups    = IntPtr.Zero,
-                    clock_video = NdiClockToVideo,
-                    clock_audio = false,
-                };
-
-                _sendInstancePtr = NDIlib.send_create(ref desc);
-
-                Marshal.FreeHGlobal(namePtr);
-            }
-        }
-
-        private bool _formatWarningLogged = false;
-        private void LogUnsupportedFormatWarning(Avalonia.Platform.PixelFormat? format)
-        {
-            if (_formatWarningLogged) return;
-            _formatWarningLogged = true;
-            Log.Warning("[NDI] Unsupported snapshot pixel format {Format}; defaulting to platform default.", format);
-        }
-
-        private DateTime _lastCaptureHeartbeatUtc = DateTime.MinValue;
-        private int _capturesSinceLastHeartbeat;
-        private void LogCaptureHeartbeat(int width, int height)
-        {
-            _capturesSinceLastHeartbeat++;
-            DateTime now = DateTime.UtcNow;
-            if ((now - _lastCaptureHeartbeatUtc).TotalSeconds < 5) return;
-            Log.Debug("[NDI] Captured {Count} frames in last interval ({W}x{H})",
-                _capturesSinceLastHeartbeat, width, height);
-            _lastCaptureHeartbeatUtc = now;
-            _capturesSinceLastHeartbeat = 0;
-        }
-
-        private void StartCaptureTimer()
-        {
-            double fps = NdiFrameRateNumerator / (double)NdiFrameRateDenominator;
-            double intervalMs = 1000.0 / Math.Max(fps, 1.0);
-
-            _captureTimer = new DispatcherTimer
-            {
-                Interval = TimeSpan.FromMilliseconds(intervalMs)
-            };
-            _captureTimer.Tick += OnCaptureTick;
-            _captureTimer.Start();
-        }
-
-        private async void OnCaptureTick(object sender, EventArgs e)
-        {
-            await CaptureAsync();
-        }
-
-        private async Task CaptureAsync()
-        {
-            if (_captureInProgress || _disposed)
-                return;
-
-            if (_sendInstancePtr == IntPtr.Zero)
-                return;
-
-            bool hasReceivers = NDIlib.send_get_no_connections(_sendInstancePtr, 0) > 0;
-            IsSendPaused = !hasReceivers;
-
-            if (!hasReceivers)
-                return;
-
-            if (!IsMeasureValid)
-                Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            if (!IsArrangeValid)
-                Arrange(new Rect(DesiredSize));
-
-            if (Bounds.Width < 8 || Bounds.Height < 8)
-                return;
-
-            CompositionVisual compositionVisual = ElementComposition.GetElementVisual(this);
-            if (compositionVisual == null)
-                return;
-
-            double renderScale = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1.0;
-
-            _captureInProgress = true;
-            try
-            {
-                using Bitmap snapshot = await compositionVisual.Compositor
-                    .CreateCompositionVisualSnapshot(compositionVisual, renderScale);
-
-                if (snapshot == null || _disposed)
-                    return;
-
-                int width  = snapshot.PixelSize.Width;
-                int height = snapshot.PixelSize.Height;
-                int stride     = width * 4;
-                int bufferSize = height * stride;
-
-                if (_rtb == null ||
-                    _rtb.PixelSize.Width  != width ||
-                    _rtb.PixelSize.Height != height)
-                {
-                    _rtb?.Dispose();
-                    _rtb = new RenderTargetBitmap(
-                        new PixelSize(width, height),
-                        new Vector(96 * renderScale, 96 * renderScale));
-                }
-
-                using (var ctx = _rtb.CreateDrawingContext())
-                {
-                    ctx.DrawImage(snapshot, new Rect(0, 0, width / renderScale, height / renderScale));
-                }
-
-                NDIlib.FourCC_type_e platformDefault = RuntimeInformation.IsOSPlatform(OSPlatform.OSX)
-                    ? NDIlib.FourCC_type_e.FourCC_type_RGBA
-                    : NDIlib.FourCC_type_e.FourCC_type_BGRA;
-
-                PixelFormat? rtbFormat = _rtb.Format;
-                NDIlib.FourCC_type_e ndiFormat;
-                if (rtbFormat == PixelFormat.Bgra8888)
-                    ndiFormat = NDIlib.FourCC_type_e.FourCC_type_BGRA;
-                else if (rtbFormat == PixelFormat.Rgba8888)
-                    ndiFormat = NDIlib.FourCC_type_e.FourCC_type_RGBA;
-                else
-                {
-                    LogUnsupportedFormatWarning(rtbFormat);
-                    ndiFormat = platformDefault;
-                }
-
-                byte[] pixels = new byte[bufferSize];
-
-                GCHandle gch = GCHandle.Alloc(pixels, GCHandleType.Pinned);
-                try
-                {
-                    _rtb.CopyPixels(
-                        new PixelRect(0, 0, width, height),
-                        gch.AddrOfPinnedObject(),
-                        bufferSize,
-                        stride);
-                }
-                finally
-                {
-                    gch.Free();
-                }
-
-                _pendingFrames.Add(new PendingFrame
-                {
-                    Pixels       = pixels,
-                    Width        = width,
-                    Height       = height,
-                    Stride       = stride,
-                    FrameRateNum = NdiFrameRateNumerator,
-                    FrameRateDen = NdiFrameRateDenominator,
-                    Scale        = Math.Max(NdiIntegerScale, 1),
-                    DropShadow   = NdiDropShadow,
-                    FourCC       = ndiFormat,
-                });
-
-                LogCaptureHeartbeat(width, height);
-            }
-            catch (Exception ex)
-            {
-                Log.Warning(ex, "[NDI] Capture failed: {Msg}", ex.Message);
-            }
-            finally
-            {
-                _captureInProgress = false;
-            }
-        }
-
-        private void SendThreadProc()
-        {
-            Log.Debug("[NDI] Send thread started.");
-            try
-            {
-                while (!_exitThread)
-                {
-                    try
-                    {
-                        ProcessOneFrame();
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        break;
-                    }
-                    catch (Exception ex)
-                    {
-                        LogSendFailure(ex);
-                    }
-                }
-            }
-            finally
-            {
-                Log.Debug("[NDI] Send thread exiting (exitRequested={Exit}).", _exitThread);
-            }
-        }
-
-        private void ProcessOneFrame()
-        {
-            if (!_pendingFrames.TryTake(out PendingFrame frame, 250))
-            {
-                SendCachedHeartbeatFrame();
-                return;
             }
 
-            while (_pendingFrames.Count > 1)
-                _pendingFrames.TryTake(out _);
-
-            NdiImageProcessing.UnPremultiply(frame.Pixels);
-
-            byte[] pixels = frame.DropShadow
-                ? NdiImageProcessing.FastDropShadow(frame.Pixels, frame.Width, frame.Height, frame.Stride)
-                : frame.Pixels;
-
-            pixels = NdiImageProcessing.ScaleBuffer(pixels, frame.Width, frame.Height, frame.Stride, frame.Scale);
-
-            int scaledWidth  = frame.Width  * frame.Scale;
-            int scaledHeight = frame.Height * frame.Scale;
-            int stride       = scaledWidth  * 4;
-            float aspect     = (float)frame.Width / frame.Height;
-
-            if (SendVideoFrame(pixels, scaledWidth, scaledHeight, stride,
-                               frame.FourCC, frame.FrameRateNum, frame.FrameRateDen, aspect))
+            if (_ndiInitialized)
             {
-                _lastSentPixels       = pixels;
-                _lastSentWidth        = scaledWidth;
-                _lastSentHeight       = scaledHeight;
-                _lastSentStride       = stride;
-                _lastSentFrameRateNum = frame.FrameRateNum;
-                _lastSentFrameRateDen = frame.FrameRateDen;
-                _lastSentAspect       = aspect;
-                _lastSentFourCC       = frame.FourCC;
+                NDIlib.destroy();
+                _ndiInitialized = false;
+                Log.Debug("[NDI] NdiSendContainer disposed; NDIlib.destroy() called.");
+            }
+            else
+            {
+                Log.Debug("[NDI] NdiSendContainer disposed; skipping NDIlib.destroy() (was dormant).");
             }
         }
-
-        private void SendCachedHeartbeatFrame()
+        catch (Exception ex)
         {
-            if (_lastSentPixels == null || _disposed || _exitThread)
-                return;
-            if (_sendInstancePtr == IntPtr.Zero)
-                return;
-
-            SendVideoFrame(_lastSentPixels, _lastSentWidth, _lastSentHeight,
-                           _lastSentStride, _lastSentFourCC,
-                           _lastSentFrameRateNum, _lastSentFrameRateDen,
-                           _lastSentAspect);
-        }
-
-        private bool SendVideoFrame(byte[] pixels, int width, int height, int stride,
-                                    NDIlib.FourCC_type_e fourCC, int frameRateNum,
-                                    int frameRateDen, float aspect)
-        {
-            int bufferSize = height * stride;
-            IntPtr bufferPtr = Marshal.AllocHGlobal(bufferSize);
-            bool sent = false;
-            try
-            {
-                Marshal.Copy(pixels, 0, bufferPtr, bufferSize);
-
-                NDIlib.video_frame_v2_t videoFrame = new NDIlib.video_frame_v2_t
-                {
-                    xres                 = width,
-                    yres                 = height,
-                    FourCC               = fourCC,
-                    frame_rate_N         = frameRateNum,
-                    frame_rate_D         = frameRateDen,
-                    picture_aspect_ratio = aspect,
-                    frame_format_type    = NDIlib.frame_format_type_e.frame_format_type_progressive,
-                    timecode             = NDIlib.send_timecode_synthesize,
-                    p_data               = bufferPtr,
-                    line_stride_in_bytes = stride,
-                    p_metadata           = IntPtr.Zero,
-                    timestamp            = 0,
-                };
-
-                if (Monitor.TryEnter(_sendInstanceLock, 250))
-                {
-                    try
-                    {
-                        if (_sendInstancePtr != IntPtr.Zero)
-                        {
-                            NDIlib.send_send_video_v2(_sendInstancePtr, ref videoFrame);
-                            sent = true;
-                        }
-                    }
-                    finally
-                    {
-                        Monitor.Exit(_sendInstanceLock);
-                    }
-                }
-
-                if (sent)
-                    LogSendHeartbeat();
-            }
-            finally
-            {
-                Marshal.FreeHGlobal(bufferPtr);
-            }
-            return sent;
-        }
-
-        private DateTime _lastSendHeartbeatUtc = DateTime.MinValue;
-        private int _sendsSinceLastHeartbeat;
-        private void LogSendHeartbeat()
-        {
-            _sendsSinceLastHeartbeat++;
-            DateTime now = DateTime.UtcNow;
-            if ((now - _lastSendHeartbeatUtc).TotalSeconds < 5) return;
-            Log.Debug("[NDI] Sent {Count} frames in last interval.", _sendsSinceLastHeartbeat);
-            _lastSendHeartbeatUtc = now;
-            _sendsSinceLastHeartbeat = 0;
-        }
-
-        private DateTime _lastSendFailureLogUtc = DateTime.MinValue;
-        private void LogSendFailure(Exception ex)
-        {
-            DateTime now = DateTime.UtcNow;
-            if ((now - _lastSendFailureLogUtc).TotalSeconds < 5) return;
-            _lastSendFailureLogUtc = now;
-            Log.Error(ex, "[NDI] Send thread frame processing failed: {Msg}", ex.Message);
-        }
-
-        public void Dispose()
-        {
-            Dispose(true);
-            GC.SuppressFinalize(this);
-        }
-
-        ~NdiSendContainer() => Dispose(false);
-
-        protected virtual void Dispose(bool disposing)
-        {
-            if (_disposed) return;
-            _disposed = true;
-
-            if (disposing)
-            {
-                _captureTimer?.Stop();
-                _captureTimer = null;
-
-                _exitThread = true;
-                _sendThread?.Join(500);
-                _sendThread = null;
-
-                _pendingFrames.CompleteAdding();
-                _rtb?.Dispose();
-                _rtb = null;
-                _lastSentPixels = null;
-            }
-
-            try
-            {
-                lock (_sendInstanceLock)
-                {
-                    if (_sendInstancePtr != IntPtr.Zero)
-                    {
-                        NDIlib.send_destroy(_sendInstancePtr);
-                        _sendInstancePtr = IntPtr.Zero;
-                    }
-                }
-
-                if (_ndiInitialized)
-                {
-                    NDIlib.destroy();
-                    _ndiInitialized = false;
-                    Log.Debug("[NDI] NdiSendContainer disposed; NDIlib.destroy() called.");
-                }
-                else
-                {
-                    Log.Debug("[NDI] NdiSendContainer disposed; skipping NDIlib.destroy() (was dormant).");
-                }
-            }
-            catch (Exception ex)
-            {
-                Log.Warning(ex, "[NDI] Error during NDI cleanup: {Msg}", ex.Message);
-            }
+            Log.Warning(ex, "[NDI] Error during NDI cleanup: {Msg}", ex.Message);
         }
     }
 }

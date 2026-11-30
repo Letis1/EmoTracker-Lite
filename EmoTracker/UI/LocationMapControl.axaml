@@ -1,8 +1,9 @@
-<controls:ObservableUserControl Name="userControl"
+<controls:ObservableUserControl Name="Root"
              x:Class="EmoTracker.UI.LocationMapControl"
              xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:EmoTracker.UI"
+             xmlns:copies="clr-namespace:EmoTracker.UI.Copies"
              xmlns:controls="clr-namespace:EmoTracker.UI.Controls;assembly=EmoTracker.UI"
              xmlns:converters="clr-namespace:EmoTracker.UI.Converters;assembly=EmoTracker.UI"
              xmlns:data="clr-namespace:EmoTracker.Data;assembly=EmoTracker.Data"
@@ -37,7 +38,7 @@
 
         <!-- Badge details popup (hover, no hit-testing) -->
         <Popup x:Name="BadgeDetails" Placement="Bottom" IsHitTestVisible="False"
-               PlacementTarget="{Binding #userControl.BadgesTarget}">
+               PlacementTarget="{Binding #Root.BadgesTarget}">
             <Border BorderBrush="DarkGray" BorderThickness="3" Background="#c0212121" CornerRadius="5">
                 <ItemsControl x:Name="BadgeItemsControl" Margin="5">
                     <ItemsControl.ItemsPanel>
@@ -68,7 +69,7 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="locations:Map">
                         <Grid Name="MapHost" Margin="25,25"
-                              DataContext="{Binding Converter={x:Static local:TrackerCopies.MapCopyConverter}}">
+                              DataContext="{Binding Converter={x:Static copies:TrackerCopies.MapCopyConverter}}">
                             <controls:InputMaskingImage Name="MapImage"
                                                         Source="{Binding Image.ResolvedImage, FallbackValue={x:Null}}"/>
                             <!-- Custom-drawn pin layer (replaces the per-location ItemsControl;

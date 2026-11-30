@@ -1,422 +1,447 @@
-using EmoTracker.Core;
 using EmoTracker.Data.Items;
-using EmoTracker.Data.JSON;
-using Newtonsoft.Json.Linq;
-using NLua;
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using Newtonsoft.Json.Linq;
+using NLua;
 
 #pragma warning disable CS0618
 
-namespace EmoTracker.Data.Scripting
+namespace EmoTracker.Data.Scripting;
+
+public class LuaItem : ItemBase
 {
-    public class LuaItem : ItemBase
+    LuaTable _itemState;
+
+    LuaFunction _onLeftClick;
+    LuaFunction _onRightClick;
+    LuaFunction _providesCode;
+    LuaFunction _canProvideCode;
+    LuaFunction _advanceToCode;
+    LuaFunction _getAllProvidedCodes;
+
+    LuaFunction _save;
+    LuaFunction _load;
+
+    LuaFunction _propertyChanged;
+
+    public LuaTable ItemState
     {
-        LuaTable mItemState;
-
-        LuaFunction mOnLeftClick;
-        LuaFunction mOnRightClick;
-        LuaFunction mProvidesCode;
-        LuaFunction mCanProvideCode;
-        LuaFunction mAdvanceToCode;
-        LuaFunction mGetAllProvidedCodes;
-
-        LuaFunction mSave;
-        LuaFunction mLoad;
-
-        LuaFunction mPropertyChanged;
-
-        public LuaTable ItemState
+        get => _itemState;
+        set
         {
-            get { return mItemState; }
-            set
+            var prevValue = _itemState;
+            if (SetProperty(ref _itemState, value))
             {
-                LuaTable prevValue = mItemState;
-                if (SetProperty(ref mItemState, value))
-                    DisposeObject(prevValue);
+                DisposeObject(prevValue);
             }
         }
+    }
 
-        public LuaFunction OnLeftClickFunc
+    public LuaFunction OnLeftClickFunc
+    {
+        get => _onLeftClick;
+        set
         {
-            get { return mOnLeftClick; }
-            set
+            var prevValue = _onLeftClick;
+            if (SetProperty(ref _onLeftClick, value))
             {
-                LuaFunction prevValue = mOnLeftClick;
-                if (SetProperty(ref mOnLeftClick, value))
-                    DisposeObject(prevValue);
+                DisposeObject(prevValue);
             }
         }
+    }
 
-        public LuaFunction OnRightClickFunc
+    public LuaFunction OnRightClickFunc
+    {
+        get => _onRightClick;
+        set
         {
-            get { return mOnRightClick; }
-            set
+            var prevValue = _onRightClick;
+            if (SetProperty(ref _onRightClick, value))
             {
-                LuaFunction prevValue = mOnRightClick;
-                if (SetProperty(ref mOnRightClick, value))
-                    DisposeObject(prevValue);
+                DisposeObject(prevValue);
             }
         }
+    }
 
-        public LuaFunction ProvidesCodeFunc
+    public LuaFunction ProvidesCodeFunc
+    {
+        get => _providesCode;
+        set
         {
-            get { return mProvidesCode; }
-            set
+            var prevValue = _providesCode;
+            if (SetProperty(ref _providesCode, value))
             {
-                LuaFunction prevValue = mProvidesCode;
-                if (SetProperty(ref mProvidesCode, value))
-                    DisposeObject(prevValue);
+                DisposeObject(prevValue);
             }
         }
+    }
 
-        public LuaFunction CanProvideCodeFunc
+    public LuaFunction CanProvideCodeFunc
+    {
+        get => _canProvideCode;
+        set
         {
-            get { return mCanProvideCode; }
-            set
+            var prevValue = _canProvideCode;
+            if (SetProperty(ref _canProvideCode, value))
             {
-                LuaFunction prevValue = mCanProvideCode;
-                if (SetProperty(ref mCanProvideCode, value))
-                    DisposeObject(prevValue);
+                DisposeObject(prevValue);
             }
         }
+    }
 
-        public LuaFunction AdvanceToCodeFunc
+    public LuaFunction AdvanceToCodeFunc
+    {
+        get => _advanceToCode;
+        set
         {
-            get { return mAdvanceToCode; }
-            set
+            var prevValue = _advanceToCode;
+            if (SetProperty(ref _advanceToCode, value))
             {
-                LuaFunction prevValue = mAdvanceToCode;
-                if (SetProperty(ref mAdvanceToCode, value))
-                    DisposeObject(prevValue);
+                DisposeObject(prevValue);
             }
         }
+    }
 
-        public LuaFunction GetAllProvidedCodesFunc
+    public LuaFunction GetAllProvidedCodesFunc
+    {
+        get => _getAllProvidedCodes;
+        set
         {
-            get { return mGetAllProvidedCodes; }
-            set
+            var prevValue = _getAllProvidedCodes;
+            if (SetProperty(ref _getAllProvidedCodes, value))
             {
-                LuaFunction prevValue = mGetAllProvidedCodes;
-                if (SetProperty(ref mGetAllProvidedCodes, value))
+                DisposeObject(prevValue);
+                var itemDb = OwnerState?.Items;
+                itemDb?.ReindexItem(this);
+            }
+        }
+    }
+
+    public LuaFunction SaveFunc
+    {
+        get => _save;
+        set
+        {
+            var prevValue = _save;
+            if (SetProperty(ref _save, value))
+            {
+                DisposeObject(prevValue);
+            }
+        }
+    }
+
+    public LuaFunction LoadFunc
+    {
+        get => _load;
+        set
+        {
+            var prevValue = _load;
+            if (SetProperty(ref _load, value))
+            {
+                DisposeObject(prevValue);
+            }
+        }
+    }
+
+    public LuaFunction PropertyChangedFunc
+    {
+        get => _propertyChanged;
+        set
+        {
+            var prevValue = _propertyChanged;
+            if (SetProperty(ref _propertyChanged, value))
+            {
+                DisposeObject(prevValue);
+            }
+        }
+    }
+
+    public LuaItem()
+    {
+    }
+
+    public override void Dispose()
+    {
+        DisposeObjectAndDefault(ref _itemState);
+        DisposeObjectAndDefault(ref _onLeftClick);
+        DisposeObjectAndDefault(ref _onRightClick);
+        DisposeObjectAndDefault(ref _providesCode);
+        DisposeObjectAndDefault(ref _canProvideCode);
+        DisposeObjectAndDefault(ref _advanceToCode);
+        DisposeObjectAndDefault(ref _getAllProvidedCodes);
+        DisposeObjectAndDefault(ref _save);
+        DisposeObjectAndDefault(ref _load);
+        DisposeObjectAndDefault(ref _propertyChanged);
+
+        base.Dispose();
+    }
+
+    public override void AdvanceToCode(string code = null)
+    {
+        try
+        {
+            if (AdvanceToCodeFunc != null)
+            {
+                GetCallbackScriptManager().SafeCall(AdvanceToCodeFunc, this, code);
+            }
+        }
+        catch (Exception e)
+        {
+            GetCallbackScriptManager()?.OutputException(e);
+        }
+    }
+
+    public override bool CanProvideCode(string code)
+    {
+        try
+        {
+            if (CanProvideCodeFunc != null)
+            {
+                var result = GetCallbackScriptManager().SafeCall(CanProvideCodeFunc, this, code);
+                if (result != null && result.Length > 0)
                 {
-                    DisposeObject(prevValue);
-                    var itemDb = this.OwnerState?.Items;
-                    itemDb?.ReindexItem(this);
+                    return Convert.ToBoolean(result.First());
                 }
             }
         }
-
-        public LuaFunction SaveFunc
+        catch (Exception e)
         {
-            get { return mSave; }
-            set
-            {
-                LuaFunction prevValue = mSave;
-                if (SetProperty(ref mSave, value))
-                    DisposeObject(prevValue);
-            }
+            GetCallbackScriptManager()?.OutputException(e);
         }
 
-        public LuaFunction LoadFunc
+        return false;
+    }
+
+    public override void OnLeftClick()
+    {
+        try
         {
-            get { return mLoad; }
-            set
+            if (OnLeftClickFunc != null)
             {
-                LuaFunction prevValue = mLoad;
-                if (SetProperty(ref mLoad, value))
-                    DisposeObject(prevValue);
-            }
-        }
-
-        public LuaFunction PropertyChangedFunc
-        {
-            get { return mPropertyChanged; }
-            set
-            {
-                LuaFunction prevValue = mPropertyChanged;
-                if (SetProperty(ref mPropertyChanged, value))
-                    DisposeObject(prevValue);
-            }
-        }
-
-        public LuaItem()
-        {
-        }
-
-        public override void Dispose()
-        {
-            DisposeObjectAndDefault(ref mItemState);
-            DisposeObjectAndDefault(ref mOnLeftClick);
-            DisposeObjectAndDefault(ref mOnRightClick);
-            DisposeObjectAndDefault(ref mProvidesCode);
-            DisposeObjectAndDefault(ref mCanProvideCode);
-            DisposeObjectAndDefault(ref mAdvanceToCode);
-            DisposeObjectAndDefault(ref mGetAllProvidedCodes);
-            DisposeObjectAndDefault(ref mSave);
-            DisposeObjectAndDefault(ref mLoad);
-            DisposeObjectAndDefault(ref mPropertyChanged);
-
-            base.Dispose();
-        }
-
-        public override void AdvanceToCode(string code = null)
-        {
-            try
-            {
-                if (AdvanceToCodeFunc != null)
-                    GetCallbackScriptManager().SafeCall(AdvanceToCodeFunc, this, code);
-            }
-            catch (Exception e)
-            {
-                GetCallbackScriptManager()?.OutputException(e);
-            }
-        }
-
-        public override bool CanProvideCode(string code)
-        {
-            try
-            {
-                if (CanProvideCodeFunc != null)
+                using (new LocationDatabase.SuspendRefreshScope(OwnerState?.Locations))
                 {
-                    object[] result = GetCallbackScriptManager().SafeCall(CanProvideCodeFunc, this, code);
-                    if (result != null && result.Length > 0)
-                        return Convert.ToBoolean(result.First());
+                    GetCallbackScriptManager().SafeCall(OnLeftClickFunc, this);
                 }
             }
-            catch (Exception e)
-            {
-                GetCallbackScriptManager()?.OutputException(e);
-            }
+        }
+        catch (Exception e)
+        {
+            GetCallbackScriptManager()?.OutputException(e);
+        }
+    }
 
-            return false;
+    public override void OnRightClick()
+    {
+        try
+        {
+            if (OnRightClickFunc != null)
+            {
+                using (new LocationDatabase.SuspendRefreshScope(OwnerState?.Locations))
+                {
+                    GetCallbackScriptManager().SafeCall(OnRightClickFunc, this);
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            GetCallbackScriptManager()?.OutputException(e);
+        }
+    }
+
+    public override uint ProvidesCode(string code)
+    {
+        try
+        {
+            if (ProvidesCodeFunc != null)
+            {
+                var result = GetCallbackScriptManager().SafeCall(ProvidesCodeFunc, this, code);
+                if (result != null && result.Length > 0)
+                {
+                    return Convert.ToUInt32(result.First());
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            GetCallbackScriptManager()?.OutputException(e);
         }
 
-        public override void OnLeftClick()
+        return 0;
+    }
+
+    public override IEnumerable<string> GetAllProvidedCodes()
+    {
+        if (_getAllProvidedCodes == null) { return null; }
+
+        try
         {
-            try
+            var result = GetCallbackScriptManager().SafeCall(_getAllProvidedCodes, this);
+            if (result == null || result.Length == 0) { return null; }
+
+            var codes = new List<string>();
+            if (result[0] is LuaTable table)
             {
-                if (OnLeftClickFunc != null)
+                foreach (var v in table.Values)
                 {
-                    using (new LocationDatabase.SuspendRefreshScope(this.OwnerState?.Locations))
+                    if (v is string s && !string.IsNullOrEmpty(s))
                     {
-                        GetCallbackScriptManager().SafeCall(OnLeftClickFunc, this);
+                        codes.Add(s);
                     }
                 }
-            }
-            catch (Exception e)
-            {
-                GetCallbackScriptManager()?.OutputException(e);
-            }
-        }
 
-        public override void OnRightClick()
-        {
-            try
-            {
-                if (OnRightClickFunc != null)
+                if (codes.Count == 0)
                 {
-                    using (new LocationDatabase.SuspendRefreshScope(this.OwnerState?.Locations))
+                    foreach (var k in table.Keys)
                     {
-                        GetCallbackScriptManager().SafeCall(OnRightClickFunc, this);
-                    }
-                }
-            }
-            catch (Exception e)
-            {
-                GetCallbackScriptManager()?.OutputException(e);
-            }
-        }
-
-        public override uint ProvidesCode(string code)
-        {
-            try
-            {
-                if (ProvidesCodeFunc != null)
-                {
-                    object[] result = GetCallbackScriptManager().SafeCall(ProvidesCodeFunc, this, code);
-                    if (result != null && result.Length > 0)
-                        return Convert.ToUInt32(result.First());
-                }
-            }
-            catch (Exception e)
-            {
-                GetCallbackScriptManager()?.OutputException(e);
-            }
-
-            return 0;
-        }
-
-        public override IEnumerable<string> GetAllProvidedCodes()
-        {
-            if (mGetAllProvidedCodes == null) return null;
-
-            try
-            { 
-                object[] result = GetCallbackScriptManager().SafeCall(mGetAllProvidedCodes, this);
-                if (result == null || result.Length == 0) return null;
-
-                var codes = new List<string>();
-                if (result[0] is LuaTable table)
-                {
-                    foreach (var v in table.Values)
-                    {
-                        if (v is string s && !string.IsNullOrEmpty(s))
+                        if (k is string s && !string.IsNullOrEmpty(s))
+                        {
                             codes.Add(s);
-                    }
-                    if (codes.Count == 0)
-                    {
-                        foreach (var k in table.Keys)
-                        {
-                            if (k is string s && !string.IsNullOrEmpty(s))
-                                codes.Add(s);
                         }
                     }
                 }
-                else if (result[0] is string single && !string.IsNullOrEmpty(single))
+            }
+            else if (result[0] is string single && !string.IsNullOrEmpty(single))
+            {
+                foreach (var part in single.Split(','))
                 {
-                    foreach (var part in single.Split(','))
+                    var trimmed = part.Trim();
+                    if (!string.IsNullOrEmpty(trimmed))
                     {
-                        var trimmed = part.Trim();
-                        if (!string.IsNullOrEmpty(trimmed)) codes.Add(trimmed);
+                        codes.Add(trimmed);
                     }
                 }
-                return codes;
             }
-            catch (Exception e)
-            {
-                GetCallbackScriptManager()?.OutputException(e);
-                return null;
-            }
-        }
 
-        protected override bool Save(JObject data)
+            return codes;
+        }
+        catch (Exception e)
         {
-            try
+            GetCallbackScriptManager()?.OutputException(e);
+            return null;
+        }
+    }
+
+    protected override bool Save(JObject data)
+    {
+        try
+        {
+            if (SaveFunc != null)
             {
-                if (SaveFunc != null)
+                var results = GetCallbackScriptManager().SafeCall(SaveFunc, this);
+                if (results != null && results.Length > 0)
                 {
-                    object[] results = GetCallbackScriptManager().SafeCall(SaveFunc, this);
-                    if (results != null && results.Length > 0)
+                    var saveData = results.First() as LuaTable;
+                    if (saveData != null)
                     {
-                        LuaTable saveData = results.First() as LuaTable;
-                        if (saveData != null)
+                        var iter = saveData.GetEnumerator();
+                        if (iter != null)
                         {
-                            var iter = saveData.GetEnumerator();
-                            if (iter != null)
+                            do
                             {
-                                do
+                                if (!iter.MoveNext()) { break; }
+
+                                if (iter.Key?.ToString() is string key)
                                 {
-                                    if (!iter.MoveNext())
-                                        break;
-
-                                    if (iter.Key != null)
+                                    var value = iter.Value;
+                                    if (value != null)
                                     {
-                                        string key = iter.Key.ToString();
-                                        if (iter.Value != null)
-                                        {
-                                            data[key] = JToken.FromObject(iter.Value);
-                                        }
+                                        data[key] = JToken.FromObject(value);
                                     }
-                                } while (true);
-                            }
-
-                            saveData.Dispose();
-                            return true;
+                                }
+                            } while (true);
                         }
-                    }
-                }
-                else
-                {
-                    return true;
-                }
-            }
-            catch (Exception e)
-            {
-                GetCallbackScriptManager()?.OutputException(e);
-            }
 
-            return false;
-        }
-
-        protected override bool Load(JObject data)
-        {
-            try
-            {
-                if (LoadFunc != null)
-                {
-                    var scripts = GetCallbackScriptManager();
-
-                    // Reading a key off a CLR dictionary from Lua goes through
-                    // NLua's member lookup, which misses and costs megabytes per
-                    // access. A real Lua table indexes natively.
-                    LuaTable dataMap = scripts?.CreateTable();
-                    if (dataMap == null)
+                        saveData.Dispose();
                         return true;
-
-                    foreach (var entry in data)
-                    {
-                        try
-                        {
-                            dataMap[entry.Key] = entry.Value.ToObject<object>();
-                        }
-                        catch (Exception e)
-                        {
-                            scripts?.OutputException(e);
-                        }
                     }
-
-                    object[] results = scripts.SafeCall(LoadFunc, this, dataMap);
-                    if (results != null && results.Length > 0)
-                        return Convert.ToBoolean(results.First());
-
-                    return true;
                 }
             }
-            catch (Exception e)
+            else
             {
-                GetCallbackScriptManager()?.OutputException(e);
+                return true;
             }
-
-            return false;
+        }
+        catch (Exception e)
+        {
+            GetCallbackScriptManager()?.OutputException(e);
         }
 
-        private readonly Dictionary<string, object> _bag = new Dictionary<string, object>();
+        return false;
+    }
 
-        public bool Set(string key, object value)
+    protected override bool Load(JObject data)
+    {
+        try
         {
-            if (_bag.TryGetValue(key, out object existing) && Equals(existing, value))
-                return false;
-
-            _bag[key] = value;
-            NotifyPropertyChanged(key);
-
-            try
+            if (LoadFunc != null)
             {
-                if (PropertyChangedFunc != null)
-                    GetCallbackScriptManager().SafeCall(PropertyChangedFunc, this, key, value);
+                var scripts = GetCallbackScriptManager();
+
+                // Reading a key off a CLR dictionary from Lua goes through
+                // NLua's member lookup, which misses and costs megabytes per
+                // access. A real Lua table indexes natively.
+                var dataMap = scripts?.CreateTable();
+                if (dataMap == null) { return true; }
+
+                foreach (var entry in data)
+                {
+                    try
+                    {
+                        dataMap[entry.Key] = entry.Value.ToObject<object>();
+                    }
+                    catch (Exception e)
+                    {
+                        scripts.OutputException(e);
+                    }
+                }
+
+                var results = scripts.SafeCall(LoadFunc, this, dataMap);
+                return results == null || results.Length == 0 || Convert.ToBoolean(results.First());
             }
-            catch (Exception e)
+        }
+        catch (Exception e)
+        {
+            GetCallbackScriptManager()?.OutputException(e);
+        }
+
+        return false;
+    }
+
+    readonly Dictionary<string, object> _bag = [];
+
+    public bool Set(string key, object value)
+    {
+        if (_bag.TryGetValue(key, out var existing) && Equals(existing, value)) { return false; }
+
+        _bag[key] = value;
+        NotifyPropertyChanged(key);
+
+        try
+        {
+            if (PropertyChangedFunc != null)
             {
-                GetCallbackScriptManager()?.OutputException(e);
+                GetCallbackScriptManager().SafeCall(PropertyChangedFunc, this, key, value);
             }
-
-            return true;
         }
-
-        // The flag is dead since undo was removed, but the pack SDK's
-        // getUpdatedProperty passes it, so the signature has to keep it.
-        public object Get(string key, bool forceReadFromOpenTransaction = false)
+        catch (Exception e)
         {
-            _bag.TryGetValue(key, out var v);
-            return v;
+            GetCallbackScriptManager()?.OutputException(e);
         }
 
-        ScriptManager GetCallbackScriptManager()
-        {
-            return this.GetScriptManager() as ScriptManager;
-        }
+        return true;
+    }
+
+    // The flag is dead since undo was removed, but the pack SDK's
+    // getUpdatedProperty passes it, so the signature has to keep it.
+    public object Get(string key, bool forceReadFromOpenTransaction = false)
+    {
+        _bag.TryGetValue(key, out var v);
+        return v;
+    }
+
+    ScriptManager GetCallbackScriptManager()
+    {
+        return GetScriptManager() as ScriptManager;
     }
 }

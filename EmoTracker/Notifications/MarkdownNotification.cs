@@ -1,23 +1,10 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+namespace EmoTracker.Notifications;
 
-namespace EmoTracker.Notifications
+public class MarkdownNotification(int timeout = -1) : Notification(timeout)
 {
-    public class MarkdownNotification : Notification
+    public string Markdown
     {
-        public MarkdownNotification(int timeout = -1) :
-            base(timeout)
-        {
-        }
-
-        string mMarkdown;
-        public string Markdown
-        {
-            get { return mMarkdown; }
-            set { SetProperty(ref mMarkdown, value); }
-        }
+        get;
+        set => SetProperty(ref field, value);
     }
 }

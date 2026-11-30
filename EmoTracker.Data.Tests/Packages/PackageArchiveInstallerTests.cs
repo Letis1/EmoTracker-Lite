@@ -27,22 +27,22 @@ public sealed class PackageArchiveInstallerTests : IDisposable
     [Fact]
     public void Install_extracts_a_registry_archive_to_a_directory()
     {
-        string archive = CreateArchive(
+        var archive = CreateArchive(
             "test-pack",
             new Dictionary<string, string>
             {
-                ["images/item.txt"] = "item"
+                ["images/item.txt"] = "item",
             }
         );
 
-        string installedPath = PackageArchiveInstaller.Install(archive, "test-pack", _root);
+        var installedPath = PackageArchiveInstaller.Install(archive, "test-pack", _root);
 
         Assert.True(Directory.Exists(installedPath));
         Assert.Equal("item", File.ReadAllText(Path.Combine(installedPath, "images", "item.txt")));
         Assert.Equal(
             new[]
             {
-                installedPath
+                installedPath,
             },
             Directory.GetDirectories(_root)
         );
@@ -51,20 +51,20 @@ public sealed class PackageArchiveInstallerTests : IDisposable
     [Fact]
     public void Update_replaces_the_directory_instead_of_leaving_stale_files()
     {
-        string firstArchive = CreateArchive(
+        var firstArchive = CreateArchive(
             "test-pack",
             new Dictionary<string, string>
             {
-                ["removed.txt"] = "old"
+                ["removed.txt"] = "old",
             }
         );
-        string installedPath = PackageArchiveInstaller.Install(firstArchive, "test-pack", _root);
+        var installedPath = PackageArchiveInstaller.Install(firstArchive, "test-pack", _root);
 
-        string secondArchive = CreateArchive(
+        var secondArchive = CreateArchive(
             "test-pack",
             new Dictionary<string, string>
             {
-                ["current.txt"] = "new"
+                ["current.txt"] = "new",
             }
         );
         PackageArchiveInstaller.Install(secondArchive, "test-pack", _root);
@@ -76,15 +76,15 @@ public sealed class PackageArchiveInstallerTests : IDisposable
     [Fact]
     public void Invalid_update_keeps_the_existing_install()
     {
-        string firstArchive = CreateArchive(
+        var firstArchive = CreateArchive(
             "test-pack",
             new Dictionary<string, string>
             {
-                ["current.txt"] = "old"
+                ["current.txt"] = "old",
             }
         );
-        string installedPath = PackageArchiveInstaller.Install(firstArchive, "test-pack", _root);
-        string wrongArchive = CreateArchive("different-pack", new Dictionary<string, string>());
+        var installedPath = PackageArchiveInstaller.Install(firstArchive, "test-pack", _root);
+        var wrongArchive = CreateArchive("different-pack", new Dictionary<string, string>());
 
         Assert.Throws<InvalidDataException>(() => PackageArchiveInstaller.Install(wrongArchive, "test-pack", _root));
 
@@ -102,11 +102,11 @@ public sealed class PackageArchiveInstallerTests : IDisposable
     [InlineData("C:\\escaped.txt")]
     public void Install_rejects_entries_outside_the_package_directory(string entryName)
     {
-        string archive = CreateArchive(
+        var archive = CreateArchive(
             "test-pack",
             new Dictionary<string, string>
             {
-                [entryName] = "bad"
+                [entryName] = "bad",
             }
         );
 
@@ -119,10 +119,10 @@ public sealed class PackageArchiveInstallerTests : IDisposable
     [Fact]
     public void Install_replaces_an_existing_package_directory()
     {
-        string target = Path.Combine(_root, "test-pack");
+        var target = Path.Combine(_root, "test-pack");
         Directory.CreateDirectory(target);
         File.WriteAllText(Path.Combine(target, "local.txt"), "keep");
-        string archive = CreateArchive("test-pack", new Dictionary<string, string>());
+        var archive = CreateArchive("test-pack", new Dictionary<string, string>());
 
         PackageArchiveInstaller.Install(archive, "test-pack", _root, target);
 
@@ -133,7 +133,7 @@ public sealed class PackageArchiveInstallerTests : IDisposable
     [Fact]
     public void Directory_source_does_not_open_files_outside_the_pack()
     {
-        string packagePath = Path.Combine(_root, "package");
+        var packagePath = Path.Combine(_root, "package");
         Directory.CreateDirectory(packagePath);
         File.WriteAllText(Path.Combine(_root, "outside.txt"), "secret");
         var source = new PackDirectory(packagePath);
@@ -160,13 +160,13 @@ public sealed class PackageArchiveInstallerTests : IDisposable
     [Fact]
     public void Local_package_without_a_registry_entry_is_represented_as_installed()
     {
-        string packagePath = Path.Combine(_root, "local-pack");
+        var packagePath = Path.Combine(_root, "local-pack");
         Directory.CreateDirectory(packagePath);
         File.WriteAllText(
             Path.Combine(packagePath, "manifest.json"),
             """{"package_uid":"local-pack","package_version":"1.0","name":"Local Pack"}"""
         );
-        GamePack package = Assert.IsType<GamePack>(GamePack.TryLoad(new PackDirectory(packagePath)));
+        var package = Assert.IsType<GamePack>(GamePack.TryLoad(new PackDirectory(packagePath)));
 
         var entry = PackageRepositoryEntry.FromInstalledPackage(package);
 
@@ -177,20 +177,18 @@ public sealed class PackageArchiveInstallerTests : IDisposable
 
     string CreateArchive(string uid, IReadOnlyDictionary<string, string> files)
     {
-        string archivePath = Path.Combine(_root, $"archive-{Guid.NewGuid():N}.zip");
+        var archivePath = Path.Combine(_root, $"archive-{Guid.NewGuid():N}.zip");
         using var archive = ZipFile.Open(archivePath, ZipArchiveMode.Create);
         WriteEntry(archive, "manifest.json", $$"""{"package_uid":"{{uid}}","package_version":"1.0"}""");
-        foreach ((string path, string contents) in files)
+        foreach (var (path, contents) in files)
         {
             WriteEntry(archive, path, contents);
         }
+
         return archivePath;
     }
 
-    static void WriteEntry(
-        ZipArchive archive,
-        string path,
-        string contents)
+    static void WriteEntry(ZipArchive archive, string path, string contents)
     {
         var entry = archive.CreateEntry(path);
         using var writer = new StreamWriter(entry.Open());

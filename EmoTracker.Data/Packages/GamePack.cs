@@ -17,11 +17,7 @@ public sealed class GamePack : ObservableObject, IMenuItemsProvider
     readonly PackDirectory _overrides;
     readonly PackDirectory _pack;
 
-    GamePack(
-        PackDirectory pack,
-        ManifestDto manifest,
-        string uniqueId,
-        Version version)
+    GamePack(PackDirectory pack, ManifestDto manifest, string uniqueId, Version version)
     {
         _pack = pack;
         UniqueId = uniqueId;
@@ -32,7 +28,7 @@ public sealed class GamePack : ObservableObject, IMenuItemsProvider
         _files = new PackFiles(
             [
                 _overrides,
-                _pack
+                _pack,
             ]
         );
 
@@ -50,7 +46,7 @@ public sealed class GamePack : ObservableObject, IMenuItemsProvider
 
         if (manifest.AutoTrackerProviders != null)
         {
-            foreach (string providerUid in manifest.AutoTrackerProviders)
+            foreach (var providerUid in manifest.AutoTrackerProviders)
             {
                 if (!string.IsNullOrWhiteSpace(providerUid))
                 {
@@ -59,33 +55,26 @@ public sealed class GamePack : ObservableObject, IMenuItemsProvider
             }
         }
 
-        if (manifest.Variants != null)
+        if (manifest.Variants == null) { return; }
+
+        foreach (var variant in manifest.Variants)
         {
-            foreach (KeyValuePair<string, ManifestVariantDto> variant in manifest.Variants)
-            {
-                if (string.IsNullOrWhiteSpace(variant.Value?.DisplayName))
-                {
-                    continue;
-                }
+            if (string.IsNullOrWhiteSpace(variant.Value?.DisplayName)) { continue; }
 
-                string? variantOverrideRoot = _overrides.Locate(variant.Key);
-                string? variantContentRoot = _pack.Locate(variant.Key);
-                if (variantOverrideRoot == null || variantContentRoot == null)
-                {
-                    continue;
-                }
+            var variantOverrideRoot = _overrides.Locate(variant.Key);
+            var variantContentRoot = _pack.Locate(variant.Key);
+            if (variantOverrideRoot == null || variantContentRoot == null) { continue; }
 
-                var files = new PackFiles(
-                    [
-                        new PackDirectory(variantOverrideRoot),
-                        new PackDirectory(variantContentRoot),
-                        _overrides,
-                        _pack
-                    ]
-                );
+            var files = new PackFiles(
+                [
+                    new PackDirectory(variantOverrideRoot),
+                    new PackDirectory(variantContentRoot),
+                    _overrides,
+                    _pack,
+                ]
+            );
 
-                _availableVariants.Add(new PackVariant(this, variant.Key, variant.Value.DisplayName, files));
-            }
+            _availableVariants.Add(new PackVariant(this, variant.Key, variant.Value.DisplayName, files));
         }
     }
 
@@ -97,10 +86,7 @@ public sealed class GamePack : ObservableObject, IMenuItemsProvider
 
     public string? Name { get; }
 
-    public string DisplayName
-    {
-        get { return Name ?? UniqueId; }
-    }
+    public string DisplayName => Name ?? UniqueId;
 
     public GamePlatform Platform { get; }
 
@@ -114,35 +100,17 @@ public sealed class GamePack : ObservableObject, IMenuItemsProvider
 
     public bool FlaggedAsUnsafe { get; }
 
-    public IReadOnlyList<string> AutoTrackerProviders
-    {
-        get { return _autoTrackerProviders; }
-    }
+    public IReadOnlyList<string> AutoTrackerProviders => _autoTrackerProviders;
 
-    public string RootPath
-    {
-        get { return _pack.Root; }
-    }
+    public string RootPath => _pack.Root;
 
-    public IEnumerable<PackVariant> AvailableVariants
-    {
-        get { return _availableVariants; }
-    }
+    public IEnumerable<PackVariant> AvailableVariants => _availableVariants;
 
-    public bool IsActive
-    {
-        get { return ActiveSession.Primary?.PackageInstance?.GamePackage == this; }
-    }
+    public bool IsActive => ActiveSession.Primary?.PackageInstance?.GamePackage == this;
 
-    public IEnumerable<string> ContentFiles
-    {
-        get { return _pack.Files; }
-    }
+    public IEnumerable<string> ContentFiles => _pack.Files;
 
-    IEnumerable<object> IMenuItemsProvider.Items
-    {
-        get { return _availableVariants; }
-    }
+    IEnumerable<object> IMenuItemsProvider.Items => _availableVariants;
 
     // A pack without a usable identity has no override folder and no stable name to
     // reference it by, so it never becomes an instance.
@@ -164,24 +132,18 @@ public sealed class GamePack : ObservableObject, IMenuItemsProvider
 
             if (manifest == null) { return null; }
 
-            string? uid = manifest.Uid;
+            var uid = manifest.Uid;
             if (string.IsNullOrWhiteSpace(uid))
             {
                 uid = manifest.PackageUid;
             }
 
-            if (string.IsNullOrWhiteSpace(uid) || !PackagePath.IsValidPathSegment(uid))
-            {
-                return null;
-            }
+            if (string.IsNullOrWhiteSpace(uid) || !PackagePath.IsValidPathSegment(uid)) { return null; }
 
-            if (!Version.TryParse(manifest.Version, out var version)
-                && !Version.TryParse(manifest.PackageVersion, out version))
-            {
-                return null;
-            }
-
-            return new GamePack(pack, manifest, uid, version);
+            return !Version.TryParse(manifest.Version, out var version)
+                   && !Version.TryParse(manifest.PackageVersion, out version)
+                ? null
+                : new GamePack(pack, manifest, uid, version);
         }
         catch
         {
@@ -189,14 +151,11 @@ public sealed class GamePack : ObservableObject, IMenuItemsProvider
         }
     }
 
-    public PackVariant? FindVariant(string uid)
+    public PackVariant? FindVariant(string? uid)
     {
         foreach (var variant in _availableVariants)
         {
-            if (string.Equals(uid, variant.UniqueId, StringComparison.OrdinalIgnoreCase))
-            {
-                return variant;
-            }
+            if (string.Equals(uid, variant.UniqueId, StringComparison.OrdinalIgnoreCase)) { return variant; }
         }
 
         return null;
@@ -206,26 +165,27 @@ public sealed class GamePack : ObservableObject, IMenuItemsProvider
     // then the pack itself.
     public Stream? Open(string path, PackVariant? variant = null)
     {
-        string? normalized = NormalizePath(path);
+        var normalized = NormalizePath(path);
         return normalized == null ? null : FilesFor(variant).Open(normalized);
     }
 
     public bool Exists(string path, PackVariant? variant = null)
     {
-        string? normalized = NormalizePath(path);
+        var normalized = NormalizePath(path);
         return normalized != null && FilesFor(variant).Exists(normalized);
     }
 
     // The pack's own copy, with no override or variant layer above it.
     public Stream? OpenContent(string path)
     {
-        string? normalized = NormalizePath(path);
+        var normalized = NormalizePath(path);
         return normalized == null ? null : _pack.Open(normalized);
     }
 
     public void ResetUserOverrides()
     {
         if (!Directory.Exists(OverridePath)) { return; }
+
         try
         {
             Directory.Delete(OverridePath, true);
@@ -235,13 +195,13 @@ public sealed class GamePack : ObservableObject, IMenuItemsProvider
 
     public void ExportUserOverride(string filename)
     {
-        string? normalized = NormalizePath(filename);
+        var normalized = NormalizePath(filename);
         if (normalized == null) { return; }
 
-        string? overrideFilename = _overrides.Locate(normalized);
+        var overrideFilename = _overrides.Locate(normalized);
         if (overrideFilename == null) { return; }
 
-        string? overrideFolder = Path.GetDirectoryName(overrideFilename);
+        var overrideFolder = Path.GetDirectoryName(overrideFilename);
         if (overrideFolder != null && !Directory.Exists(overrideFolder))
         {
             Directory.CreateDirectory(overrideFolder);
@@ -262,21 +222,24 @@ public sealed class GamePack : ObservableObject, IMenuItemsProvider
     public void RefreshFiles()
     {
         _files.Refresh();
-        foreach (PackVariant variant in _availableVariants)
+        foreach (var variant in _availableVariants)
         {
             variant.Files.Refresh();
         }
     }
 
-    PackFiles FilesFor(PackVariant? variant) => variant?.Files ?? _files;
+    PackFiles FilesFor(PackVariant? variant)
+    {
+        return variant?.Files ?? _files;
+    }
 
     static string? NormalizePath(string path)
     {
         if (string.IsNullOrWhiteSpace(path)) { return null; }
 
-        while (path.StartsWith("/"))
+        while (path.StartsWith('/'))
         {
-            path = path.Substring(1);
+            path = path[1..];
         }
 
         path = path.Replace(Path.AltDirectorySeparatorChar, '/');

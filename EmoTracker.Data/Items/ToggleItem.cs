@@ -1,161 +1,174 @@
-using EmoTracker.Core;
+using EmoTracker.Data.Abstracts;
 using EmoTracker.Data.JSON;
 using EmoTracker.Data.Media;
-using Newtonsoft.Json.Linq;
 using System.Collections.Generic;
+using Newtonsoft.Json.Linq;
 
-namespace EmoTracker.Data.Items
+namespace EmoTracker.Data.Items;
+
+public class ToggleItem : ItemBase, IConsumingItem
 {
-    public class ToggleItem : ItemBase, IConsumingItem
+    ImageReference _inactiveIcon;
+    readonly CodeProvider _codeProvider = new CodeProvider();
+
+    public bool Loop
     {
-        ImageReference mInactiveIcon;
-        ImageReference mActiveIcon;
-        string mConsumedCode;
-        CodeProvider mCodeProvider = new CodeProvider();
+        get;
+        set => SetProperty(ref field, value);
+    }
 
-        private bool _loop;
-        public bool Loop
+    public string ConsumedCode { get; private set; }
+
+    public ImageReference ActiveIcon
+    {
+        get;
+        set
         {
-            get => _loop;
-            set => SetProperty(ref _loop, value);
+            field = value;
+            UpdateBaseIcon();
         }
+    }
 
-        public string ConsumedCode => mConsumedCode;
-
-        public ImageReference ActiveIcon
+    public bool Active
+    {
+        get;
+        set
         {
-            get { return mActiveIcon; }
-            set
-            {
-                mActiveIcon = value;
-                UpdateBaseIcon();
-            }
-        }
+            var filteredValue = value;
 
-        private bool _active;
-        public bool Active
-        {
-            get => _active;
-            set
+            if (!string.IsNullOrWhiteSpace(ConsumedCode))
             {
-                bool bFilteredValue = value;
-
-                if (!string.IsNullOrWhiteSpace(mConsumedCode))
+                var itemDb = OwnerState?.Items;
+                var provider = itemDb?.FindProvidingItemForCode(ConsumedCode) as ConsumableItem;
+                if (provider != null)
                 {
-                    var itemDb = this.OwnerState?.Items;
-                    ConsumableItem provider = itemDb?.FindProvidingItemForCode(mConsumedCode) as ConsumableItem;
-                    if (provider != null)
+                    if (!field && value)
                     {
-                        if (!_active && value)
+                        if (!provider.Consume())
                         {
-                            if (!provider.Consume())
-                                bFilteredValue = false;
+                            filteredValue = false;
                         }
-                        else if (_active && !value)
+                    }
+                    else if (field && !value)
+                    {
+                        if (!provider.Release())
                         {
-                            if (!provider.Release())
-                                bFilteredValue = true;
+                            filteredValue = true;
                         }
                     }
                 }
+            }
 
-                if (SetProperty(ref _active, bFilteredValue))
-                    UpdateBaseIcon();
+            if (SetProperty(ref field, filteredValue))
+            {
+                UpdateBaseIcon();
             }
         }
+    }
 
-        private void UpdateBaseIcon()
+    void UpdateBaseIcon()
+    {
+        PotentialIcon = ActiveIcon;
+
+        if (Active)
         {
-            PotentialIcon = mActiveIcon;
-
-            if (Active)
-                this.Icon = mActiveIcon;
-            else
-                this.Icon = mInactiveIcon;
+            Icon = ActiveIcon;
         }
-
-        public override void OnLeftClick()
+        else
         {
-            if (Loop)
-                Active = !Active;
-            else
-                Active = true;
+            Icon = _inactiveIcon;
         }
+    }
 
-        public override void OnRightClick()
+    public override void OnLeftClick()
+    {
+        if (Loop)
         {
-            if (Loop)
-                Active = !Active;
-            else
-                Active = false;
+            Active = !Active;
         }
-
-        public override uint ProvidesCode(string code)
-        {
-            if (Active && CanProvideCode(code))
-                return 1;
-
-            return 0;
-        }
-
-        public override bool CanProvideCode(string code)
-        {
-            return mCodeProvider.ProvidesCode(code);
-        }
-
-        public override IEnumerable<string> GetAllProvidedCodes() => mCodeProvider.ProvidedCodes;
-
-        public override void AdvanceToCode(string code = null)
+        else
         {
             Active = true;
         }
+    }
 
-        public void AddProvidedCodes(string spec)
+    public override void OnRightClick()
+    {
+        if (Loop)
         {
-            mCodeProvider.AddCodes(spec);
+            Active = !Active;
         }
-
-        internal void InitializePack(
-            ImageReference activeIcon,
-            ImageReference inactiveIcon,
-            string codes,
-            string consumedCode,
-            bool loop,
-            bool initiallyActive)
+        else
         {
-            ActiveIcon = activeIcon;
-            mInactiveIcon = inactiveIcon;
-            Active = initiallyActive;
-            UpdateBaseIcon();
-            AddProvidedCodes(codes);
-            mConsumedCode = consumedCode;
-            Loop = loop;
+            Active = false;
         }
+    }
 
-        protected override bool Save(JObject data)
+    public override uint ProvidesCode(string code)
+    {
+        return Active && CanProvideCode(code) ? 1 : (uint)0;
+    }
+
+    public override bool CanProvideCode(string code)
+    {
+        return _codeProvider.ProvidesCode(code);
+    }
+
+    public override IEnumerable<string> GetAllProvidedCodes()
+    {
+        return _codeProvider.ProvidedCodes;
+    }
+
+    public override void AdvanceToCode(string code = null)
+    {
+        Active = true;
+    }
+
+    public void AddProvidedCodes(string spec)
+    {
+        _codeProvider.AddCodes(spec);
+    }
+
+    internal void InitializePack(
+        ImageReference activeIcon,
+        ImageReference inactiveIcon,
+        string codes,
+        string consumedCode,
+        bool loop,
+        bool initiallyActive)
+    {
+        ActiveIcon = activeIcon;
+        _inactiveIcon = inactiveIcon;
+        Active = initiallyActive;
+        UpdateBaseIcon();
+        AddProvidedCodes(codes);
+        ConsumedCode = consumedCode;
+        Loop = loop;
+    }
+
+    protected override bool Save(JObject data)
+    {
+        data["active"] = Active;
+        return true;
+    }
+
+    protected override bool Load(JObject data)
+    {
+        Active = data.GetValue<bool>("active", Active);
+        return true;
+    }
+
+    public bool GetPotentialConsumedItem(out string code, out uint count)
+    {
+        if (!Active && !string.IsNullOrWhiteSpace(ConsumedCode))
         {
-            data["active"] = Active;
+            code = ConsumedCode;
+            count = 1;
             return true;
         }
 
-        protected override bool Load(JObject data)
-        {
-            Active = data.GetValue<bool>("active", Active);
-            return true;
-        }
-
-        public bool GetPotentialConsumedItem(out string code, out uint count)
-        {
-            if (!Active && !string.IsNullOrWhiteSpace(ConsumedCode))
-            {
-                code = ConsumedCode;
-                count = 1;
-                return true;
-            }
-
-            code = null;
-            count = 0;
-            return false;
-        }
+        code = null;
+        count = 0;
+        return false;
     }
 }

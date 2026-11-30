@@ -1,58 +1,62 @@
 using System.Collections.Generic;
 
-namespace EmoTracker.Data.Locations
+namespace EmoTracker.Data.Locations;
+
+sealed class AccessibilityRuleCache
 {
-    internal sealed class AccessibilityRuleCache
+    public bool Enabled
     {
-        bool mEnabled = true;
-        public bool Enabled
+        get;
+        set
         {
-            get { return mEnabled; }
-            set
+            field = value;
+            if (!field)
             {
-                mEnabled = value;
-                if (!mEnabled) Clear();
+                Clear();
             }
         }
+    } = true;
 
-        public struct Entry
+    public struct Entry
+    {
+        public AccessibilityLevel Level;
+        public uint ProvidedCount;
+    }
+
+    readonly Dictionary<string, Entry> _entries = [];
+
+    public bool TryGet(string code, out AccessibilityLevel level, out uint count)
+    {
+        if (!Enabled)
         {
-            public AccessibilityLevel Level;
-            public uint ProvidedCount;
-        }
-
-        readonly Dictionary<string, Entry> mEntries = new Dictionary<string, Entry>();
-
-        public bool TryGet(string code, out AccessibilityLevel level, out uint count)
-        {
-            if (!mEnabled)
-            {
-                level = AccessibilityLevel.None;
-                count = 0;
-                return false;
-            }
-            if (mEntries.TryGetValue(code, out var entry))
-            {
-                level = entry.Level;
-                count = entry.ProvidedCount;
-                return true;
-            }
             level = AccessibilityLevel.None;
             count = 0;
             return false;
         }
 
-        public void Put(string code, AccessibilityLevel level, uint count)
+        if (_entries.TryGetValue(code, out var entry))
         {
-            if (!mEnabled) return;
-            mEntries[code] = new Entry { Level = level, ProvidedCount = count };
+            level = entry.Level;
+            count = entry.ProvidedCount;
+            return true;
         }
 
-        public void Clear()
-        {
-            mEntries.Clear();
-        }
-
-        internal int Count => mEntries.Count;
+        level = AccessibilityLevel.None;
+        count = 0;
+        return false;
     }
+
+    public void Put(string code, AccessibilityLevel level, uint count)
+    {
+        if (!Enabled) { return; }
+
+        _entries[code] = new Entry { Level = level, ProvidedCount = count };
+    }
+
+    public void Clear()
+    {
+        _entries.Clear();
+    }
+
+    internal int Count => _entries.Count;
 }

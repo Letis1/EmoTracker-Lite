@@ -2,34 +2,26 @@ using EmoTracker.Core;
 using EmoTracker.Data.AutoTracking;
 using System.Collections.Generic;
 
-namespace EmoTracker.Providers.SNI
+namespace EmoTracker.Providers.SNI;
+
+public class SniProviderOption(
+    string key,
+    string displayName,
+    ProviderOptionKind kind,
+    object defaultValue,
+    List<object> availableValues) : ObservableObject, IProviderOption
 {
-    public class SniProviderOption : ObservableObject, IProviderOption
+    object _value = defaultValue;
+    readonly List<object> _availableValues = availableValues;
+
+    public string Key { get; } = key;
+    public string DisplayName { get; } = displayName;
+    public ProviderOptionKind Kind { get; } = kind;
+    public IReadOnlyList<object> AvailableValues => _availableValues;
+
+    public object Value
     {
-        string mKey;
-        string mDisplayName;
-        ProviderOptionKind mKind;
-        object mValue;
-        List<object> mAvailableValues;
-
-        public SniProviderOption(string key, string displayName, ProviderOptionKind kind, object defaultValue, List<object> availableValues)
-        {
-            mKey = key;
-            mDisplayName = displayName;
-            mKind = kind;
-            mValue = defaultValue;
-            mAvailableValues = availableValues;
-        }
-
-        public string Key => mKey;
-        public string DisplayName => mDisplayName;
-        public ProviderOptionKind Kind => mKind;
-        public IReadOnlyList<object> AvailableValues => mAvailableValues;
-
-        public object Value
-        {
-            get => mValue;
-            set { SetProperty(ref mValue, value); }
-        }
+        get => _value;
+        set => SetProperty(ref _value, value);
     }
 }

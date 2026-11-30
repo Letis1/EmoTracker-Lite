@@ -1,56 +1,50 @@
 #nullable enable
 using EmoTracker.Data.Packages;
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Controls.Documents;
-using Avalonia.Input;
-using Avalonia.Layout;
-using Avalonia.Media;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Globalization;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
 
 namespace EmoTracker.UI;
 
-internal static class PackageGlyphs
+static class PackageGlyphs
 {
-    static readonly Dictionary<PackageFlags, FormattedText> _glyphCache = [];
+    static readonly Dictionary<PackageFlags, FormattedText> GlyphCache = [];
 
-    static readonly GlyphIcon[] _icons =
+    static readonly GlyphIcon[] Icons =
     [
         new GlyphIcon(PackageFlags.Official, "\uf005", Brushes.Goldenrod, "Official EmoTracker Package"),
         new GlyphIcon(PackageFlags.Featured, "\uf004", Brushes.Goldenrod, "Featured Package"),
         new GlyphIcon(PackageFlags.Map, "\uf279", new SolidColorBrush(Color.Parse("#8cd98c")), "Maps"),
         new GlyphIcon(PackageFlags.Pins, "\uf276", new SolidColorBrush(Color.Parse("#ff5050")), "Pinned Locations"),
-        new GlyphIcon(PackageFlags.ChatHUD, "\uf4ad", new SolidColorBrush(Color.Parse("#9a7fcc")), "ChatHUD Optimized"),
+        new GlyphIcon(PackageFlags.ChatHud, "\uf4ad", new SolidColorBrush(Color.Parse("#9a7fcc")), "ChatHUD Optimized"),
         new GlyphIcon(
             PackageFlags.AutoTracker,
             "\uf544",
             new SolidColorBrush(Color.Parse("#35e0b5")),
             "Auto-Tracker Support"),
         new GlyphIcon(PackageFlags.Unsafe, "\uf071", new SolidColorBrush(Color.Parse("#ebd534")),
-            "This package makes use of potentially unsafe scripting functions. Proceed at your own risk.")
+            "This package makes use of potentially unsafe scripting functions. Proceed at your own risk."),
     ];
 
-    static readonly Typeface _iconTypeface = new Typeface(
+    static readonly Typeface IconTypeface = new Typeface(
         new FontFamily("avares://EmoTrackerLite/Resources/Fonts#Font Awesome 5 Free Solid"));
 
-    readonly record struct GlyphIcon(
-        PackageFlags Flag,
-        string Glyph,
-        IBrush Brush,
-        string Label);
+    readonly record struct GlyphIcon(PackageFlags Flag, string Glyph, IBrush Brush, string Label);
 
-    static IEnumerable<GlyphIcon> ActiveIcons(
-        PackageFlags flags,
-        bool highlightsOnly)
+    static IEnumerable<GlyphIcon> ActiveIcons(PackageFlags flags, bool highlightsOnly)
     {
-        foreach (GlyphIcon icon in _icons)
+        foreach (var icon in Icons)
         {
-            bool highlight = icon.Flag is PackageFlags.Official or PackageFlags.Featured;
+            var highlight = icon.Flag is PackageFlags.Official or PackageFlags.Featured;
             if (highlight == highlightsOnly && flags.HasFlag(icon.Flag))
             {
                 yield return icon;
@@ -58,33 +52,32 @@ internal static class PackageGlyphs
         }
     }
 
-    internal static string? HitTestIcon(
-        PackageFlags flags,
-        bool highlightsOnly,
-        double startX,
-        double pointerX)
+    internal static string? HitTestIcon(PackageFlags flags, bool highlightsOnly, double startX, double pointerX)
     {
-        double x = startX;
-        foreach (GlyphIcon icon in ActiveIcons(flags, highlightsOnly))
+        var x = startX;
+        foreach (var icon in ActiveIcons(flags, highlightsOnly))
         {
-            FormattedText glyph = GetGlyph(icon);
+            var glyph = GetGlyph(icon);
             if (pointerX >= x && pointerX < x + glyph.Width + 2) { return icon.Label; }
+
             x += glyph.Width + 4;
         }
+
         return null;
     }
 
     static FormattedText GetGlyph(GlyphIcon icon)
     {
-        if (_glyphCache.TryGetValue(icon.Flag, out FormattedText? cached)) { return cached; }
+        if (GlyphCache.TryGetValue(icon.Flag, out var cached)) { return cached; }
+
         var glyph = new FormattedText(
             icon.Glyph,
             CultureInfo.InvariantCulture,
             FlowDirection.LeftToRight,
-            _iconTypeface,
+            IconTypeface,
             12,
             icon.Brush);
-        _glyphCache[icon.Flag] = glyph;
+        GlyphCache[icon.Flag] = glyph;
         return glyph;
     }
 
@@ -95,13 +88,14 @@ internal static class PackageGlyphs
         double x,
         double y)
     {
-        double start = x;
-        foreach (GlyphIcon icon in ActiveIcons(flags, highlightsOnly))
+        var start = x;
+        foreach (var icon in ActiveIcons(flags, highlightsOnly))
         {
-            FormattedText glyph = GetGlyph(icon);
+            var glyph = GetGlyph(icon);
             context?.DrawText(glyph, new Point(x, y));
             x += glyph.Width + 4;
         }
+
         return x - start;
     }
 }
@@ -132,16 +126,19 @@ public sealed class PackageVariantLines : Control
             _contentWidth = null;
             InvalidateMeasure();
         }
+
         if (change.Property != VariantsProperty) { return; }
 
         if (_attached && change.OldValue is ObservableCollection<VariantEntry> oldVariants)
         {
             oldVariants.CollectionChanged -= OnVariantsChanged;
         }
+
         if (_attached && change.NewValue is ObservableCollection<VariantEntry> newVariants)
         {
             newVariants.CollectionChanged += OnVariantsChanged;
         }
+
         UpdateTrackedVariants();
     }
 
@@ -149,25 +146,24 @@ public sealed class PackageVariantLines : Control
     {
         base.OnAttachedToVisualTree(e);
         _attached = true;
-        if (Variants != null)
-        {
-            Variants.CollectionChanged += OnVariantsChanged;
-        }
+        Variants?.CollectionChanged += OnVariantsChanged;
+
         UpdateTrackedVariants();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        if (Variants != null)
-        {
-            Variants.CollectionChanged -= OnVariantsChanged;
-        }
+        Variants?.CollectionChanged -= OnVariantsChanged;
+
         _attached = false;
         UpdateTrackedVariants();
         base.OnDetachedFromVisualTree(e);
     }
 
-    void OnVariantsChanged(object? sender, NotifyCollectionChangedEventArgs e) => UpdateTrackedVariants();
+    void OnVariantsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        UpdateTrackedVariants();
+    }
 
     void OnVariantChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -181,16 +177,18 @@ public sealed class PackageVariantLines : Control
     {
         base.OnPointerMoved(e);
         if (Variants == null) { return; }
-        Point pointer = e.GetPosition(this);
-        int index = (int)(pointer.Y / LineHeight);
+
+        var pointer = e.GetPosition(this);
+        var index = (int)(pointer.Y / LineHeight);
         if (index < 0 || index >= Variants.Count)
         {
             SetIconTooltip(null);
             return;
         }
-        VariantEntry variant = Variants[index];
-        double highlightWidth = PackageGlyphs.DrawIcons(null, variant.Flags, highlightsOnly: true, 0, 0);
-        double nameX = highlightWidth > 0 ? highlightWidth + 3 : 0;
+
+        var variant = Variants[index];
+        var highlightWidth = PackageGlyphs.DrawIcons(null, variant.Flags, highlightsOnly: true, 0, 0);
+        var nameX = highlightWidth > 0 ? highlightWidth + 3 : 0;
         var text = new FormattedText(
             variant.Name ?? string.Empty,
             CultureInfo.CurrentCulture,
@@ -198,12 +196,12 @@ public sealed class PackageVariantLines : Control
             new Typeface(TextElement.GetFontFamily(this)),
             TextElement.GetFontSize(this),
             TextElement.GetForeground(this));
-        string? tooltip = PackageGlyphs.HitTestIcon(variant.Flags, highlightsOnly: true, 0, pointer.X)
-                          ?? PackageGlyphs.HitTestIcon(
-                              variant.Flags,
-                              highlightsOnly: false,
-                              nameX + text.Width + 6,
-                              pointer.X);
+        var tooltip = PackageGlyphs.HitTestIcon(variant.Flags, highlightsOnly: true, 0, pointer.X)
+                      ?? PackageGlyphs.HitTestIcon(
+                          variant.Flags,
+                          highlightsOnly: false,
+                          nameX + text.Width + 6,
+                          pointer.X);
         SetIconTooltip(tooltip);
     }
 
@@ -216,21 +214,23 @@ public sealed class PackageVariantLines : Control
     void SetIconTooltip(string? tooltip)
     {
         if (_tooltip == tooltip) { return; }
+
         _tooltip = tooltip;
         ToolTip.SetTip(this, tooltip);
     }
 
     void UpdateTrackedVariants()
     {
-        foreach (VariantEntry variant in _tracked)
+        foreach (var variant in _tracked)
         {
             variant.PropertyChanged -= OnVariantChanged;
         }
+
         _tracked.Clear();
         SetIconTooltip(null);
         if (_attached && Variants != null)
         {
-            foreach (VariantEntry variant in Variants)
+            foreach (var variant in Variants)
             {
                 if (_tracked.Add(variant))
                 {
@@ -238,6 +238,7 @@ public sealed class PackageVariantLines : Control
                 }
             }
         }
+
         _contentWidth = null;
         InvalidateMeasure();
         InvalidateVisual();
@@ -256,15 +257,16 @@ public sealed class PackageVariantLines : Control
         if (Variants == null) { return 0; }
 
         var typeface = new Typeface(TextElement.GetFontFamily(this));
-        double fontSize = TextElement.GetFontSize(this);
+        var fontSize = TextElement.GetFontSize(this);
         double width = 0;
-        foreach (VariantEntry variant in Variants)
+        foreach (var variant in Variants)
         {
-            double x = PackageGlyphs.DrawIcons(null, variant.Flags, highlightsOnly: true, 0, 0);
+            var x = PackageGlyphs.DrawIcons(null, variant.Flags, highlightsOnly: true, 0, 0);
             if (x > 0)
             {
                 x += 3;
             }
+
             var text = new FormattedText(
                 variant.Name ?? string.Empty,
                 CultureInfo.CurrentCulture,
@@ -276,6 +278,7 @@ public sealed class PackageVariantLines : Control
             x += PackageGlyphs.DrawIcons(null, variant.Flags, highlightsOnly: false, 0, 0);
             width = Math.Max(width, x);
         }
+
         return Math.Ceiling(width);
     }
 
@@ -285,19 +288,20 @@ public sealed class PackageVariantLines : Control
         if (Variants == null) { return; }
 
         var typeface = new Typeface(TextElement.GetFontFamily(this));
-        double fontSize = TextElement.GetFontSize(this);
-        IBrush? brush = TextElement.GetForeground(this);
+        var fontSize = TextElement.GetFontSize(this);
+        var brush = TextElement.GetForeground(this);
 
-        for (int i = 0; i < Variants.Count; ++i)
+        for (var i = 0; i < Variants.Count; ++i)
         {
-            VariantEntry variant = Variants[i];
-            double y = i * LineHeight + 5;
-            double x = PackageGlyphs.DrawIcons(context, variant.Flags, highlightsOnly: true, 0, y);
+            var variant = Variants[i];
+            var y = i * LineHeight + 5;
+            var x = PackageGlyphs.DrawIcons(context, variant.Flags, highlightsOnly: true, 0, y);
             if (x > 0)
             {
                 x += 3;
             }
-            string name = variant.Name ?? string.Empty;
+
+            var name = variant.Name ?? string.Empty;
             var text = new FormattedText(
                 name,
                 CultureInfo.CurrentCulture,
@@ -330,14 +334,17 @@ public sealed class PackageNameLine : Control
     {
         base.OnPropertyChanged(change);
         if (change.Property != EntryProperty) { return; }
+
         if (_attached && change.OldValue is PackageRepositoryEntry oldEntry)
         {
             oldEntry.PropertyChanged -= OnEntryChanged;
         }
+
         if (_attached && change.NewValue is PackageRepositoryEntry newEntry)
         {
             newEntry.PropertyChanged += OnEntryChanged;
         }
+
         SetIconTooltip(null);
         InvalidateVisual();
     }
@@ -346,18 +353,13 @@ public sealed class PackageNameLine : Control
     {
         base.OnAttachedToVisualTree(e);
         _attached = true;
-        if (Entry != null)
-        {
-            Entry.PropertyChanged += OnEntryChanged;
-        }
+        Entry?.PropertyChanged += OnEntryChanged;
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        if (Entry != null)
-        {
-            Entry.PropertyChanged -= OnEntryChanged;
-        }
+        Entry?.PropertyChanged -= OnEntryChanged;
+
         _attached = false;
         base.OnDetachedFromVisualTree(e);
     }
@@ -368,6 +370,7 @@ public sealed class PackageNameLine : Control
         {
             return;
         }
+
         SetIconTooltip(null);
         InvalidateVisual();
     }
@@ -376,7 +379,8 @@ public sealed class PackageNameLine : Control
     {
         base.OnPointerMoved(e);
         if (Entry == null) { return; }
-        double x = e.GetPosition(this).X;
+
+        var x = e.GetPosition(this).X;
         SetIconTooltip(PackageGlyphs.HitTestIcon(Entry.Flags, highlightsOnly: true, 0, x)
                        ?? PackageGlyphs.HitTestIcon(Entry.Flags, highlightsOnly: false, _featureX, x));
     }
@@ -390,23 +394,27 @@ public sealed class PackageNameLine : Control
     void SetIconTooltip(string? tooltip)
     {
         if (_tooltip == tooltip) { return; }
+
         _tooltip = tooltip;
         ToolTip.SetTip(this, tooltip);
     }
 
-    protected override Size MeasureOverride(Size availableSize) => new Size(0, 26);
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        return new Size(0, 26);
+    }
 
     public override void Render(DrawingContext context)
     {
         base.Render(context);
-        PackageRepositoryEntry? entry = Entry;
+        var entry = Entry;
         if (entry == null) { return; }
 
-        double width = Bounds.Width;
+        var width = Bounds.Width;
         double y = 5;
-        double highlightWidth = PackageGlyphs.DrawIcons(context, entry.Flags, highlightsOnly: true, 0, y);
-        double featureWidth = PackageGlyphs.DrawIcons(null, entry.Flags, highlightsOnly: false, 0, y);
-        double nameX = highlightWidth + 5;
+        var highlightWidth = PackageGlyphs.DrawIcons(context, entry.Flags, highlightsOnly: true, 0, y);
+        var featureWidth = PackageGlyphs.DrawIcons(null, entry.Flags, highlightsOnly: false, 0, y);
+        var nameX = highlightWidth + 5;
         var name = new FormattedText(
             entry.Name ?? string.Empty,
             CultureInfo.CurrentCulture,
@@ -417,7 +425,7 @@ public sealed class PackageNameLine : Control
         {
             MaxTextWidth = Math.Max(1, width - nameX - featureWidth - 8),
             MaxLineCount = 1,
-            Trimming = TextTrimming.CharacterEllipsis
+            Trimming = TextTrimming.CharacterEllipsis,
         };
         context.DrawText(name, new Point(nameX, y));
         _featureX = Math.Min(nameX + name.Width + 6, width - featureWidth);
@@ -441,20 +449,23 @@ public sealed class PackageProgressTrack : Control
         set => SetValue(ProgressProperty, value);
     }
 
-    protected override Size MeasureOverride(Size availableSize) => new Size(0, 5);
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        return new Size(0, 5);
+    }
 
     public override void Render(DrawingContext context)
     {
         base.Render(context);
-        double width = Bounds.Width;
-        double height = Bounds.Height;
+        var width = Bounds.Width;
+        var height = Bounds.Height;
         context.DrawRectangle(
             FindBrush("SystemControlBackgroundBaseLowBrush"),
             null,
             new RoundedRect(new Rect(0, 0, width, height), height / 2));
         if (Progress <= 0) { return; }
 
-        double filled = width * Math.Clamp(Progress, 0, 100) / 100.0;
+        var filled = width * Math.Clamp(Progress, 0, 100) / 100.0;
         context.DrawRectangle(
             FindBrush("SystemControlHighlightAccentBrush"),
             null,
@@ -462,8 +473,10 @@ public sealed class PackageProgressTrack : Control
     }
 
     // Uses the theme brushes of a real ProgressBar.
-    IBrush? FindBrush(string key) =>
-        this.TryFindResource(key, ActualThemeVariant, out object? value) ? value as IBrush : null;
+    IBrush? FindBrush(string key)
+    {
+        return this.TryFindResource(key, ActualThemeVariant, out var value) ? value as IBrush : null;
+    }
 }
 
 public sealed class PackageActionButtons : StackPanel
@@ -488,27 +501,33 @@ public sealed class PackageActionButtons : StackPanel
         set => SetValue(EntryProperty, value);
     }
 
-    static Button CreateButton() => new Button
+    static Button CreateButton()
     {
-        Margin = new Thickness(5, 0),
-        MinWidth = 60,
-        Foreground = Brushes.Black,
-        Padding = new Thickness(3, 2),
-        HorizontalContentAlignment = HorizontalAlignment.Center
-    };
+        return new Button
+        {
+            Margin = new Thickness(5, 0),
+            MinWidth = 60,
+            Foreground = Brushes.Black,
+            Padding = new Thickness(3, 2),
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+        };
+    }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
         if (change.Property != EntryProperty) { return; }
+
         if (_attached && change.OldValue is PackageRepositoryEntry oldEntry)
         {
             oldEntry.PropertyChanged -= OnEntryChanged;
         }
+
         if (_attached && change.NewValue is PackageRepositoryEntry newEntry)
         {
             newEntry.PropertyChanged += OnEntryChanged;
         }
+
         UpdateButtons();
     }
 
@@ -516,20 +535,16 @@ public sealed class PackageActionButtons : StackPanel
     {
         base.OnAttachedToVisualTree(e);
         _attached = true;
-        if (Entry != null)
-        {
-            Entry.PropertyChanged += OnEntryChanged;
-        }
+        Entry?.PropertyChanged += OnEntryChanged;
+
         PackageManager.Instance.PropertyChanged += OnManagerChanged;
         UpdateButtons();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        if (Entry != null)
-        {
-            Entry.PropertyChanged -= OnEntryChanged;
-        }
+        Entry?.PropertyChanged -= OnEntryChanged;
+
         PackageManager.Instance.PropertyChanged -= OnManagerChanged;
         _attached = false;
         base.OnDetachedFromVisualTree(e);
@@ -554,15 +569,15 @@ public sealed class PackageActionButtons : StackPanel
 
     void UpdateButtons()
     {
-        PackageRepositoryEntry? entry = Entry;
+        var entry = Entry;
         if (entry == null) { return; }
 
-        bool canAct = PackageManager.Instance.DownloadNotInProgress;
+        var canAct = PackageManager.Instance.DownloadNotInProgress;
         _primary.Content = entry.Status switch
         {
             PackageRepositoryEntry.PackageStatus.Installed => "Uninstall",
             PackageRepositoryEntry.PackageStatus.UpdateAvailable => "Update",
-            _ => "Install"
+            _ => "Install",
         };
         _primary.Command = entry.Status == PackageRepositoryEntry.PackageStatus.Installed
             ? ApplicationModel.Instance.UninstallPackageCommand

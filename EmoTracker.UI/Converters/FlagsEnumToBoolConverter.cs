@@ -1,33 +1,30 @@
 using System;
 using System.Globalization;
-
 using Avalonia.Data.Converters;
 
-namespace EmoTracker.UI.Converters
+namespace EmoTracker.UI.Converters;
+
+public class FlagsEnumToBoolConverter : IValueConverter
 {
-    public class FlagsEnumToBoolConverter : IValueConverter
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        try
         {
-            try
+            var valueEnum = value as Enum;
+            if (valueEnum != null && parameter?.ToString() is string flagName)
             {
-                Enum valueEnum = value as Enum;
-                if (valueEnum != null)
-                {
-                    Type enumType = valueEnum.GetType();
-                    Enum paramValue = (Enum)Enum.Parse(enumType, parameter.ToString(), true);
-                    if (valueEnum.HasFlag(paramValue))
-                        return true;
-                }
+                var enumType = valueEnum.GetType();
+                var paramValue = (Enum)Enum.Parse(enumType, flagName, true);
+                if (valueEnum.HasFlag(paramValue)) { return true; }
             }
-            catch { }
-
-            return false;
         }
+        catch { }
 
-        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-        {
-            throw new NotImplementedException();
-        }
+        return false;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        throw new NotImplementedException();
     }
 }

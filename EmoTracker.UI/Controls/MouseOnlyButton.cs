@@ -2,33 +2,32 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 
-namespace EmoTracker.UI.Controls
-{
-    public class MouseOnlyButton : Button
-    {
-        public MouseOnlyButton()
-        {
-            IsTabStop = false;
-            Focusable = false;
-        }
+namespace EmoTracker.UI.Controls;
 
-        protected override void OnKeyDown(KeyEventArgs e)
-        {
-            e.Handled = true;
-        }
+public class MouseOnlyButton : Button
+{
+    public MouseOnlyButton()
+    {
+        IsTabStop = false;
+        Focusable = false;
     }
 
-    public class MouseOnlyToggleButton : ToggleButton
+    protected override void OnKeyDown(KeyEventArgs e)
     {
-        public MouseOnlyToggleButton()
-        {
-            IsTabStop = false;
-            Focusable = false;
-        }
+        e.Handled = true;
+    }
+}
 
-        protected override void OnKeyDown(KeyEventArgs e)
-        {
-            e.Handled = true;
-        }
+public class MouseOnlyToggleButton : ToggleButton
+{
+    public MouseOnlyToggleButton()
+    {
+        IsTabStop = false;
+        Focusable = false;
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        e.Handled = true;
     }
 }

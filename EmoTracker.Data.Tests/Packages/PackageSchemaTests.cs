@@ -1,10 +1,9 @@
-#nullable enable
+using EmoTracker.Data.Packages;
+using EmoTracker.Data.Packages.Schema;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using EmoTracker.Data.Packages;
-using EmoTracker.Data.Packages.Schema;
 using Xunit;
 
 namespace EmoTracker.Data.Tests.Packages;
@@ -14,32 +13,34 @@ public class PackageSchemaTests
     [Fact]
     public void All_real_manifests_parse_and_identify_their_pack()
     {
-        string? trackers = FindTrackersDir();
-        if (trackers == null)
-            return;
+        var trackers = FindTrackersDir();
+        if (trackers == null) { return; }
 
-        string[] files = Directory.GetFiles(trackers, "manifest.json", SearchOption.AllDirectories);
+        var files = Directory.GetFiles(trackers, "manifest.json", SearchOption.AllDirectories);
         Assert.True(files.Length > 20, $"only saw {files.Length} manifests under {trackers}");
 
         var failures = new List<string>();
-        int identified = 0;
+        var identified = 0;
 
-        foreach (string file in files)
+        foreach (var file in files)
         {
-            string rel = file.Substring(trackers.Length).Replace('\\', '/');
+            var rel = file.Substring(trackers.Length).Replace('\\', '/');
             try
             {
-                ManifestDto? manifest = PackageSchema.ParseManifest(File.ReadAllText(file));
+                var manifest = PackageSchema.ParseManifest(File.ReadAllText(file));
                 Assert.NotNull(manifest);
 
                 // A pack the loader can key on needs an id and a version, under either spelling.
-                string? uid = string.IsNullOrWhiteSpace(manifest!.Uid) ? manifest.PackageUid : manifest.Uid;
-                bool versioned = Version.TryParse(manifest.Version, out _)
-                                 || Version.TryParse(manifest.PackageVersion, out _);
+                var uid = string.IsNullOrWhiteSpace(manifest.Uid) ? manifest.PackageUid : manifest.Uid;
+                var versioned = Version.TryParse(manifest.Version, out _)
+                                || Version.TryParse(manifest.PackageVersion, out _);
                 if (!string.IsNullOrWhiteSpace(uid) && versioned)
                 {
                     if (!PackagePath.IsValidPathSegment(uid))
+                    {
                         failures.Add($"{rel}: package UID '{uid}' is not a safe directory name");
+                    }
+
                     identified++;
                 }
             }
@@ -57,22 +58,23 @@ public class PackageSchemaTests
     [Fact]
     public void All_real_package_settings_parse()
     {
-        string? trackers = FindTrackersDir();
-        if (trackers == null)
-            return;
+        var trackers = FindTrackersDir();
+        if (trackers == null) { return; }
 
         // A settings.json under items/ or locations/ is an item list that happens to share
         // the name. The loader only ever reads an object.
-        string[] files = Directory.GetFiles(trackers, "settings.json", SearchOption.AllDirectories)
-            .Where(f => File.ReadAllText(f).TrimStart().FirstOrDefault() == '{')
-            .ToArray();
+        string[] files =
+        [
+            .. Directory.GetFiles(trackers, "settings.json", SearchOption.AllDirectories)
+                .Where(f => File.ReadAllText(f).TrimStart().FirstOrDefault() == '{'),
+        ];
 
         Assert.True(files.Length > 10, $"only saw {files.Length} settings files under {trackers}");
 
         var failures = new List<string>();
-        foreach (string file in files)
+        foreach (var file in files)
         {
-            string rel = file.Substring(trackers.Length).Replace('\\', '/');
+            var rel = file.Substring(trackers.Length).Replace('\\', '/');
             try
             {
                 Assert.NotNull(PackageSchema.ParsePackageSettings(File.ReadAllText(file)));
@@ -92,7 +94,7 @@ public class PackageSchemaTests
     [Fact]
     public void An_unmodelled_platform_leaves_the_value_for_the_caller_to_reject()
     {
-        ManifestDto? manifest = PackageSchema.ParseManifest(
+        var manifest = PackageSchema.ParseManifest(
             """{ "package_uid": "x", "platform": "Playstation 2" }""");
 
         Assert.Equal("Playstation 2", manifest!.Platform);
@@ -114,7 +116,7 @@ public class PackageSchemaTests
     [Fact]
     public void Variants_keep_the_order_they_appear_in()
     {
-        ManifestDto? manifest = PackageSchema.ParseManifest(
+        var manifest = PackageSchema.ParseManifest(
             """
             {
                 "variants": {
@@ -133,12 +135,12 @@ public class PackageSchemaTests
     static string? FindTrackersDir()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        for (int i = 0; i < 8 && dir != null; i++, dir = dir.Parent)
+        for (var i = 0; i < 8 && dir != null; i++, dir = dir.Parent)
         {
-            string candidate = Path.Combine(dir.FullName, "trackers");
-            if (Directory.Exists(candidate))
-                return candidate;
+            var candidate = Path.Combine(dir.FullName, "trackers");
+            if (Directory.Exists(candidate)) { return candidate; }
         }
+
         return null;
     }
 }

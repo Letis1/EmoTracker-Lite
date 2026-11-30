@@ -1,9 +1,10 @@
 #nullable enable
 using EmoTracker.Data;
+using EmoTracker.UI.Requests;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 
-namespace EmoTracker.UI;
+namespace EmoTracker.UI.Copies;
 
 public sealed record ScriptLogLine(string? Text, string? Color);
 
@@ -28,13 +29,14 @@ public sealed class ScriptLogCopy
 
     internal void Add(IEnumerable<ScriptLogLine> lines)
     {
-        const int MAX_LINES = 500;
-        foreach (ScriptLogLine line in lines)
+        const int maxLines = 500;
+        foreach (var line in lines)
         {
-            while (_lines.Count > MAX_LINES)
+            while (_lines.Count > maxLines)
             {
                 _lines.RemoveAt(0);
             }
+
             _lines.Add(line);
         }
     }

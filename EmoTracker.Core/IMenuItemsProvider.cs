@@ -1,13 +1,8 @@
-using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
-namespace EmoTracker.Core
+namespace EmoTracker.Core;
+
+public interface IMenuItemsProvider
 {
-    public interface IMenuItemsProvider
-    {
-        IEnumerable<object> Items { get; }
-    }
+    IEnumerable<object> Items { get; }
 }

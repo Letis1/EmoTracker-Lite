@@ -1,9 +1,9 @@
 #nullable enable
+using EmoTracker.Data.Items.Schema;
+using EmoTracker.Data.JSON;
 using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using EmoTracker.Data.Items.Schema;
-using EmoTracker.Data.JSON;
 
 namespace EmoTracker.Data.Layout.Schema;
 
@@ -26,19 +26,23 @@ public static class LayoutSchema
     }
 
     public static IReadOnlyDictionary<string, LayoutElementDto> ParseLayouts(string json)
-        => JsonSerializer.Deserialize<Dictionary<string, LayoutElementDto>>(TolerantJson.ToStrict(json).Span, Options)
-            ?? new Dictionary<string, LayoutElementDto>();
+    {
+        return JsonSerializer.Deserialize<Dictionary<string, LayoutElementDto>>(TolerantJson.ToStrict(json).Span,
+                   Options)
+               ?? [];
+    }
 
     public static IReadOnlyDictionary<string, LayoutElementDto> ParseNestedLayouts(string json, string rootProperty)
     {
-        using JsonDocument document = JsonDocument.Parse(TolerantJson.ToStrict(json));
-        if (!document.RootElement.TryGetProperty(rootProperty, out JsonElement nested))
-            return new Dictionary<string, LayoutElementDto>();
-
-        return nested.Deserialize<Dictionary<string, LayoutElementDto>>(Options)
-            ?? new Dictionary<string, LayoutElementDto>();
+        using var document = JsonDocument.Parse(TolerantJson.ToStrict(json));
+        return !document.RootElement.TryGetProperty(rootProperty, out var nested)
+            ? new Dictionary<string, LayoutElementDto>()
+            : nested.Deserialize<Dictionary<string, LayoutElementDto>>(Options)
+              ?? [];
     }
 
     public static LayoutElementDto? ParseElement(string json)
-        => JsonSerializer.Deserialize<LayoutElementDto>(TolerantJson.ToStrict(json).Span, Options);
+    {
+        return JsonSerializer.Deserialize<LayoutElementDto>(TolerantJson.ToStrict(json).Span, Options);
+    }
 }

@@ -18,9 +18,14 @@ public sealed class FlexibleBoolConverter : JsonConverter<bool>
             case JsonTokenType.Number:
                 return reader.GetInt64() != 0;
             case JsonTokenType.String:
-                string s = reader.GetString() ?? "";
-                if (bool.TryParse(s, out bool b)) return b;
-                if (long.TryParse(s, out long n)) return n != 0;
+                var s = reader.GetString() ?? "";
+                if (bool.TryParse(s, out var b)) { return b; }
+
+                if (long.TryParse(s, out var n))
+                {
+                    return n != 0;
+                }
+
                 throw new JsonException($"Cannot read boolean from string \"{s}\".");
             default:
                 throw new JsonException($"Cannot read boolean from {reader.TokenType}.");
@@ -28,5 +33,7 @@ public sealed class FlexibleBoolConverter : JsonConverter<bool>
     }
 
     public override void Write(Utf8JsonWriter writer, bool value, JsonSerializerOptions options)
-        => writer.WriteBooleanValue(value);
+    {
+        writer.WriteBooleanValue(value);
+    }
 }

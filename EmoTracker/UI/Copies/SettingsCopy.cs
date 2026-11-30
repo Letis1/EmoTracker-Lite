@@ -1,9 +1,10 @@
 #nullable enable
 using EmoTracker.Data;
 using EmoTracker.Data.Sessions;
+using EmoTracker.UI.Requests;
 using System;
 
-namespace EmoTracker.UI;
+namespace EmoTracker.UI.Copies;
 
 // Setters save the app default where one exists and ask the tracker to change the session.
 // The copy changes when the next batch confirms the model's value.

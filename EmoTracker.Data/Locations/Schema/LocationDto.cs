@@ -1,6 +1,6 @@
 #nullable enable
-using System.Text.Json.Serialization;
 using EmoTracker.Data.Items.Schema;
+using System.Text.Json.Serialization;
 
 namespace EmoTracker.Data.Locations.Schema;
 
@@ -15,8 +15,10 @@ public sealed record MapLocationDto
     public double? BorderThickness { get; init; }
     public double? BadgeSize { get; init; }
     public string? BadgeAlignment { get; init; }
+
     [JsonConverter(typeof(FlexibleStringConverter))]
     public string? BadgeOffset { get; init; }
+
     public bool? AlwaysVisible { get; init; }
     public bool? EnableBadgeHitTest { get; init; }
     public string[]? ForceVisibilityRules { get; init; }
@@ -31,8 +33,10 @@ public sealed record SectionDto
     public string? ShortName { get; init; }
     public bool? ClearAsGroup { get; init; }
     public bool? CaptureItem { get; init; }
+
     [JsonConverter(typeof(FlexibleStringConverter))]
     public string? CaptureBadgeOffset { get; init; }
+
     public bool? ClearOnCapture { get; init; }
     public bool? CapturePersist { get; init; }
     public string? HostedItem { get; init; }

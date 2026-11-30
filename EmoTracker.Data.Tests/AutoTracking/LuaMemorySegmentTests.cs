@@ -1,4 +1,3 @@
-#nullable enable
 using EmoTracker.Data.AutoTracking;
 using Xunit;
 

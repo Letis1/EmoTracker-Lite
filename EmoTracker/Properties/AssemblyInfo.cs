@@ -1,7 +1,7 @@
 using System.Reflection;
 using System.Resources;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+
 [assembly: AssemblyTitle("EmoTracker Lite")]
 [assembly: AssemblyDescription("An advanced item and location tracker for randomized games")]
 [assembly: AssemblyConfiguration("")]

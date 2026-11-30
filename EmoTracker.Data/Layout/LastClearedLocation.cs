@@ -1,64 +1,59 @@
-using EmoTracker.Core;
 using EmoTracker.Data.Locations;
+using System.ComponentModel;
 
-namespace EmoTracker.Data.Layout
+namespace EmoTracker.Data.Layout;
+
+public class LastClearedLocation : LayoutItem
 {
-    public class LastClearedLocation : LayoutItem
+    bool _compactDisplay = true;
+
+    public bool CompactDisplay
     {
-        private bool _compactDisplay = true;
-        public bool CompactDisplay
+        get => _compactDisplay;
+        set => SetProperty(ref _compactDisplay, value);
+    }
+
+    LocationDatabase _subscribedLocations;
+
+    public LastClearedLocation()
+    {
+    }
+
+    public override void Dispose()
+    {
+        UnsubscribeLocations();
+        base.Dispose();
+    }
+
+    void SubscribeToOwnerStateLocations()
+    {
+        UnsubscribeLocations();
+        var locations = OwnerState?.Locations;
+        if (locations != null)
         {
-            get => _compactDisplay;
-            set => SetProperty(ref _compactDisplay, value);
+            _subscribedLocations = locations;
+            locations.PropertyChanged += Instance_PropertyChanged;
         }
 
-        LocationDatabase mSubscribedLocations;
+        NotifyPropertyChanged("Location");
+    }
 
-        public LastClearedLocation()
-        {
-        }
+    void UnsubscribeLocations()
+    {
+        _subscribedLocations?.PropertyChanged -= Instance_PropertyChanged;
+        _subscribedLocations = null;
+    }
 
-        public override void Dispose()
-        {
-            UnsubscribeLocations();
-            base.Dispose();
-        }
+    void Instance_PropertyChanged(object sender, PropertyChangedEventArgs e)
+    {
+        NotifyPropertyChanged("Location");
+    }
 
-        void SubscribeToOwnerStateLocations()
-        {
-            UnsubscribeLocations();
-            var locations = this.OwnerState?.Locations;
-            if (locations != null)
-            {
-                mSubscribedLocations = locations;
-                locations.PropertyChanged += Instance_PropertyChanged;
-            }
-            NotifyPropertyChanged("Location");
-        }
+    public Location Location => OwnerState?.Locations.LastClearedLocation;
 
-        void UnsubscribeLocations()
-        {
-            if (mSubscribedLocations != null)
-            {
-                mSubscribedLocations.PropertyChanged -= Instance_PropertyChanged;
-                mSubscribedLocations = null;
-            }
-        }
-
-        private void Instance_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
-        {
-            NotifyPropertyChanged("Location");
-        }
-
-        public Location Location
-        {
-            get { return this.OwnerState?.Locations.LastClearedLocation; }
-        }
-
-        internal void InitializePack(bool compactDisplay)
-        {
-            _compactDisplay = compactDisplay;
-            SubscribeToOwnerStateLocations();
-        }
+    internal void InitializePack(bool compactDisplay)
+    {
+        _compactDisplay = compactDisplay;
+        SubscribeToOwnerStateLocations();
     }
 }

@@ -1,27 +1,20 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+namespace EmoTracker.Data.Scripting;
 
-namespace EmoTracker.Data.Scripting
+public interface IMemorySegment
 {
-    public interface IMemorySegment
-    {
-        string Name { get; }
-        ulong StartAddress { get; }
+    string Name { get; }
+    ulong StartAddress { get; }
 
-        ulong Length { get; }
+    ulong Length { get; }
 
-        byte ReadUInt8(ulong address, bool bRawRead = false);
+    byte ReadUInt8(ulong address, bool rawRead = false);
 
-        sbyte ReadInt8(ulong address, bool bRawRead = false);
+    sbyte ReadInt8(ulong address, bool rawRead = false);
 
-        ushort ReadUInt16(ulong address, bool bRawRead = false);
+    ushort ReadUInt16(ulong address, bool rawRead = false);
 
-        short ReadInt16(ulong address, bool bRawRead = false);
+    short ReadInt16(ulong address, bool rawRead = false);
 
-        void Freeze();
-        void Unfreeze();
-    }
+    void Freeze();
+    void Unfreeze();
 }

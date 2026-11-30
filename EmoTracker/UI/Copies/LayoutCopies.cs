@@ -1,12 +1,13 @@
 #nullable enable
-using EmoTracker.Data;
+using EmoTracker.Data.Abstracts;
 using EmoTracker.Data.Layout;
 using EmoTracker.Data.Locations;
 using EmoTracker.Data.Media;
+using EmoTracker.UI.Requests;
 using System.Collections.Generic;
 using LayoutModel = EmoTracker.Data.Layout.Layout;
 
-namespace EmoTracker.UI;
+namespace EmoTracker.UI.Copies;
 
 public sealed class LayoutCopy(LayoutModel model) : CopyBase
 {
@@ -237,7 +238,8 @@ public sealed class ScrollPanelCopy(LayoutItem model) : ContainerCopy(model)
         base.ApplyDetails(details, copies);
         if (details is not ScrollDetails scroll) { return; }
 
-        Set(ref _horizontalScrollBarVisibility, scroll.HorizontalScrollBarVisibility, nameof(HorizontalScrollBarVisibility));
+        Set(ref _horizontalScrollBarVisibility, scroll.HorizontalScrollBarVisibility,
+            nameof(HorizontalScrollBarVisibility));
         Set(ref _verticalScrollBarVisibility, scroll.VerticalScrollBarVisibility, nameof(VerticalScrollBarVisibility));
     }
 }
@@ -263,7 +265,7 @@ public sealed class TabPanelCopy(LayoutItem model) : LayoutItemCopy(model)
     {
         if (details is not TabPanelDetails panel) { return; }
 
-        TabCopy? currentTab = panel.CurrentTab == null ? null : copies.Tab(panel.CurrentTab);
+        var currentTab = panel.CurrentTab == null ? null : copies.Tab(panel.CurrentTab);
 
         SetList(ref _tabs, copies.Tabs(panel.Tabs), nameof(Tabs));
         Set(ref _currentTab, currentTab, nameof(CurrentTab));
